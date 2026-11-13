@@ -108,6 +108,36 @@ type Config struct {
 	AllowedOrigins    []string
 	Mailer            MailerConfig
 	AppURL            string
+
+	// Workflows carries the Hermes workflow runtime knobs (secure workflow
+	// runtime spec, Phase 1). All zero values keep Hermes' documented
+	// defaults; the action log then grows unboundedly by design (it is the
+	// audit/recovery trail) and is pruned only when MaxLogAge is set.
+	Workflows WorkflowsRuntimeConfig
+}
+
+// WorkflowsRuntimeConfig configures the durable workflow runtime. It lives in
+// runtime (a leaf package) because ProviderSet.InitModels builds the holder
+// and ApplyEnvOverrides overlays the env knobs.
+type WorkflowsRuntimeConfig struct {
+	// DefinitionPolicy governs resume/re-arm when a definition drifted from
+	// the one a run was recorded under: "" / "warn" (default) proceeds and
+	// tags the run meta; "require-same" refuses the resume.
+	DefinitionPolicy string
+
+	// Retention knobs (see hermes runtime.Options documentation):
+	// StoreGrace overrides the terminal-run state-store read horizon;
+	// RunHistoryTTL bounds in-memory run meta/outcome history; MaxLogAge
+	// prunes whole terminal runs from the durable action log; EventTTL drops
+	// stale buffered watch events; MaxActiveRuns gates concurrent executing
+	// segments; MaxStateBytes budgets a run's initial state.
+	StoreGrace           time.Duration
+	RunHistoryTTL        time.Duration
+	MaxLogAge            time.Duration
+	EventTTL             time.Duration
+	MaxStateBytes        int64
+	MaxActiveRuns        int
+	DisableFoldSnapshots bool
 }
 
 // SelfUpdateConfig enables hestia's built-in self-update service. It lives in
@@ -202,6 +232,15 @@ func envString(key string) (string, bool) {
 func envInt(key string) (int, bool) {
 	if v := os.Getenv(key); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+func envInt64(key string) (int64, bool) {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
 			return n, true
 		}
 	}
@@ -304,6 +343,30 @@ func applyCommonEnvOverrides(cfg *Config) {
 	}
 	if n, ok := envInt("TRUSTED_PROXY_HOPS"); ok {
 		cfg.TrustedProxyHops = n
+	}
+	if v := os.Getenv("HERMES_DEFINITION_POLICY"); v != "" {
+		cfg.Workflows.DefinitionPolicy = v
+	}
+	if d, ok := envDuration("HERMES_STORE_GRACE"); ok {
+		cfg.Workflows.StoreGrace = d
+	}
+	if d, ok := envDuration("HERMES_RUN_HISTORY_TTL"); ok {
+		cfg.Workflows.RunHistoryTTL = d
+	}
+	if d, ok := envDuration("HERMES_MAX_LOG_AGE"); ok {
+		cfg.Workflows.MaxLogAge = d
+	}
+	if d, ok := envDuration("HERMES_EVENT_TTL"); ok {
+		cfg.Workflows.EventTTL = d
+	}
+	if n, ok := envInt64("HERMES_MAX_STATE_BYTES"); ok {
+		cfg.Workflows.MaxStateBytes = n
+	}
+	if n, ok := envInt("HERMES_MAX_ACTIVE_RUNS"); ok {
+		cfg.Workflows.MaxActiveRuns = n
+	}
+	if b, ok := envBool("HERMES_DISABLE_FOLD_SNAPSHOTS"); ok {
+		cfg.Workflows.DisableFoldSnapshots = b
 	}
 	if v := os.Getenv("DB_PATH"); v != "" {
 		cfg.DBPath = v

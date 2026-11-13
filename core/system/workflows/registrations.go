@@ -272,5 +272,27 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Output:  dispatch.SchemaFromType[WorkflowRuntimeResumeView](),
 			Handler: dispatch.HandleDocument[WorkflowRuntimeResumeInput, *WorkflowRuntimeResumeView](s.RuntimeResume),
 		},
+		{
+			Name:        "system:workflows:runtime:health",
+			Description: "Workflow runtime health: run bookkeeping, retention posture, and startup rebuild stats",
+			Intent:      abstract.Read,
+			Enabled:     true,
+			Input: abstract.Input{
+				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRuntimeHealthInput]("input"),
+			},
+			Output:  dispatch.SchemaFromType[WorkflowRuntimeHealthView](),
+			Handler: dispatch.HandleDocument[WorkflowRuntimeHealthInput, *WorkflowRuntimeHealthView](s.RuntimeHealth),
+		},
+		{
+			Name:        "system:workflows:runtime:storage",
+			Description: "Durable workflow action log storage usage (runs, entries, bytes)",
+			Intent:      abstract.Read,
+			Enabled:     true,
+			Input: abstract.Input{
+				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRuntimeStorageInput]("input"),
+			},
+			Output:  dispatch.SchemaFromType[WorkflowRuntimeStorageView](),
+			Handler: dispatch.HandleDocument[WorkflowRuntimeStorageInput, *WorkflowRuntimeStorageView](s.RuntimeStorage),
+		},
 	}, nil
 }

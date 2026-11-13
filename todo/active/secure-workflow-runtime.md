@@ -2,12 +2,19 @@
 
 **Source:** root `refactor-spec.md` (draft, retired at adoption — this document is
 authoritative).
-**Status:** Active — Phase 0 landed; Phase 1 (durable runtime ownership) next.
+**Status:** Active — Phases 0–1 landed; Phase 2 (identity, manifest,
+approval) next.
 **Adopted:** 2026-11-13 after validation against the codebase and Hermes v1.3.0.
 **Phase 0 landed:** 2026-11-13 (`hermes v1.3.0` pinned, provider rewired,
-`go test -race ./core/...` green).
-**Targets:** Hestia `v1.16.x`, `github.com/asaidimu/hermes v1.3.0` (pinned),
-`go-iam/v2 v2.0.0`, `go-anansi/v8 v8.10.3`.
+durable action log wired, `go test -race ./core/...` green).
+**Phase 1 landed:** 2026-11-13 (runtime holder in `workflows/runtime`,
+deterministic startup rebuild with fail-closed pause binding, pipeline-ID
+uniqueness guard, definition↔workflow-ID registry fixing the Deregister/Update
+leak, `runtime:health`/`runtime:storage` messages, restart test suite).
+**Re-validated:** 2026-11-13 against the actual repositories —
+`asaidimu/hestia` (`v1.16.3` + landed work) and `asaidimu/hermes` `v1.3.0`
+(`1c1e58b`), with `go-iam/v2 v2.0.0` checked for the IAM surface. See §0.1.
+**Targets:** Hestia `v1.16.x`, `github.com/asaidimu/hermes v1.3.0` (pinned), `go-iam/v2 v2.0.0`, `go-anansi/v8 v8.10.3`.
 
 **Goal:** make every registered workflow a tenant-scoped principal with a declared
 capability manifest, durable execution, per-run budgets, tier isolation, and an
@@ -30,21 +37,82 @@ adopted design, not optional polish.
 | # | Draft claim | Verified reality | Consequence |
 |---|---|---|---|
 | V1 | Security primitives live in `core/security` | There is no `core/security` package. Middleware lives in `core/runtime` (`secure-dispatcher.go`, `rate-limit.go`, `throttle.go`, `tenant-dispatcher.go`, `audit/`, `ratestore/`, `permissions.go`). The chain is assembled in `core/system/module.go` (`SystemModule.DispatcherChain`). | Additive exports/registrations belong in `core/runtime` + `core/system`; do not invent a new package. |
-| V2 | Workflows has a `Module` with `Start`/`Stop` in `core/system/workflows/module.go` | No such file or type. `WorkflowsService` is a service package; runtime is created in `ProviderSet.InitModels` (`core/system/provider.go`) and DI-registered in `SystemModule.seedProviders`. Lifecycle is `SystemModule.Start`/`Stop`. | Introduce a **runtime holder** registered in DI during `Setup`, initialized/recovered in `SystemModule.Start`, shut down in `Stop`. Do not add a parallel module. |
+| V2 | Workflows has a `Module` with `Start`/`Stop` in `core/system/workflows/module.go` | No such file or type. `WorkflowsService` is a service package; runtime is created in `ProviderSet.InitModels` (`core/system/provider.go`) and DI-registered in `SystemModule.seedProviders`. Lifecycle is `SystemModule.Start`/`Stop`. | Introduce a **runtime holder** registered in DI during `Setup`, initialized in `SystemModule.Start`, shut down in `Stop`. Do not add a parallel module. |
 | V3 | Hermes options accept `StoreLoader`, `Timeline`, `Nodes`, `Hooks`, `Principal`, `Budget` | None of those exist in Hermes v1.3.0. `StoreLoader`/`Timeline` were removed; nodes register globally through `nodekit.Register`; hooks are per-registration (`RegisterOptions.OnPrepare/OnComplete/OnPause/OnResume/OnCleanup`), not global options. | Rephrase these as Hestia-side concepts. See §2 for the exact v1.3.0 API. |
-| V4 | `runtime.Recover` returns an error; `Close` exists | `Recover(ctx)` returns nothing; there is no `Close`; shutdown is `Shutdown(ctx) error`. `Health(ctx)` returns `RuntimeHealth` (no error). | Fix signatures; `Recover` cannot fail the caller directly — log/health-report recover state instead. |
+| V4 | `runtime.Recover` returns an error; `Close` exists | `Recover(ctx)` returns nothing; there is no `Close`; shutdown is `Shutdown(ctx) error`. `Health(ctx)` returns `RuntimeHealth` (no error). **Moreover, the host never calls `Recover` at all: `NewWorkflowRuntime` invokes it synchronously at construction** (Hermes `internal/runtime/runtime.go`; documented in `docs/RECOVERY.md` §Restart durability). | Fix signatures; do not wire a `Recover` call in the holder. Surface recover state via `Health(ctx).PendingPauses` instead. |
 | V5 | `Options.Logger` accepts Hermes' `core.Logger` | v1.3.0 expects `*zap.SugaredLogger`; `pkg/core.Logger` no longer exists. | Delete `zapToHermesLogger` and pass `ps.Logger.Sugar()`. |
-| V6 | `ProviderSet.WorkflowRuntime` can simply be removed and the runtime built in `Start` | Service constructors resolve dependencies during `Setup`, before any `Start`. `NewWorkflowsService` resolves `*hermesruntime.WorkflowRuntime` from DI. | Replace the concrete DI binding with a holder; services must tolerate a not-yet-started runtime. |
-| V7 | Principal is "registered into `iam.AccessController`" | `iam.AccessController` is a stateless evaluator (`Has/Is/Can/Evaluate`); go-iam has no principal/identity store. Hestia carries actors as `iam.Identity{Permissions, Properties}` in context (`core/abstract/claims.go`, `core/runtime/context`). | Persist the principal in Anansi and project it into an `iam.Identity` on the run's execution context. |
+| V6 | `ProviderSet.WorkflowRuntime` can simply be removed and the runtime built in `Start` | Service constructors resolve dependencies during `Setup`, before any `Start`. `NewWorkflowsService` resolves `*hermesruntime.WorkflowRuntime` from DI (`workflows/service.go`). | Replace the concrete DI binding with a holder; services must tolerate a not-yet-started runtime. |
+| V7 | Principal is "registered into `iam.AccessController`" | `iam.AccessController` is a stateless evaluator (`Has/Is/Can/Evaluate` — go-iam v2.0.0 `iam/types.go`); go-iam has no principal/identity store. Hestia projects actors into context as `iam.Identity{Permissions, Properties}` — the projection lives in `core/runtime/context/identity.go` (and the HTTP middleware); `core/abstract/claims.go` defines the JWT `Claims` struct, not the IAM identity. | Persist the principal in Anansi and project it into an `iam.Identity` on the run's execution context. |
 | V8 | RuntimePrincipal can be written into Hermes `RunMeta` | `timeline.RunTimelineMeta.Metadata` exists but Hermes never populates it and exposes no setter; `RunOptions` has no metadata field. | Persist snapshots in a Hestia-owned schema keyed by run ID. Bind at `OnPrepare`, because Hermes mints the run ID internally. Do **not** put the snapshot in workflow state (authors can read it). |
 | V9 | SSE replay "falls back to the in-memory timeline" | v1.3.0 has no timeline option; `GetEvents`/`ListRuns` derive from the action log. | The existing `Stream` replay becomes durable automatically once an action log is wired. Replace the task with a reconnect/dedupe regression test. |
 | V10 | `RunBudget` rides on `ratestore` and survives restart | `ratestore.InMemoryStore` is an in-memory token bucket that resets on restart and is rate-shaped, not a cumulative counter. | Durable `RunBudget` belongs in Anansi; `ratestore` only gates burst/sustained rates. |
 | V11 | Approval/grant is a signed snapshot stored beside the manifest | There is no signing key infrastructure for workflow grants today; `SessionSecret` HKDF is available (`runtime.DerivePurposeKey`). | Either derive a dedicated "workflow-grant" key via HKDF or store a content hash + approver identity in phase 2; do not block on asymmetric signing. |
-| V12 | Per-tenant aggregate quota suspends runs via Hermes `Pause` | v1.3.0 exposes `Resume` but no `Pause(runID)`. Pause happens inside a pipeline (`pause` node). | Cannot suspend an arbitrary in-flight run from outside. Use fail-closed node gates and reject new runs; keep "pause in-flight" as an upstream request/open question. |
+| V12 | Per-tenant aggregate quota suspends runs via Hermes `Pause` | v1.3.0 exposes `Resume(runID, payload)` but no `Pause(runID)`. Pause happens inside a pipeline (`pkg/nodes/pause`). | Cannot suspend an arbitrary in-flight run from outside. Use fail-closed node gates and reject new runs; keep "pause in-flight" as an upstream request/open question. |
 | V13 | New messages can be added directly to `registrations.go` | `registrations.go`/`policies.go` are generated (`cmd/hestia service generate --all`). | Add annotated handler methods, then regenerate. Never hand-edit generated files. |
 | V14 | Audit is applied automatically to node calls | The audit link wraps message dispatch only; custom node calls bypass it. | The workflow audit shim must write `AuditEntry` values to `AuditBuffer` explicitly (and add `ActorTypeWorkflow`). |
 
-### Compile-level validation of the Hermes upgrade
+### 0.1 Re-validation (2026-11-13, against the real repositories)
+
+V1–V14 were re-checked line-by-line against `asaidimu/hestia` `v1.16.3` and
+`asaidimu/hermes` `v1.3.0` (clones; `go-iam` `v2.0.0` shallow-checked). Result:
+V1–V6, V8–V14 and the §1/§2/§8 inventory verified **accurate**. Two corrections
+and two additions came out of the re-pass; they are folded into the sections
+below and are part of the adopted design:
+
+- **R1 (load-bearing, fixes the old V4 follow-up):** `Recover` runs inside
+  `NewWorkflowRuntime` (`internal/runtime/runtime.go` ends the constructor with
+  `rt.Recover(context.Background())`; `docs/RECOVERY.md` §Restart durability).
+  The old §3.1 sketch had the holder call `Recover` in `Start` — that would be a
+  redundant second log scan, and the "register **before** Recover" ordering it
+  offered would leave pauses un-armed (see R2). The lifecycle is now:
+  construct (Recover runs implicitly) → `Register` definitions (binds pauses) →
+  verify `Health(ctx).PendingPauses`.
+- **R2 (load-bearing, new):** pause binding is **first-match by pipeline ID**
+  (`bindPendingPauses`, Hermes `internal/runtime/recovery.go`): the action log
+  records run facts, not registration facts, so the *first* registered workflow
+  whose pipeline set resolves a paused run's pipeline ID claims it. Hestia must
+  therefore (a) register persisted definitions in a deterministic order
+  (sorted by definition ID) and (b) avoid reusing one Hermes pipeline ID across
+  workflows (Hestia already keys pipelines per definition — keep it that way).
+- **R3 (addition):** `RuntimeHealth` exposes `PendingPauses` ("Recover-staged
+  pauses not yet bound"), `ActiveRuns`, `PausedRuns`, retention posture and the
+  action-log usage snapshot. This is the concrete "binding verified" signal for
+  the Phase 1 gate.
+- **R4 (minor citation fix):** V7's `iam.Identity` projection lives in
+  `core/runtime/context/identity.go` (+ HTTP middleware), not
+  `core/abstract/claims.go` (that file holds the JWT `Claims` struct).
+
+Environment notes from the original validation stand: Go toolchain `1.27.4`
+(matches `go.mod`), Hermes v1.3.0 in the local module cache, `go mod tidy`
+succeeds offline (`GOPROXY=off`). Baseline `go test ./core/system/workflows/`
+is green on v1.1.0.
+
+### 0.2 Landed implementation record (Phase 0–1, 2026-11-13)
+
+Phase 1 surfaced one more defect that static validation of the draft missed;
+it is fixed and regression-tested as part of the landed work:
+
+- **R5 (found during implementation):** Hermes registers workflows under the
+  compiled workflow ID, which `compiler.Compile` re-mints (a fresh UUID) on
+  every compile. `Deregister`/`Update` used to call `runtime.Deregister` with
+  the *definition* ID — a silent no-op — so deleted definitions stayed live
+  and updates accumulated stale versions until restart. The service now keeps
+  a `workflowRegistry` (definition ↔ workflow ID + pipeline-ID claims),
+  rebuilt by the startup rebuild; `runtime:has` accepts definition IDs and
+  `runtime:list` reports stable definition IDs.
+- The holder lives in `core/system/workflows/runtime` (`Config`, `Deps`,
+  `New`/`Start`/`Shutdown`/`Hermes`/`Health`); retention knobs are wired from
+  `Config.Workflows` (env: `HERMES_*`, see `core/runtime/config.go`).
+- `SystemModule.Start` resolves the workflows service as the holder's
+  `StartupRegistrar`, then `Start` rebuilds registrations (sorted by
+  definition ID) and fails closed on unbound pauses.
+- Gates met: `go test -race ./core/...` green; the restart suite in
+  `core/system/workflows/restart_test.go` covers deterministic rebuild,
+  pipeline-ID conflict refusal, Deregister/Update teardown, paused-run
+  survival across restart (bind + resume), and fail-closed Start when a
+  staged pause cannot bind.
+
+#### Compile-level validation of the Hermes upgrade
 
 A throwaway worktree with `hermes v1.3.0` produced exactly these failures:
 
@@ -58,24 +126,30 @@ core/system/provider.go:198: cannot use *zapToHermesLogger as *zap.SugaredLogger
 core/system/provider.go:225: undefined: hermescore.Logger
 ```
 
+Re-verified statically against the clones: all six removed symbols exist in
+Hermes v1.1.0 (`pkg/scheduler/hestia.go`, `pkg/store/anansi.go`,
+`pkg/timeline/timeline.go`, `pkg/core/logger.go`) and are absent in v1.3.0;
+the cited `provider.go` line numbers match `v1.16.3` exactly.
+
 After a minimal provider-only patch (local scheduler adapter, `NewAnansiStateCollection`
 + `NewPersistentStore`, `actionlog.NewAnansiStore`, `ps.Logger.Sugar()`), the whole
 `./core/...` tree built against v1.3.0. That bounds Phase 0: no other package needs
-API changes. Baseline `go test ./core/system/workflows/` is green on v1.1.0.
+API changes.
 
 ---
 
-## 1. Current state (verified)
+## 1. Current state (verified at `v1.16.3`)
 
 - Dispatcher chain: `sanitization → bootstrap → secure → ratelimit → throttle →
-  tenant → blob → audit → LocalDispatcher` (`runtime.DefaultChainOrder`;
-  `SystemModule.DispatcherChain`). `LocalDispatcher` hosts recovery.
+  tenant → blob → audit → LocalDispatcher` (`runtime.DefaultChainOrder`,
+  `core/runtime/chain.go`; `SystemModule.DispatcherChain`, `core/system/module.go`).
+  `LocalDispatcher` hosts panic recovery.
 - `WorkflowsService` (`core/system/workflows/service.go`) compiles/runs/streams
-  workflows. `Register` hard-codes `Mode{Type: "serialized"}` and performs no
-  capability validation.
-- Hermes runtime is created in `core/system/provider.go` with a scheduler
-  adapter, an Anansi state-store factory, an in-memory timeline, and a logger
-  adapter. There is **no** action log, retention, budgets, principal, or
+  workflows. `Register` hard-codes `Mode{Type: "serialized"}` (service.go) and
+  performs no capability validation.
+- Hermes runtime is created in `core/system/provider.go` (`InitModels`) with a
+  scheduler adapter, an Anansi state-store factory, an in-memory timeline, and a
+  logger adapter. There is **no** action log, retention, budgets, principal, or
   Hestia-aware node.
 - Workflow definitions are Anansi documents (`_workflow_definition_`) with
   `name`, `description`, `nodes`, `edges`, `tenant_id`, timestamps. No
@@ -90,25 +164,27 @@ API changes. Baseline `go test ./core/system/workflows/` is green on v1.1.0.
 
 | Need | v1.3.0 surface |
 |---|---|
-| Construction | `runtime.NewWorkflowRuntime(runtime.Options{...})` |
-| Durable log | `actionlog.NewAnansiStore(ctx, persist, "_pipeline_actionlog_")`; optional capabilities `RunEnumerator`, `FoldSnapshotStore`, `UsageReporter`, `LogPruner` |
-| State store | `store.NewAnansiStateCollection(ctx, persist, "_pipeline_state_")` then `store.NewPersistentStore(models, nil)` per run |
-| Scheduler | `scheduler.Scheduler` interface: `Schedule(id, cron, cb)`, `Cancel(id)`, `Shutdown(ctx)` — implement locally over `*hestia/scheduler.Scheduler` |
+| Construction | `runtime.NewWorkflowRuntime(runtime.Options{...})` — calls `Recover` itself before returning (R1) |
+| Durable log | `actionlog.NewAnansiStore(ctx, persist, "_pipeline_actionlog_")`; the Anansi store implements all four optional capabilities (`RunEnumerator`, `FoldSnapshotStore`, `UsageReporter`, `LogPruner`) |
+| State store | `store.NewAnansiStateCollection(ctx, persist, "_pipeline_state_")` then `store.NewPersistentStore(models, nil)` per run (the minted store's ID **is** the run ID — a system-minted UUIDv7) |
+| Scheduler | `scheduler.Scheduler` interface: `Schedule(id, cron, cb)`, `Cancel(id)`, `Shutdown(ctx)` — implement locally over `*hestia/scheduler.Scheduler` (`Register`/`Remove`/`Stop`) |
 | Logger | `Options.Logger *zap.SugaredLogger` |
-| Recovery | `Recover(ctx)` (no return). Pauses stage in `pendingPauses` until the owning workflow is registered (`Register` binds them). Re-register definitions **before or after** `Recover`, then verify binding. |
+| Recovery | Runs inside `NewWorkflowRuntime` (no host call). Pauses stage in `pendingPauses` until the owning workflow is registered (`Register` → `bindPendingPauses`). Binding is **first-match by pipeline ID** (R2) — register in deterministic order. Verify with `Health(ctx).PendingPauses` (R3). |
 | Shutdown | `Shutdown(ctx) error` |
-| Introspection | `Health(ctx) RuntimeHealth`; `StorageUsage(ctx) (actionlog.LogUsage, error)`; `GetRunMeta`, `GetRunOutcome`, `ListRuns`, `GetEvents`, `GetActionLog` |
-| Hooks | `RegisterOptions.OnPrepare/OnComplete/OnPause/OnResume/OnCleanup`; `RunOptions` carries the same per-ad-hoc-run hooks |
+| Introspection | `Health(ctx) RuntimeHealth` (never fails); `StorageUsage(ctx) (actionlog.LogUsage, error)`; `GetRunMeta`, `GetRunOutcome`, `ListRuns`, `GetEvents`, `GetActionLog` |
+| Hooks | `RegisterOptions{Mode, OnPrepare, OnComplete, OnPause, OnResume, OnCleanup}`; `RunOptions` carries the same per-ad-hoc-run hooks plus `Timeout`/`Registry` |
 | Node API | `nodekit.Register(NodeDefinition{Kind, Run, Effect, ConfigSchema, Requirements, ...})`; global registry, so register custom kinds during Setup (or via an explicit `nodes.Register(deps)` call) |
 | Drift | `Options.DefinitionPolicy` (`warn` default | `require-same`); `RunTimelineMeta.DefinitionDrift` |
 | Retention | `StoreGrace`, `RunHistoryTTL`, `MaxLogAge`, `MaxStateBytes`, `MaxActiveRuns`, `EventTTL`, `DisableFoldSnapshots` |
+| Run control | `Invoke(workflowID, triggerID, evt)`, `AbortRun(runID)`, `Resume(runID, payload)` — there is **no** external `Pause` (V12) |
 
 Notes that change the design:
 
 1. **Run IDs are minted inside Hermes.** A run's store ID becomes the run ID.
-   Use `RegisterOptions.OnPrepare` (receives `*RunHandle{RunID, Store, Event}`)
-   to move an ephemeral, caller-supplied principal token from the trigger
-   payload into the snapshot store and strip it from run state.
+   Use `RegisterOptions.OnPrepare` (receives `*RunHandle{RunID, Store, Event}` —
+   plus Workflow/Trigger/Pipeline IDs, run context and event bus) to move an
+   ephemeral, caller-supplied principal token from the trigger payload into the
+   snapshot store and strip it from run state.
 2. **Nodes get `context.Background()`.** The pipeline executes with a detached
    context (`runCtx.Run(context.Background())`), so the caller's `iam.Identity`
    is not available. Resolve authority by `nCtx.RunID` from the persisted
@@ -117,7 +193,10 @@ Notes that change the design:
    `nodekit.Register` panics. `hestia.collection` and `hestia.dispatch` are
    side-effecting.
 4. **No external pause.** See V12. Quota consequences must be expressible as
-   node failure, run rejection, or run abort.
+   node failure, run rejection, or run abort (`AbortRun` exists).
+5. **Pause binding is first-match by pipeline ID (R2).** Register definitions in
+   a deterministic order and never reuse a pipeline ID across workflows;
+   otherwise a paused run can be claimed by the wrong workflow.
 
 ---
 
@@ -137,8 +216,8 @@ type Runtime struct {
     service *WorkflowsService
 }
 
-func New(cfg Config, deps Deps) (*Runtime, error) // build action log + state collection + hermes
-func (r *Runtime) Start(ctx context.Context) error // Recover, health, bind service
+func New(cfg Config, deps Deps) (*Runtime, error) // build action log + state collection + hermes (Recover runs inside NewWorkflowRuntime — R1)
+func (r *Runtime) Start(ctx context.Context) error // register persisted definitions (deterministic order — binds Recover-staged pauses), verify PendingPauses, publish health
 func (r *Runtime) Shutdown(ctx context.Context) error
 func (r *Runtime) Hermes() *hermesruntime.WorkflowRuntime
 func (r *Runtime) Health(ctx context.Context) RuntimeHealthView
@@ -148,9 +227,11 @@ func (r *Runtime) Health(ctx context.Context) RuntimeHealthView
 - `SystemModule.Setup` creates the holder and registers it as
   `*workflowsruntime.Runtime`; `NewWorkflowsService` resolves the holder, not the
   concrete Hermes runtime.
-- `SystemModule.Start` loads persisted definitions, registers them with Hermes,
-  then calls `Recover(ctx)` (or `Recover` then register and confirm pending
-  pauses bind), and publishes health.
+- `SystemModule.Start` loads persisted definitions and registers them with Hermes
+  in a **deterministic order (sorted by definition ID)** — this is what arms
+  Recover-staged paused runs (first-match binding, R2). It then verifies
+  `Health(ctx).PendingPauses` is 0 (or accounted for) and publishes health.
+  The holder never calls `Recover` itself (R1).
 - `SystemModule.Stop` calls `Shutdown` before closing persistence.
 - No `core/system/workflows/module.go` is introduced.
 
@@ -303,51 +384,65 @@ projections, and unlisted messages. A query AST can come later.
 
 ### Phase 0 — Hermes v1.3.0 baseline
 
-- [*] Pin `github.com/asaidimu/hermes v1.3.0`; `go mod tidy`.
-  - **Context:** v1.3.0 was already in the local module cache. `go mod tidy`
-    succeeds offline (`GOPROXY=off`). Go toolchain in use is 1.27.4.
+- [*] Pin `github.com/asaidimu/hermes v1.3.0`; `go mod tidy`; commit `go.sum`.
+  - **Context:** v1.3.0 is already in the dev machine's module cache. `go mod
+    tidy` succeeds offline (`GOPROXY=off`). Go toolchain in use is 1.27.4.
 - [*] Replace `hermesscheduler.NewHestiaSchedulerFunc` with a local adapter over
   `*hestia/scheduler.Scheduler` (`Schedule`/`Cancel`/`Shutdown`).
-  - **Files:** `core/system/provider.go` (`hestiaScheduler`). `Shutdown` is a
-    no-op because `SystemModule.Stop` owns the scheduler lifetime.
+  - **Files:** `core/system/provider.go` (or the new `workflows/runtime`).
 - [*] Replace `hermesstore.NewAnansiStoreFactory` with
   `NewAnansiStateCollection(ctx, ps.Persist, "_pipeline_state_")` +
   `NewPersistentStore(models, nil)`.
 - [*] Drop `StoreLoader` and `Timeline`; wire
-  `actionlog.NewAnansiStore(ctx, ps.Persist, "_pipeline_actionlog_")`. Retention
-  options stay zero (documented defaults) until Phase 1 exposes config.
+  `actionlog.NewAnansiStore(ctx, ps.Persist, "_pipeline_actionlog_")` and
+  retention options.
 - [*] Drop `zapToHermesLogger`/`hermescore.Logger`; pass `ps.Logger.Sugar()`.
 - [*] Remove the now-unused `github.com/asaidimu/hermes/pkg/timeline` import.
-- [*] Update `workflows_test.go` to use `zap.NewNop().Sugar()`.
-- [*] Run `go build ./...`, then the full suite with `-race`.
-  - **Gate met:** `go test -race ./core/...` green; `./core/system` and
-    `./core/system/workflows` pass.
+- [*] Keep `Shutdown` usage (`SystemModule.Stop` already calls it); **do not add
+  a `Recover` call anywhere** — the constructor runs it when the action log
+  implements `RunEnumerator` (R1).
+- [*] Run `go build ./core/...`, then the full suite with `-race`.
+  - **Gate:** `go test -race ./core/...` green; paused-run restart test passes.
+  - **Gate met:** v1.3.0 pinned (`go.mod`); local `hestiaScheduler` shim; `actionlog.NewAnansiStore` + `NewAnansiStateCollection`/`NewPersistentStore`; `ps.Logger.Sugar()`; `go test -race ./core/...` green.
+
 
 ### Phase 1 — Durable runtime and ownership
 
-- [ ] Add `core/system/workflows/runtime` holder (`New`/`Start`/`Shutdown`/
+- [*] Add `core/system/workflows/runtime` holder (`New`/`Start`/`Shutdown`/
   `Hermes`/`Health`) and move Hermes construction out of
   `ProviderSet.InitModels`.
   - **Context:** service constructors run in `Setup`, before `Start`; the holder
-    must be usable (not necessarily started) at construction time.
-- [ ] Remove `ProviderSet.WorkflowRuntime`; register `*workflowsruntime.Runtime`
+    must be usable (not necessarily started) at construction time. Construction
+    triggers `Recover` implicitly (R1) — pauses stage at `New` time.
+- [*] Remove `ProviderSet.WorkflowRuntime`; register `*workflowsruntime.Runtime`
   in `seedProviders`; update `NewWorkflowsService` and `SystemModule.Stop`.
-- [ ] Wire action-log retention (`StoreGrace`, `RunHistoryTTL`, `MaxLogAge`,
+  - **Consumers to update (grepped at v1.16.3):** `provider.go` (creation),
+    `module.go` `seedProviders` (DI registration) and `Stop` (Shutdown),
+    `workflows/service.go` (`MustResolve`), `workflows_test.go`.
+- [*] Wire action-log retention (`StoreGrace`, `RunHistoryTTL`, `MaxLogAge`,
   `MaxStateBytes`, `MaxActiveRuns`, `EventTTL`, `DefinitionPolicy`) from
   config with documented defaults.
-- [ ] Implement startup rebuild: re-register persisted definitions, then
-  `Recover(ctx)`; verify that `pendingPauses` bind (Hermes stages pauses it
-  cannot arm and `Register` later consumes them).
-- [ ] Expose `runtime:health` and `runtime:storage` handlers (annotated methods,
+- [*] Implement startup rebuild: construct Hermes in the holder (`New`; Recover
+  runs inside), then register persisted definitions in `Start` in a
+  **deterministic order (sorted by definition ID)** so `bindPendingPauses`
+  arms Recover-staged pauses (R2); confirm via `Health(ctx).PendingPauses == 0`
+  (or explicitly accounted-for remainder) (R3).
+- [*] Expose `runtime:health` and `runtime:storage` handlers (annotated methods,
   regenerate).
   - **Files:** `service.go`, `inputs.go`, `outputs.go`, `registrations.go`
     (generated).
-  - **Gate:** a paused run survives a process restart and resumes; `ListRuns`
-    and `GetEvents` replay after restart; SSE reconnect does not duplicate
-    terminal events.
-- [ ] Add a restart integration test that boots the runtime twice within one
+  - **Gate:** a paused run survives a process restart and resumes;
+    `ListRuns` and `GetEvents` replay after restart; SSE reconnect does not
+    duplicate terminal events; `PendingPauses` returns to 0 after startup
+    registration.
+- [*] Add a restart integration test that boots the runtime twice within one
   process (note: generated model collections are process-wide singletons; use
   the same pattern as existing boot tests or exercise the holder directly).
+- [*] Add a pipeline-ID uniqueness guard: reject registering two definitions
+  that would reuse one Hermes pipeline ID (first-match binding would claim a
+  paused run for the wrong workflow, R2).
+  - **Gate met:** holder in `core/system/workflows/runtime`; `ProviderSet.WorkflowRuntime` replaced by `WorkflowsRuntime`; retention from `Config.Workflows` (env `HERMES_*`); deterministic rebuild + `PendingPauses == 0` verification; pipeline-ID guard; `runtime:health`/`runtime:storage` regenerated; restart suite green (`core/system/workflows/restart_test.go`).
+
 
 ### Phase 2 — Identity, manifest, approval
 
@@ -356,7 +451,8 @@ projections, and unlisted messages. A query AST can come later.
 - [ ] Implement `registry/` token→resource mapping with tier scoping and
   hot reload from the policies store.
 - [ ] Implement `identity/`: status lifecycle, tier derivation, IAM projection
-  helper (`iam.Identity` from a persisted principal).
+  helper (`iam.Identity` from a persisted principal — project in
+  `core/runtime/context` style, not into claims).
 - [ ] Implement registration validation: token existence, tenant scope, schema
   validity, derived tier, author grants; reject T3 for non-operators.
 - [ ] Implement approval handlers + grant snapshots (approver, hash, version).
@@ -383,7 +479,7 @@ projections, and unlisted messages. A query AST can come later.
 - [ ] Re-validate snapshots on `Resume`; fail closed if any capability was
   revoked or the manifest hash changed.
   - **Gate:** node call without a capability fails; snapshot survives restart;
-  revoked capability fails resume; audit rows carry actor/run/capability/outcome.
+    revoked capability fails resume; audit rows carry actor/run/capability/outcome.
 
 ### Phase 4 — Custom nodes
 
@@ -394,7 +490,7 @@ projections, and unlisted messages. A query AST can come later.
 - [ ] Audit every call; return structured `truncated` results.
 - [ ] Make `Compile` reject unknown `hestia.*` kinds before registration.
   - **Gate:** raw collection/message names are rejected; depth/fanout enforced;
-  invalid dispatch args fail before execution; audit events emitted.
+    invalid dispatch args fail before execution; audit events emitted.
 
 ### Phase 5 — Quotas, tiers, circuit breaker
 
@@ -406,7 +502,7 @@ projections, and unlisted messages. A query AST can come later.
 - [ ] Add tier pools to the scheduler adapter with reserved concurrency and
   saturation exposure.
   - **Gate:** per-run budget fails the node; burst rejects run starts;
-  suspension survives restart; tier isolation is demonstrable under load.
+    suspension survives restart; tier isolation is demonstrable under load.
 
 ### Phase 6 — Observability and hardening
 
@@ -419,7 +515,7 @@ projections, and unlisted messages. A query AST can come later.
   budget/snapshot messages and types (`client/packages/core/system/workflows/`).
 - [ ] Docs: workflow security model, manifest authoring, approvals, quotas.
   - **Gate:** docs/sdk cover every new message; operator runbook has a
-  quarantine/recover procedure.
+    quarantine/recover procedure.
 
 ---
 
@@ -434,10 +530,13 @@ Unit:
 - [ ] Budget reserve/commit/exhaust/restart persistence.
 - [ ] Tier pool selection and saturation.
 - [ ] Principal projection into `iam.Identity` and policy evaluation.
+- [ ] Deterministic registration order: same definition set always registers in
+  the same order; duplicate pipeline IDs rejected.
 
 Integration:
 
-- [ ] Restart recovery: paused run listed and resumable after restart.
+- [ ] Restart recovery: paused run listed and resumable after restart;
+  `PendingPauses` is 0 after startup registration.
 - [ ] Retention: terminal eviction, history expiry, log pruning.
 - [ ] Budget exhaustion: node fails with `BudgetExhausted` or maps to
   `RateLimited{scope:"run"}` consistently.
@@ -492,14 +591,15 @@ Migration:
 
 | Risk | Mitigation |
 |---|---|
-| Hermes v1.3.0 behavior drift in `Register`/`Recover` | Phase 0 compile+race audit; pin exact version; hold recovery test. |
-| `Recover` cannot fail the caller | Surface recover state in health; log; fail closed when a paused run cannot be armed. |
-| Action-log growth in embedded deployments | Retention from day one; monitor `StorageUsage`; expose prune status. |
+| Hermes v1.3.0 behavior drift in `Register`/`Recover` | Phase 0 compile+race audit; pin exact version (`v1.3.0`, commit `1c1e58b`); hold recovery test. |
+| Paused runs claimed by the wrong workflow (first-match pipeline-ID binding) | Register definitions sorted by definition ID; reject duplicate pipeline IDs at registration; assert `PendingPauses == 0` after startup. |
+| `Recover` runs at construction and cannot fail the caller | Do not call it again from the holder; surface recover state via `Health(ctx).PendingPauses` in `Start`; log; fail closed when a paused run cannot be armed. |
+| Action-log growth in embedded deployments | Retention from day one; monitor `StorageUsage` (`UsageReporter` is implemented by `actionlog.NewAnansiStore`); expose prune status (`LogPruner`). |
 | Row-level policy cost on large collections | Cap `max_docs_per_call`; indexed filters; budget docs per call. |
 | Tier pools starve the shared pool | Reserve capacity; expose saturation; conservative defaults. |
 | Approval UX bottleneck | Auto-approve T0/T1 by policy; human approval only for T2/T3 and manifest expansion. |
 | Snapshot binding race (run ID minted late) | Bind in `OnPrepare` and abort the run if binding fails; test. |
-| Existing embedders resolve `ProviderSet.WorkflowRuntime` | Replace with the holder in the same change; grep consumers before removal. |
+| Existing embedders resolve `ProviderSet.WorkflowRuntime` | Replace with the holder in the same change; known consumers at `v1.16.3`: `provider.go` (creation), `module.go` (DI registration + `Stop`), `workflows/service.go` (resolve), `workflows_test.go`. |
 
 Open questions:
 
@@ -516,7 +616,7 @@ Open questions:
 
 ---
 
-## 8. File map (expected touch points)
+## 8. File map (expected touch points — verified at `v1.16.3`)
 
 | Path | Change |
 |---|---|
@@ -528,7 +628,7 @@ Open questions:
 | `core/system/workflows/inputs.go` / `outputs.go` | New message contracts and views |
 | `core/system/workflows/registrations.go` / `policies.go` | Generated — regenerate, never hand-edit |
 | `core/system/workflows/model/` | Definition schema extension + new schemas/models |
-| `core/system/workflows/runtime/` | Holder, options, recovery, health |
+| `core/system/workflows/runtime/` | Holder, options, recovery verification, health |
 | `core/system/workflows/identity/` | Principal, status, tier, IAM projection |
 | `core/system/workflows/registry/` | Token→resource mapping, versioning, tier scope |
 | `core/system/workflows/approval/` | Approval/rejection, grant snapshots |

@@ -25,9 +25,11 @@ and Hermes v1.3.0 on 2026-11-13 and adopted as
 [`active/secure-workflow-runtime.md`](active/secure-workflow-runtime.md). The
 draft root `refactor-spec.md` was retired; the todo is now authoritative and
 contains the corrected API map, the validated compile fixes, and the phased task
-list. **Phase 0 landed** (Hermes v1.3.0 pinned, provider rewired, durable action
-log wired, `go test -race ./core/...` green); Phase 1 (runtime ownership and
-startup recovery) is next.
+list. **Phases 0–1 landed** (Hermes v1.3.0 pinned + durable action log; runtime
+holder in `core/system/workflows/runtime` with deterministic startup rebuild,
+fail-closed pause binding, pipeline-ID uniqueness guard, the definition↔workflow
+registry fixing the Deregister/Update leak, and `runtime:health`/`runtime:storage`).
+Phase 2 (identity, manifest, approval) is next.
 
 ## Active
 
@@ -35,7 +37,7 @@ startup recovery) is next.
 |---|---|
 | [`active/HandlerGenerics.md`](active/HandlerGenerics.md) | Handler framework spec. §1 (document standardization) shipped; §2 (struct-first output + registration) is next. |
 | [`active/async_dispatcher_refactor.md`](active/async_dispatcher_refactor.md) | Async-native dispatcher. Epic 1, 1.5, 1.6 landed; Epic 2 (durable lane via `go-events/v2`) remains. |
-| [`active/secure-workflow-runtime.md`](active/secure-workflow-runtime.md) | Secure workflow runtime: Hermes v1.3.0 + durable log (Phase 0 done), workflow principals/manifests/approval, runtime snapshots, `hestia.*` nodes, budgets/tiers. |
+| [`active/secure-workflow-runtime.md`](active/secure-workflow-runtime.md) | Secure workflow runtime: Phases 0–1 done (Hermes v1.3.0, durable log, runtime holder, deterministic rebuild, fail-closed pause binding); workflow principals/manifests/approval (Phase 2), runtime snapshots, `hestia.*` nodes, budgets/tiers next. |
 | [`active/scheduler-system-schedules.md`](active/scheduler-system-schedules.md) | Creator-less protected system schedules now dispatch as SYSTEM; first-boot seeds register immediately. Fix tested; prod deploy pending. |
 | [`active/streaming-codegen.md`](active/streaming-codegen.md) | Streaming + codegen coverage. B1–B10, B12, B13 landed; B11 deferred (needs a persistent-connection transport); B14 (client SDK streaming ergonomics) open. |
 

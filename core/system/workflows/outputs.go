@@ -42,12 +42,12 @@ type WorkflowAbortedView struct {
 // WorkflowRunMetadataView is the metadata for a single run.
 type WorkflowRunMetadataView struct {
 	document.DocumentModel `json:"-" anansi:"-"`
-	RunID                  string  `anansi:"run_id"`
-	PipelineID             string  `anansi:"pipeline_id"`
-	StartTime              int64   `anansi:"start_time"`
-	EndTime                *int64  `anansi:"end_time,omitempty"`
-	EventCount             int64   `anansi:"event_count"`
-	Status                 string  `anansi:"status"`
+	RunID                  string         `anansi:"run_id"`
+	PipelineID             string         `anansi:"pipeline_id"`
+	StartTime              int64          `anansi:"start_time"`
+	EndTime                *int64         `anansi:"end_time,omitempty"`
+	EventCount             int64          `anansi:"event_count"`
+	Status                 string         `anansi:"status"`
 	Metadata               map[string]any `anansi:"metadata,omitempty"`
 }
 
@@ -139,17 +139,52 @@ type WorkflowRuntimeListView struct {
 // WorkflowRuntimeInvokeView is the result of invoking a trigger.
 type WorkflowRuntimeInvokeView struct {
 	document.DocumentModel `json:"-" anansi:"-"`
-	RunID                  string         `anansi:"run_id"`
-	Status                 string         `anansi:"status"`
-	OK                     bool           `anansi:"ok"`
-	Error                  string         `anansi:"error,omitempty"`
+	RunID                  string `anansi:"run_id"`
+	Status                 string `anansi:"status"`
+	OK                     bool   `anansi:"ok"`
+	Error                  string `anansi:"error,omitempty"`
 }
 
 // WorkflowRuntimeResumeView is the result of resuming a paused run.
 type WorkflowRuntimeResumeView struct {
 	document.DocumentModel `json:"-" anansi:"-"`
-	RunID                  string         `anansi:"run_id"`
-	Status                 string         `anansi:"status"`
-	OK                     bool           `anansi:"ok"`
-	Error                  string         `anansi:"error,omitempty"`
+	RunID                  string `anansi:"run_id"`
+	Status                 string `anansi:"status"`
+	OK                     bool   `anansi:"ok"`
+	Error                  string `anansi:"error,omitempty"`
+}
+
+// WorkflowRuntimeHealthView is the workflow runtime health snapshot: Hermes
+// bookkeeping and retention posture plus the Hestia startup rebuild stats
+// (secure workflow runtime spec, Phase 1). Durations are milliseconds.
+type WorkflowRuntimeHealthView struct {
+	document.DocumentModel `json:"-" anansi:"-"`
+	ActiveRuns             int    `anansi:"active_runs"`
+	PausedRuns             int    `anansi:"paused_runs"`
+	PendingPauses          int    `anansi:"pending_pauses"`
+	CachedRunMetas         int    `anansi:"cached_run_metas"`
+	CachedOutcomes         int    `anansi:"cached_outcomes"`
+	LiveStores             int    `anansi:"live_stores"`
+	UptimeMs               int64  `anansi:"uptime_ms"`
+	JanitorRunning         bool   `anansi:"janitor_running"`
+	StoreGraceMs           int64  `anansi:"store_grace_ms"`
+	RunHistoryTTLms        int64  `anansi:"run_history_ttl_ms"`
+	MaxLogAgeMs            int64  `anansi:"max_log_age_ms"`
+	DefinitionPolicy       string `anansi:"definition_policy"`
+	FoldSnapshotsEnabled   bool   `anansi:"fold_snapshots_enabled"`
+	LogBackend             string `anansi:"log_backend,omitempty"`
+	// Startup rebuild stats from the last holder Start.
+	RegisteredDefinitions []string `anansi:"registered_definitions"`
+	FailedDefinitions     []string `anansi:"failed_definitions"`
+	RebuildError          string   `anansi:"rebuild_error,omitempty"`
+	RebuiltAtMs           int64    `anansi:"rebuilt_at_ms"`
+}
+
+// WorkflowRuntimeStorageView is the durable action log footprint
+// (UsageReporter capability; approximate by design).
+type WorkflowRuntimeStorageView struct {
+	document.DocumentModel `json:"-" anansi:"-"`
+	Runs                   int64 `anansi:"runs"`
+	Entries                int64 `anansi:"entries"`
+	Bytes                  int64 `anansi:"bytes"`
 }

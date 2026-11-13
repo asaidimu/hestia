@@ -31,10 +31,7 @@ import (
 	"github.com/asaidimu/hestia/core/system/updates"
 	"github.com/asaidimu/hestia/core/system/users"
 	"github.com/asaidimu/hestia/core/system/users/model"
-
-	"github.com/asaidimu/hermes/pkg/actionlog"
-	hermesruntime "github.com/asaidimu/hermes/pkg/runtime"
-	hermesstore "github.com/asaidimu/hermes/pkg/store"
+	workflowsruntime "github.com/asaidimu/hestia/core/system/workflows/runtime"
 )
 
 // ProviderSet groups all feature models and runtime state that were
@@ -79,7 +76,7 @@ type ProviderSet struct {
 	LivePolicies collection.LiveCollection[*policies.Policy]
 	LiveUsers    collection.LiveCollection[*users.UserClaims]
 
-	WorkflowRuntime *hermesruntime.WorkflowRuntime
+	WorkflowsRuntime *workflowsruntime.Runtime
 }
 
 func NewProviderSet(persist base.Persistence, cfg *runtime.Config, logger *zap.Logger) *ProviderSet {
@@ -161,60 +158,34 @@ func (ps *ProviderSet) InitModels(ctx context.Context) error {
 		return err
 	}
 
-	// Initialize hermes workflow runtime.
-	//
-	// v1.3.0 removed the bundled Hestia scheduler adapter: Hermes now takes a
-	// plain scheduler.Scheduler, so the shim lives here. Hermes calls
-	// Shutdown on the scheduler when the runtime stops; Hestia's scheduler is
-	// owned by SystemModule.Stop, so the shim deliberately does not stop it.
-	schedAdapter := &hestiaScheduler{sched: ps.Scheduler}
-
-	// The action log is the durable source of truth for run history and
-	// restart recovery. Without it, ListRuns/GetEvents only reflect the
-	// current process and paused runs cannot be recovered.
-	actionLog, err := actionlog.NewAnansiStore(ctx, ps.Persist, "_pipeline_actionlog_")
-	if err != nil {
-		return fmt.Errorf("init hermes action log: %w", err)
+	// Secure workflow runtime holder (spec §3.1). The holder builds the
+	// durable action log, the per-run state collection, and the Hermes
+	// runtime itself. Hermes' Recover runs inside NewWorkflowRuntime — the
+	// action log is scanned here, so Recover-staged pauses exist from this
+	// moment on and are bound later, when SystemModule.Start re-registers
+	// the persisted definitions (first-match by pipeline ID). The scheduler
+	// shim lives in the holder package; Hestia's scheduler is owned by
+	// SystemModule.Stop, so the shim deliberately does not stop it.
+	wfCfg := workflowsruntime.Config{
+		DefinitionPolicy:     ps.Config.Workflows.DefinitionPolicy,
+		StoreGrace:           ps.Config.Workflows.StoreGrace,
+		RunHistoryTTL:        ps.Config.Workflows.RunHistoryTTL,
+		MaxLogAge:            ps.Config.Workflows.MaxLogAge,
+		EventTTL:             ps.Config.Workflows.EventTTL,
+		MaxStateBytes:        ps.Config.Workflows.MaxStateBytes,
+		MaxActiveRuns:        ps.Config.Workflows.MaxActiveRuns,
+		DisableFoldSnapshots: ps.Config.Workflows.DisableFoldSnapshots,
 	}
-
-	stateModels, err := hermesstore.NewAnansiStateCollection(ctx, ps.Persist, "_pipeline_state_")
+	holder, err := workflowsruntime.New(ctx, wfCfg, workflowsruntime.Deps{
+		Persist:   ps.Persist,
+		Logger:    ps.Logger,
+		Scheduler: ps.Scheduler,
+	})
 	if err != nil {
-		return fmt.Errorf("init hermes state collection: %w", err)
+		return err
 	}
+	ps.WorkflowsRuntime = holder
 
-	ps.WorkflowRuntime = hermesruntime.NewWorkflowRuntime(hermesruntime.Options{
-		Scheduler: schedAdapter,
-		StoreFactory: func() (hermesstore.Store, error) {
-			return hermesstore.NewPersistentStore(stateModels, nil), nil
-		},
-		ActionLog: actionLog,
-		Logger:    ps.Logger.Sugar(),
-	})
-
-	return nil
-}
-
-// hestiaScheduler adapts Hestia's scheduler to hermes' scheduler.Scheduler.
-type hestiaScheduler struct {
-	sched *scheduler.Scheduler
-}
-
-func (h *hestiaScheduler) Schedule(id, cron string, callback func(ctx context.Context)) error {
-	h.sched.Register(id, cron, func(ctx context.Context) error {
-		callback(ctx)
-		return nil
-	})
-	return nil
-}
-
-func (h *hestiaScheduler) Cancel(id string) error {
-	h.sched.Remove(id)
-	return nil
-}
-
-// Shutdown is intentionally a no-op: Hestia owns the scheduler lifetime and
-// stops it in SystemModule.Stop, after the workflow runtime has shut down.
-func (h *hestiaScheduler) Shutdown(_ context.Context) error {
 	return nil
 }
 

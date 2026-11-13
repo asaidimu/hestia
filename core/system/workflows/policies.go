@@ -29,5 +29,7 @@ func Policies() []policies.Binding {
 		{Name: "system:workflows:runtime:list", RuleKey: "root", Description: "List IDs of all registered (active) workflows"},
 		{Name: "system:workflows:runtime:invoke", RuleKey: "root", Description: "Invoke a registered workflow's trigger directly"},
 		{Name: "system:workflows:runtime:resume", RuleKey: "root", Description: "Resume a paused workflow run"},
+		{Name: "system:workflows:runtime:health", RuleKey: "root", Description: "Workflow runtime health: run bookkeeping, retention posture, and startup rebuild stats"},
+		{Name: "system:workflows:runtime:storage", RuleKey: "root", Description: "Durable workflow action log storage usage (runs, entries, bytes)"},
 	}
 }

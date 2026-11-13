@@ -117,3 +117,10 @@ type WorkflowRuntimeResumeInput struct {
 type WorkflowRunStreamInput struct {
 	RunID string `input:"arguments.run_id"`
 }
+
+// Runtime: health snapshot of the workflow runtime (Hermes bookkeeping plus
+// the Hestia startup rebuild stats)
+type WorkflowRuntimeHealthInput struct{}
+
+// Runtime: durable action-log storage usage
+type WorkflowRuntimeStorageInput struct{}

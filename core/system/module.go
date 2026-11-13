@@ -36,6 +36,8 @@ import (
 	"github.com/asaidimu/hestia/core/system/updates"
 	"github.com/asaidimu/hestia/core/system/users"
 	"github.com/asaidimu/hestia/core/system/users/model"
+	"github.com/asaidimu/hestia/core/system/workflows"
+	workflowsruntime "github.com/asaidimu/hestia/core/system/workflows/runtime"
 
 	"github.com/asaidimu/hestia/core/runtime"
 	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
@@ -43,8 +45,6 @@ import (
 	module "github.com/asaidimu/hestia/core/runtime/module"
 	"github.com/asaidimu/hestia/core/runtime/ratestore"
 	"github.com/asaidimu/hestia/core/runtime/scheduler"
-
-	hermesruntime "github.com/asaidimu/hermes/pkg/runtime"
 )
 
 type SystemModule struct {
@@ -54,6 +54,12 @@ type SystemModule struct {
 	cfg       *runtime.Config
 	disp      *runtime.LocalDispatcher
 	providers *ProviderSet
+
+	// container is the DI container captured in Setup; Start resolves the
+	// workflows service from it to wire the runtime holder's startup
+	// registrar (the DI registration is lazy, so nothing may have forced
+	// the service to exist before Start).
+	container abstract.Container
 
 	// chainedDisp holds the full dispatcher chain once DispatcherChain
 	// builds it (post-boot). Schedule fires resolve it lazily so they
@@ -78,6 +84,7 @@ func New(cfg *runtime.Config, disp *runtime.LocalDispatcher, opts dispatch.Syste
 func (m *SystemModule) Name() string { return "system" }
 
 func (m *SystemModule) Setup(ctx context.Context, rt abstract.Container) error {
+	m.container = rt
 	persist := abstract.MustResolve[base.Persistence](rt)
 	m.providers = NewProviderSet(persist, m.cfg, m.opts.Logger)
 
@@ -269,8 +276,10 @@ func (m *SystemModule) seedProviders(rt abstract.Container, apiKeyAuth *auth.API
 			return err
 		}
 	}
-	// Register hermes workflow runtime
-	if err := abstract.RegisterInstance[*hermesruntime.WorkflowRuntime](rt, m.providers.WorkflowRuntime); err != nil {
+	// Register the workflow runtime holder (spec §3.1). The holder wraps the
+	// Hermes runtime; the workflows service resolves this, not the concrete
+	// Hermes type, so it tolerates a not-yet-started runtime.
+	if err := abstract.RegisterInstance[*workflowsruntime.Runtime](rt, m.providers.WorkflowsRuntime); err != nil {
 		return err
 	}
 	return nil
@@ -627,6 +636,25 @@ func (m *SystemModule) UserModel() *model.SystemUsers { return m.providers.Users
 
 func (m *SystemModule) Start(ctx context.Context) error {
 	m.providers.Scheduler.Start()
+
+	// Secure workflow runtime (spec §3.1): the holder was constructed (and
+	// Hermes' Recover ran) during Setup. Now that the scheduler is up,
+	// re-register the persisted definitions — registration is what binds
+	// Recover-staged pauses (first-match by pipeline ID), so definitions
+	// register in a deterministic order (sorted by definition ID, enforced
+	// in the service's rebuild). Start then fails closed if any pause
+	// remains unbound.
+	if m.providers.WorkflowsRuntime != nil {
+		if svc, err := abstract.Resolve[*workflows.WorkflowsService](m.container); err == nil {
+			m.providers.WorkflowsRuntime.SetRegistrar(svc)
+		} else {
+			m.opts.Logger.Warn("workflow runtime: could not resolve the workflows service; persisted definitions will not be re-registered", zap.Error(err))
+		}
+		if err := m.providers.WorkflowsRuntime.Start(ctx); err != nil {
+			return fmt.Errorf("start workflow runtime: %w", err)
+		}
+	}
+
 	m.opts.Logger.Info("system module started", zap.Stringer("scheduler", m.providers.Scheduler))
 	return nil
 }
@@ -646,9 +674,11 @@ func (m *SystemModule) Stop(ctx context.Context) error {
 		}
 		m.providers.BlobSvc = nil
 	}
-	// Shutdown hermes workflow runtime
-	if m.providers.WorkflowRuntime != nil {
-		if err := m.providers.WorkflowRuntime.Shutdown(ctx); err != nil {
+	// Shutdown the workflow runtime holder (spec §3.1). Hermes' Shutdown
+	// tears down registrations and resources; the scheduler shim no-ops
+	// because Hestia's scheduler is stopped below.
+	if m.providers.WorkflowsRuntime != nil {
+		if err := m.providers.WorkflowsRuntime.Shutdown(ctx); err != nil {
 			m.opts.Logger.Warn("shutdown workflow runtime", zap.Error(err))
 		}
 	}
