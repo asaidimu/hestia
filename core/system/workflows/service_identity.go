@@ -22,6 +22,7 @@ import (
 	auditdomain "github.com/asaidimu/hestia/core/runtime/audit"
 	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
 	"github.com/asaidimu/hestia/core/runtime/ratestore"
+	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
 	"github.com/asaidimu/hestia/core/system/workflows/budget"
 	"github.com/asaidimu/hestia/core/system/workflows/identity"
 	"github.com/asaidimu/hestia/core/system/workflows/interceptor"
@@ -96,6 +97,12 @@ func (s *WorkflowsService) wireIdentityStack(persist base.Persistence, rt abstra
 		if pools, err := abstract.Resolve[*runtime.TierPools](rt); err == nil {
 			s.pools = pools
 		}
+		if ch, err := abstract.Resolve[func() abstract.Dispatcher](rt); err == nil {
+			s.chain = ch
+		}
+		if bs, err := abstract.Resolve[*blobutil.Service](rt); err == nil {
+			s.blobStore = bs
+		}
 	}
 	if s.pools == nil {
 		s.pools = runtime.NewTierPools(nil)
@@ -109,6 +116,11 @@ func (s *WorkflowsService) wireIdentityStack(persist base.Persistence, rt abstra
 	}
 	s.gates = budget.NewGates(rates, quotas, log, budget.DefaultGates())
 
+	var blobStore blobutil.BlobStore
+	if s.blobStore != nil {
+		blobStore = s.blobStore
+	}
+
 	s.resolver = session.NewResolver(s.defs, manifests, principals, snapshots, s.workflowGrants, s.invokerCaps, log)
 	s.intercept = interceptor.New(interceptor.Deps{
 		Resolver: s.resolver,
@@ -120,6 +132,7 @@ func (s *WorkflowsService) wireIdentityStack(persist base.Persistence, rt abstra
 		Pools:    s.pools,
 		Audit:    s.auditBuf,
 		Persist:  persist,
+		Blobs:    blobStore,
 		Dispatch: s.chain,
 		Log:      log,
 	})
@@ -715,13 +728,14 @@ func (s *WorkflowsService) RunBudgetView(ctx context.Context, msg abstract.Messa
 	if input.RunID == "" {
 		return nil, common.NewSystemError("WORKFLOW_RUN_ID_REQUIRED", "run_id is required")
 	}
-	calls, docs, dispatches, exhausted := s.budgets.Usage(input.RunID)
+	calls, docs, dispatches, bytesUsed, exhausted := s.budgets.Usage(input.RunID)
 	elapsed := s.budgets.WallClockElapsed(input.RunID)
 	return document.New(&WorkflowRunBudgetView{
 		RunID:      input.RunID,
 		Calls:      calls,
 		Docs:       docs,
 		Dispatches: dispatches,
+		Bytes:      bytesUsed,
 		Exhausted:  exhausted,
 		ElapsedMs:  elapsed.Milliseconds(),
 	}), nil

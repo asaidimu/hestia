@@ -90,6 +90,16 @@ var CollectionNode = nodekit.Define(nodekit.TypedDefinition[HestiaCollectionConf
 	Run: runCollection,
 })
 
+// HestiaBlobConfig is the typed config of the hestia.blob node: {cap, op,
+// args} — full blob I/O (put/get/head/list/delete) against the one namespace
+// the token grants. Payloads are base64 (content_b64) or plain text
+// (content); every byte is budgeted.
+type HestiaBlobConfig struct {
+	Cap  string         `config:"cap"`
+	Op   string         `config:"op"`
+	Args map[string]any `config:"args"`
+}
+
 var DispatchNode = nodekit.Define(nodekit.TypedDefinition[HestiaDispatchConfig]{
 	Kind:        "hestia.dispatch",
 	Effect:      nodekit.EffectSideEffecting,
@@ -130,13 +140,42 @@ func runDispatch(ctx context.Context, nCtx *nodekit.TypedRunContext[HestiaDispat
 	return store.SetValue("result", out), nil
 }
 
+var BlobNode = nodekit.Define(nodekit.TypedDefinition[HestiaBlobConfig]{
+	Kind:        "hestia.blob",
+	Effect:      nodekit.EffectSideEffecting,
+	Label:       "Hestia Blob",
+	Description: "Read and write blob data through a granted capability token (put/get/head/list/delete).",
+	Type:        "executable",
+	BodyHandle:  "do",
+	Handles: func(cfg *HestiaBlobConfig) []nodekit.HandleSpec {
+		return []nodekit.HandleSpec{
+			{Type: nodekit.HandleTarget, ID: ""},
+			{Type: nodekit.HandleSource, ID: "do", Label: "do"},
+		}
+	},
+	Run: runBlob,
+})
+
+func runBlob(ctx context.Context, nCtx *nodekit.TypedRunContext[HestiaBlobConfig]) (store.Mutator, error) {
+	h, err := getHarness()
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.Interceptor.BlobOp(ctx, nCtx.RunID, nCtx.Config.Cap, nCtx.Config.Op, nCtx.Config.Args)
+	if err != nil {
+		return nil, mapRunError(err)
+	}
+	return store.SetValue("result", out), nil
+}
+
 // Register installs the hestia.* node kinds in the nodekit registry. Called
 // during SystemModule.Setup — before that, Compile rejects the kinds as
 // unknown (fail closed).
 func Register() {
 	nodekit.Register(CollectionNode)
 	nodekit.Register(DispatchNode)
+	nodekit.Register(BlobNode)
 }
 
 // Kinds lists the hestia.* node kinds this package provides.
-func Kinds() []string { return []string{"hestia.collection", "hestia.dispatch"} }
+func Kinds() []string { return []string{"hestia.collection", "hestia.dispatch", "hestia.blob"} }

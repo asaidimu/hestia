@@ -68,6 +68,14 @@
     "01a1d8e5-1238-7dd8-95f1-06f7d04bdf15": {
       "name": "docs",
       "type": "integer"
+    },
+    "01a1d9bb-b8cd-7eba-aa80-1a15fc45271c": {
+      "name": "bytes",
+      "type": "integer"
+    },
+    "01a1d9bb-b8cd-7ebb-b942-f48607cd7d95": {
+      "name": "max_bytes",
+      "type": "integer"
     }
   },
   "name": "_workflow_budgets_",
@@ -106,5 +114,5 @@
       "name": "_metadata_"
     }
   },
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

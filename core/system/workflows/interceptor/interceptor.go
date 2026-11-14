@@ -11,10 +11,15 @@
 package interceptor
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"time"
+
+	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
 
 	"github.com/asaidimu/go-anansi/v8/core/data"
 	"github.com/asaidimu/go-anansi/v8/core/document"
@@ -37,18 +42,20 @@ import (
 
 // Interceptor authorizes, budgets, gates, and audits every hestia.* node call.
 type Interceptor struct {
-	resolver *session.Resolver
-	registry *registry.Registry
-	access   iam.AccessController
-	budgets  *budget.Store
-	gates    *budget.Gates
-	tenants  *budget.TenantGate
-	pools    *workflowsruntime.TierPools
-	auditBuf *hostruntime.AuditBuffer
-	persist  persistence.Persistence
-	dispatch func() abstract.Dispatcher
-	log      *zap.Logger
-	maxDocs  int64
+	resolver     *session.Resolver
+	registry     *registry.Registry
+	access       iam.AccessController
+	budgets      *budget.Store
+	gates        *budget.Gates
+	tenants      *budget.TenantGate
+	pools        *workflowsruntime.TierPools
+	auditBuf     *hostruntime.AuditBuffer
+	persist      persistence.Persistence
+	blobs        blobutil.BlobStore
+	dispatch     func() abstract.Dispatcher
+	log          *zap.Logger
+	maxDocs      int64
+	maxBlobBytes int64
 }
 
 // Deps carries the enforcement dependencies (all resolved from DI in Setup).
@@ -62,30 +69,39 @@ type Deps struct {
 	Pools    *workflowsruntime.TierPools
 	Audit    *hostruntime.AuditBuffer
 	Persist  persistence.Persistence
+	// Blobs is the platform blob store (nil → blob ops fail closed).
+	Blobs blobutil.BlobStore
 	// Dispatch lazily resolves the dispatcher chain (built post-boot).
 	Dispatch func() abstract.Dispatcher
 	Log      *zap.Logger
 	// MaxDocs caps a single collection op regardless of budget.
 	MaxDocs int64
+	// MaxBlobBytes caps one blob put/get regardless of budget.
+	MaxBlobBytes int64
 }
 
 func New(deps Deps) *Interceptor {
 	if deps.MaxDocs <= 0 {
 		deps.MaxDocs = 100
 	}
+	if deps.MaxBlobBytes <= 0 {
+		deps.MaxBlobBytes = 8 << 20 // 8 MiB per put/get by default
+	}
 	return &Interceptor{
-		resolver: deps.Resolver,
-		registry: deps.Registry,
-		access:   deps.Access,
-		budgets:  deps.Budgets,
-		gates:    deps.Gates,
-		tenants:  deps.Tenants,
-		pools:    deps.Pools,
-		auditBuf: deps.Audit,
-		persist:  deps.Persist,
-		dispatch: deps.Dispatch,
-		log:      deps.Log,
-		maxDocs:  deps.MaxDocs,
+		resolver:     deps.Resolver,
+		registry:     deps.Registry,
+		access:       deps.Access,
+		budgets:      deps.Budgets,
+		gates:        deps.Gates,
+		tenants:      deps.Tenants,
+		pools:        deps.Pools,
+		auditBuf:     deps.Audit,
+		persist:      deps.Persist,
+		blobs:        deps.Blobs,
+		dispatch:     deps.Dispatch,
+		log:          deps.Log,
+		maxDocs:      deps.MaxDocs,
+		maxBlobBytes: deps.MaxBlobBytes,
 	}
 }
 
@@ -151,10 +167,12 @@ func ProjectIAM(p *session.RuntimePrincipal) iam.Identity {
 	}
 }
 
-// CollectionOp executes a hestia.collection call: authorize, tenant gate,
-// budget reserve, tenant-scoped persistence read, truncated result, audit.
-// Only read/count are supported — write ops need collection-service policies
-// and are rejected until wired (documented limitation).
+// CollectionOp executes a hestia.collection call — FULL read/write I/O
+// (spec: workflows must be able to act, not just observe): read/count/first,
+// create, update, delete. Every op goes through authorize → op allowlist →
+// tenant gate → budget reserve → schema-validated execution → audit. The
+// capability token IS the write grant: operators mint one token per
+// (collection, op-scope) pair, and delete is never "unsafe".
 func (in *Interceptor) CollectionOp(ctx context.Context, runID, token, op string, args map[string]any) (any, error) {
 	dec, err := in.Authorize(ctx, runID, token)
 	if err != nil {
@@ -164,12 +182,13 @@ func (in *Interceptor) CollectionOp(ctx context.Context, runID, token, op string
 		in.deny(ctx, dec.Principal, token, "token does not resolve to a collection resource")
 		return nil, fmt.Errorf("capability %q is not a collection capability", token)
 	}
-	switch op {
-	case "read", "count", "first":
-		// supported
-	default:
-		in.deny(ctx, dec.Principal, token, fmt.Sprintf("collection op %q not allowed from workflows", op))
-		return nil, fmt.Errorf("collection op %q not allowed from workflows (read/count/first only)", op)
+	if !dec.Resource.ValidOp(op) {
+		in.deny(ctx, dec.Principal, token, fmt.Sprintf("unknown collection op %q", op))
+		return nil, fmt.Errorf("unknown collection op %q", op)
+	}
+	if !dec.Resource.AllowsOp(op) {
+		in.deny(ctx, dec.Principal, token, fmt.Sprintf("capability %q does not grant op %q", token, op))
+		return nil, fmt.Errorf("capability %q does not grant collection op %q", token, op)
 	}
 
 	// Tenant gate (fail-closed aggregate row of the consequence matrix).
@@ -180,7 +199,7 @@ func (in *Interceptor) CollectionOp(ctx context.Context, runID, token, op string
 		}
 	}
 
-	// Budget: every node call costs one "call"; docs are reserved per row cap.
+	// Budget: every node call costs one "call"; docs are reserved per row.
 	if in.budgets != nil {
 		if err := in.budgets.Reserve(runID, "calls", 1); err != nil {
 			in.auditCall(ctx, dec, "workflow.collection."+op, auditdomain.AuditStatusDenied, err.Error())
@@ -188,6 +207,22 @@ func (in *Interceptor) CollectionOp(ctx context.Context, runID, token, op string
 		}
 	}
 
+	col, err := in.persist.Collection(ctx, dec.Resource.Collection)
+	if err != nil {
+		in.auditCall(ctx, dec, "workflow.collection."+op, auditdomain.AuditStatusError, err.Error())
+		return nil, fmt.Errorf("access collection: %w", err)
+	}
+
+	switch op {
+	case "create":
+		return in.collectionCreate(ctx, dec, runID, col, args)
+	case "update":
+		return in.collectionUpdate(ctx, dec, runID, col, args)
+	case "delete":
+		return in.collectionDelete(ctx, dec, runID, col, args)
+	}
+
+	// --- reads (read/count/first) ---
 	limit := in.maxDocs
 	if v, ok := args["limit"].(float64); ok && v > 0 && v < float64(in.maxDocs) {
 		limit = int64(v)
@@ -200,11 +235,6 @@ func (in *Interceptor) CollectionOp(ctx context.Context, runID, token, op string
 	}
 	q := qb.Build()
 
-	col, err := in.persist.Collection(ctx, dec.Resource.Collection)
-	if err != nil {
-		in.auditCall(ctx, dec, "workflow.collection."+op, auditdomain.AuditStatusError, err.Error())
-		return nil, fmt.Errorf("access collection: %w", err)
-	}
 	result, err := col.Read(ctx, &q)
 	if err != nil {
 		in.auditCall(ctx, dec, "workflow.collection."+op, auditdomain.AuditStatusError, err.Error())
@@ -243,6 +273,137 @@ func (in *Interceptor) CollectionOp(ctx context.Context, runID, token, op string
 		}
 	}
 	return out, nil
+}
+
+// collectionCreate validates the payload against the collection schema and
+// persists one document. Schema-conformance issues fail BEFORE the write.
+func (in *Interceptor) collectionCreate(ctx context.Context, dec *Decision, runID string, col persistence.Collection, args map[string]any) (any, error) {
+	raw, ok := args["doc"].(map[string]any)
+	if !ok || len(raw) == 0 {
+		err := fmt.Errorf("create needs a non-empty doc")
+		in.auditCall(ctx, dec, "workflow.collection.create", auditdomain.AuditStatusDenied, err.Error())
+		return nil, err
+	}
+	doc := data.MustNewDocument(raw)
+	if issues, ok := col.Validate(ctx, doc, false); !ok {
+		err := fmt.Errorf("doc rejected by collection schema: %v", issues)
+		in.auditCall(ctx, dec, "workflow.collection.create", auditdomain.AuditStatusDenied, err.Error())
+		return nil, err
+	}
+	if in.budgets != nil {
+		if err := in.budgets.Reserve(runID, "docs", 1); err != nil {
+			in.auditCall(ctx, dec, "workflow.collection.create", auditdomain.AuditStatusDenied, err.Error())
+			return nil, fmt.Errorf("%w", err)
+		}
+	}
+	created, err := col.CreateOne(ctx, doc)
+	if err != nil {
+		in.auditCall(ctx, dec, "workflow.collection.create", auditdomain.AuditStatusError, err.Error())
+		return nil, fmt.Errorf("create doc: %w", err)
+	}
+	in.auditCall(ctx, dec, "workflow.collection.create", auditdomain.AuditStatusSuccess, "1 doc created")
+	return map[string]any{"doc": docToAnyMap(created.Data)}, nil
+}
+
+// collectionUpdate applies a SET patch to documents matching the filter and
+// returns the affected count (plus the updated docs when the backend
+// returned them). An empty filter is rejected — bulk overwrites from a
+// workflow are never allowed.
+func (in *Interceptor) collectionUpdate(ctx context.Context, dec *Decision, runID string, col persistence.Collection, args map[string]any) (any, error) {
+	set, ok := args["set"].(map[string]any)
+	if !ok || len(set) == 0 {
+		err := fmt.Errorf("update needs a non-empty set")
+		in.auditCall(ctx, dec, "workflow.collection.update", auditdomain.AuditStatusDenied, err.Error())
+		return nil, err
+	}
+	filter, err := buildFilter(args["filter"])
+	if err != nil {
+		in.auditCall(ctx, dec, "workflow.collection.update", auditdomain.AuditStatusDenied, err.Error())
+		return nil, err
+	}
+	ret := true
+	params := &persistence.CollectionUpdate{
+		Set:            data.MustNewDocument(set),
+		Filter:         filter,
+		ReturnDocument: &ret,
+	}
+	result, err := col.Update(ctx, params)
+	if err != nil {
+		in.auditCall(ctx, dec, "workflow.collection.update", auditdomain.AuditStatusError, err.Error())
+		return nil, fmt.Errorf("update docs: %w", err)
+	}
+	count := int64(len(result.Data))
+	if in.budgets != nil && count > 0 {
+		if err := in.budgets.Reserve(runID, "docs", count); err != nil {
+			in.auditCall(ctx, dec, "workflow.collection.update", auditdomain.AuditStatusDenied, err.Error())
+			return nil, fmt.Errorf("%w", err)
+		}
+	}
+	docs := make([]map[string]any, 0, len(result.Data))
+	for _, d := range result.Data {
+		if doc, ok := d.(*document.Document); ok {
+			docs = append(docs, docToMap(doc))
+		}
+	}
+	in.auditCall(ctx, dec, "workflow.collection.update", auditdomain.AuditStatusSuccess, fmt.Sprintf("%d doc(s) updated", count))
+	return map[string]any{"updated": count, "docs": docs}, nil
+}
+
+// collectionDelete removes documents matching the filter (never unsafe) and
+// returns the deleted count. An empty filter is rejected.
+func (in *Interceptor) collectionDelete(ctx context.Context, dec *Decision, runID string, col persistence.Collection, args map[string]any) (any, error) {
+	filter, err := buildFilter(args["filter"])
+	if err != nil {
+		in.auditCall(ctx, dec, "workflow.collection.delete", auditdomain.AuditStatusDenied, err.Error())
+		return nil, err
+	}
+	count, err := col.Delete(ctx, filter, false)
+	if err != nil {
+		in.auditCall(ctx, dec, "workflow.collection.delete", auditdomain.AuditStatusError, err.Error())
+		return nil, fmt.Errorf("delete docs: %w", err)
+	}
+	if in.budgets != nil && count > 0 {
+		if err := in.budgets.Reserve(runID, "docs", int64(count)); err != nil {
+			in.auditCall(ctx, dec, "workflow.collection.delete", auditdomain.AuditStatusDenied, err.Error())
+			return nil, fmt.Errorf("%w", err)
+		}
+	}
+	in.auditCall(ctx, dec, "workflow.collection.delete", auditdomain.AuditStatusSuccess, fmt.Sprintf("%d doc(s) deleted", count))
+	return map[string]any{"deleted": count}, nil
+}
+
+// buildFilter converts a node-arg filter ({field, value}) into a QueryFilter.
+// Missing or empty filters error — no filter means no write from a workflow.
+func buildFilter(raw any) (*query.QueryFilter, error) {
+	f, ok := raw.(map[string]any)
+	if !ok || len(f) == 0 {
+		return nil, fmt.Errorf("a filter is required for this operation (bulk writes from workflows are not allowed)")
+	}
+	field, _ := f["field"].(string)
+	if field == "" {
+		return nil, fmt.Errorf("filter needs a field")
+	}
+	value, hasValue := f["value"]
+	if !hasValue {
+		return nil, fmt.Errorf("filter needs a value")
+	}
+	q := query.NewQueryBuilder().Where(field).Eq(value).Build()
+	return q.Filters, nil
+}
+
+func docToAnyMap(doc data.Documenter) map[string]any {
+	if doc == nil {
+		return nil
+	}
+	b, err := json.Marshal(doc)
+	if err != nil {
+		return map[string]any{}
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		return map[string]any{}
+	}
+	return m
 }
 
 // Dispatch executes a hestia.dispatch call: authorize, budget reserve for the
@@ -394,3 +555,200 @@ func (m *workflowDispatchMessage) SessionID() string                        { re
 // ActorTypeWorkflow mirrors auditdomain.ActorTypeWorkflow — the audit actor
 // type for workflow executions (declared in core/runtime/audit/types.go).
 const ActorTypeWorkflow = auditdomain.ActorTypeWorkflow
+
+// BlobOp executes a hestia.blob call — full blob I/O against the platform
+// store: put/get/head/list/delete, scoped to the ONE namespace the token
+// grants (registry.Resource.Collection carries the namespace ID). Payloads
+// are base64 in node args (workflows are JSON); every byte moved is reserved
+// against the run's bytes budget, and a per-call size cap bounds memory.
+func (in *Interceptor) BlobOp(ctx context.Context, runID, token, op string, args map[string]any) (any, error) {
+	dec, err := in.Authorize(ctx, runID, token)
+	if err != nil {
+		return nil, err
+	}
+	if dec.Resource.Kind != registry.KindBlob {
+		in.deny(ctx, dec.Principal, token, "token does not resolve to a blob resource")
+		return nil, fmt.Errorf("capability %q is not a blob capability", token)
+	}
+	if !dec.Resource.ValidOp(op) {
+		in.deny(ctx, dec.Principal, token, fmt.Sprintf("unknown blob op %q", op))
+		return nil, fmt.Errorf("unknown blob op %q", op)
+	}
+	if !dec.Resource.AllowsOp(op) {
+		in.deny(ctx, dec.Principal, token, fmt.Sprintf("capability %q does not grant blob op %q", token, op))
+		return nil, fmt.Errorf("capability %q does not grant blob op %q", token, op)
+	}
+	if in.blobs == nil {
+		in.deny(ctx, dec.Principal, token, "blob store unavailable")
+		return nil, fmt.Errorf("blob store is not wired — blob ops are unavailable (fail closed)")
+	}
+	if in.tenants != nil {
+		if err := in.tenants.AllowNode(ctx, dec.Principal.TenantID); err != nil {
+			in.auditCall(ctx, dec, "workflow.blob."+op, auditdomain.AuditStatusDenied, err.Error())
+			return nil, err
+		}
+	}
+	if in.budgets != nil {
+		if err := in.budgets.Reserve(runID, "calls", 1); err != nil {
+			in.auditCall(ctx, dec, "workflow.blob."+op, auditdomain.AuditStatusDenied, err.Error())
+			return nil, fmt.Errorf("%w", err)
+		}
+	}
+
+	ns := in.blobs.Namespace(dec.Resource.Collection)
+	event := "workflow.blob." + op
+
+	key, _ := args["key"].(string)
+	switch op {
+	case registry.BlobPut:
+		payload, perr := blobPayload(args)
+		if perr != nil {
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusDenied, perr.Error())
+			return nil, perr
+		}
+		if int64(len(payload)) > in.maxBlobBytes {
+			err := fmt.Errorf("blob payload %d bytes exceeds the per-call cap %d", len(payload), in.maxBlobBytes)
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusDenied, err.Error())
+			return nil, err
+		}
+		if key == "" {
+			err := fmt.Errorf("blob put needs a key")
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusDenied, err.Error())
+			return nil, err
+		}
+		if in.budgets != nil {
+			if err := in.budgets.Reserve(runID, "bytes", int64(len(payload))); err != nil {
+				in.auditCall(ctx, dec, event, auditdomain.AuditStatusDenied, err.Error())
+				return nil, fmt.Errorf("%w", err)
+			}
+		}
+		contentType, _ := args["content_type"].(string)
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+		meta, err := ns.Put(ctx, key, contentType, bytes.NewReader(payload))
+		if err != nil {
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusError, err.Error())
+			return nil, fmt.Errorf("blob put: %w", err)
+		}
+		in.auditCall(ctx, dec, event, auditdomain.AuditStatusSuccess, fmt.Sprintf("put %s (%d bytes)", key, meta.Size))
+		return blobMetaMap(meta), nil
+
+	case registry.BlobGet:
+		if key == "" {
+			err := fmt.Errorf("blob get needs a key")
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusDenied, err.Error())
+			return nil, err
+		}
+		meta, err := ns.Head(ctx, key)
+		if err != nil {
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusError, err.Error())
+			return nil, fmt.Errorf("blob head: %w", err)
+		}
+		if meta.Size > in.maxBlobBytes {
+			err := fmt.Errorf("blob %s is %d bytes, above the per-call cap %d", key, meta.Size, in.maxBlobBytes)
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusDenied, err.Error())
+			return nil, err
+		}
+		if in.budgets != nil && meta.Size > 0 {
+			if err := in.budgets.Reserve(runID, "bytes", meta.Size); err != nil {
+				in.auditCall(ctx, dec, event, auditdomain.AuditStatusDenied, err.Error())
+				return nil, fmt.Errorf("%w", err)
+			}
+		}
+		rc, err := ns.Get(ctx, key)
+		if err != nil {
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusError, err.Error())
+			return nil, fmt.Errorf("blob get: %w", err)
+		}
+		defer rc.Close()
+		content, err := io.ReadAll(io.LimitReader(rc, in.maxBlobBytes+1))
+		if err != nil {
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusError, err.Error())
+			return nil, fmt.Errorf("blob read: %w", err)
+		}
+		in.auditCall(ctx, dec, event, auditdomain.AuditStatusSuccess, fmt.Sprintf("get %s (%d bytes)", key, len(content)))
+		return map[string]any{
+			"key":          key,
+			"content_b64":  base64.StdEncoding.EncodeToString(content),
+			"size":         len(content),
+			"content_type": meta.ContentType,
+		}, nil
+
+	case registry.BlobHead:
+		if key == "" {
+			err := fmt.Errorf("blob head needs a key")
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusDenied, err.Error())
+			return nil, err
+		}
+		meta, err := ns.Head(ctx, key)
+		if err != nil {
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusError, err.Error())
+			return nil, fmt.Errorf("blob head: %w", err)
+		}
+		in.auditCall(ctx, dec, event, auditdomain.AuditStatusSuccess, "head "+key)
+		return blobMetaMap(meta), nil
+
+	case registry.BlobList:
+		prefix, _ := args["prefix"].(string)
+		limit := int64(100)
+		if v, ok := args["limit"].(float64); ok && v > 0 && v < float64(in.maxDocs) {
+			limit = int64(v)
+		}
+		metas, err := ns.List(ctx, prefix, int(limit))
+		if err != nil {
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusError, err.Error())
+			return nil, fmt.Errorf("blob list: %w", err)
+		}
+		in.auditCall(ctx, dec, event, auditdomain.AuditStatusSuccess, fmt.Sprintf("listed %d blob(s)", len(metas)))
+		out := make([]map[string]any, 0, len(metas))
+		for i := range metas {
+			out = append(out, blobMetaMap(&metas[i]))
+		}
+		return map[string]any{"blobs": out, "truncated": len(metas) >= int(limit)}, nil
+
+	case registry.BlobDelete:
+		if key == "" {
+			err := fmt.Errorf("blob delete needs a key")
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusDenied, err.Error())
+			return nil, err
+		}
+		if err := ns.Delete(ctx, key); err != nil {
+			in.auditCall(ctx, dec, event, auditdomain.AuditStatusError, err.Error())
+			return nil, fmt.Errorf("blob delete: %w", err)
+		}
+		in.auditCall(ctx, dec, event, auditdomain.AuditStatusSuccess, "deleted "+key)
+		return map[string]any{"deleted": true, "key": key}, nil
+	}
+	return nil, fmt.Errorf("unreachable blob op %q", op)
+}
+
+// blobPayload decodes the node-arg payload: content_b64 (base64, any bytes)
+// or content (plain string, UTF-8 text convenience).
+func blobPayload(args map[string]any) ([]byte, error) {
+	if b64, ok := args["content_b64"].(string); ok && b64 != "" {
+		raw, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			return nil, fmt.Errorf("content_b64 is not valid base64: %w", err)
+		}
+		return raw, nil
+	}
+	if s, ok := args["content"].(string); ok {
+		return []byte(s), nil
+	}
+	return nil, fmt.Errorf("blob put needs content_b64 (any bytes) or content (text)")
+}
+
+func blobMetaMap(meta *blobutil.BlobMeta) map[string]any {
+	if meta == nil {
+		return nil
+	}
+	return map[string]any{
+		"key":          meta.Key,
+		"namespace":    meta.NamespaceID,
+		"content_type": meta.ContentType,
+		"size":         meta.Size,
+		"created_at":   meta.CreatedAt.UnixMilli(),
+		"updated_at":   meta.UpdatedAt.UnixMilli(),
+	}
+}

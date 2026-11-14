@@ -201,6 +201,7 @@ type WorkflowRunBudgetView struct {
 	Calls                  int64  `anansi:"calls"`
 	Docs                   int64  `anansi:"docs"`
 	Dispatches             int64  `anansi:"dispatches"`
+	Bytes                  int64  `anansi:"bytes"`
 	Exhausted              bool   `anansi:"exhausted"`
 	ElapsedMs              int64  `anansi:"elapsed_ms"`
 }

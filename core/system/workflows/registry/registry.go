@@ -20,11 +20,16 @@ type ResourceKind string
 
 const (
 	// KindCollection resolves to a collection operation executed through the
-	// collections/persistence API with an explicit policy check.
+	// collections/persistence API with an explicit policy check. Full
+	// read/write I/O is supported: read/count/first/create/update/delete.
 	KindCollection ResourceKind = "collection"
 	// KindMessage resolves to a registered Hestia message dispatched through
 	// the normal dispatcher chain (downstream auth/rate-limit/audit apply).
 	KindMessage ResourceKind = "message"
+	// KindBlob resolves to a blob namespace operation (put/get/head/list/
+	// delete) against one platform-owned namespace. The Collection field
+	// carries the namespace ID.
+	KindBlob ResourceKind = "blob"
 )
 
 // Resource is the concrete platform-owned target of a capability token.
@@ -41,8 +46,18 @@ type Resource struct {
 func (r Resource) Validate() error {
 	switch r.Kind {
 	case KindCollection:
-		if r.Collection == "" || r.Op == "" {
-			return fmt.Errorf("collection resource needs a collection and an op")
+		if r.Collection == "" {
+			return fmt.Errorf("collection resource needs a collection name")
+		}
+		if r.Op != "" && r.Op != OpAll && !r.ValidOp(r.Op) {
+			return fmt.Errorf("unknown collection op %q (want read/count/first/create/update/delete/*)", r.Op)
+		}
+	case KindBlob:
+		if r.Collection == "" {
+			return fmt.Errorf("blob resource needs a namespace id")
+		}
+		if r.Op != "" && r.Op != OpAll && !r.ValidOp(r.Op) {
+			return fmt.Errorf("unknown blob op %q (want put/get/head/list/delete/*)", r.Op)
 		}
 	case KindMessage:
 		if r.Message == "" {
@@ -226,4 +241,56 @@ func ParseSettingsOverride(raw any) (Resource, error) {
 		return Resource{}, err
 	}
 	return res, nil
+}
+
+// BlobOpAll and the blob operation names — the blob I/O surface granted to
+// workflows (put/get/head/list/delete). UpdateMetadata/Rename/Compact/Verify
+// stay operator-only (no workflow capability).
+const (
+	OpAll      = "*"
+	BlobPut    = "put"
+	BlobGet    = "get"
+	BlobHead   = "head"
+	BlobList   = "list"
+	BlobDelete = "delete"
+)
+
+// CollectionOps lists the collection operations a workflow capability may
+// carry: reads (read/count/first) and writes (create/update/delete).
+var CollectionOps = []string{"read", "count", "first", "create", "update", "delete"}
+
+// BlobOps lists the blob operations a workflow capability may carry.
+var BlobOps = []string{BlobPut, BlobGet, BlobHead, BlobList, BlobDelete}
+
+// AllowsOp reports whether the resource grants the requested operation.
+// Resource.Op is either a specific op or "*" (all ops of the kind).
+func (r Resource) AllowsOp(op string) bool {
+	if r.Op == "" {
+		// Legacy rows without an op: collection defaults to reads only,
+		// blob defaults to nothing — fail closed.
+		return false
+	}
+	if r.Op == OpAll {
+		return true
+	}
+	return r.Op == op
+}
+
+// ValidOp checks the op is a known operation for the resource kind.
+func (r Resource) ValidOp(op string) bool {
+	switch r.Kind {
+	case KindCollection:
+		for _, o := range CollectionOps {
+			if o == op {
+				return true
+			}
+		}
+	case KindBlob:
+		for _, o := range BlobOps {
+			if o == op {
+				return true
+			}
+		}
+	}
+	return false
 }

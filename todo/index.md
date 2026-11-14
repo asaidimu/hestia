@@ -30,10 +30,10 @@ holder with deterministic rebuild and fail-closed pause binding; identity,
 manifests, approvals (`registry/`, `identity/`); run snapshots + interceptor
 (`session/`, `interceptor/`); `hestia.*` nodes (`nodes/`); durable budgets,
 burst gates, circuit breaker, tier pools (`budget/`); health posture, lifecycle
-audit, `docs/guide/workflow-security.md`, and the TS SDK messages. Deferred
-notables: collection write-ops from workflows, signed grant snapshots, and the
-in-flight-pause tenant policy (needs an upstream Hermes API) — see the spec's
-open questions.
+audit, `docs/guide/workflow-security.md`, and the TS SDK messages. Full collection
+read/write I/O and blob I/O (`hestia.blob`) are live. Deferred notables:
+signed grant snapshots and the in-flight-pause tenant policy (needs an
+upstream Hermes API) — see the spec's open questions.
 
 ## Active
 

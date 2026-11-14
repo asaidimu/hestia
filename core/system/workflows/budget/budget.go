@@ -32,6 +32,7 @@ type Budget struct {
 	MaxCalls       int64
 	MaxDocs        int64
 	MaxDispatches  int64
+	MaxBytes       int64
 	WallClockLimit time.Duration
 }
 
@@ -39,10 +40,10 @@ type Budget struct {
 // large/dedicated). T3 is generous but still bounded — "dedicated" is not
 // "unbounded".
 var TierDefaults = map[identity.Tier]Budget{
-	identity.TierT0: {MaxCalls: 200, MaxDocs: 1000, MaxDispatches: 20, WallClockLimit: 5 * time.Minute},
-	identity.TierT1: {MaxCalls: 1000, MaxDocs: 10000, MaxDispatches: 100, WallClockLimit: 15 * time.Minute},
-	identity.TierT2: {MaxCalls: 5000, MaxDocs: 50000, MaxDispatches: 500, WallClockLimit: 30 * time.Minute},
-	identity.TierT3: {MaxCalls: 50000, MaxDocs: 500000, MaxDispatches: 5000, WallClockLimit: 2 * time.Hour},
+	identity.TierT0: {MaxCalls: 200, MaxDocs: 1000, MaxDispatches: 20, MaxBytes: 10 << 20, WallClockLimit: 5 * time.Minute},
+	identity.TierT1: {MaxCalls: 1000, MaxDocs: 10000, MaxDispatches: 100, MaxBytes: 100 << 20, WallClockLimit: 15 * time.Minute},
+	identity.TierT2: {MaxCalls: 5000, MaxDocs: 50000, MaxDispatches: 500, MaxBytes: 500 << 20, WallClockLimit: 30 * time.Minute},
+	identity.TierT3: {MaxCalls: 50000, MaxDocs: 500000, MaxDispatches: 5000, MaxBytes: 2 << 30, WallClockLimit: 2 * time.Hour},
 }
 
 // ForTier returns the budget defaults for a tier.
@@ -58,6 +59,7 @@ type usage struct {
 	calls      int64
 	docs       int64
 	dispatches int64
+	bytes      int64
 	startedAt  time.Time
 	exhausted  bool
 }
@@ -91,6 +93,7 @@ func (s *Store) StartRun(ctx context.Context, runID, definitionID string, tier i
 		MaxCalls:      &b.MaxCalls,
 		MaxDocs:       &b.MaxDocs,
 		MaxDispatches: &b.MaxDispatches,
+		MaxBytes:      &b.MaxBytes,
 		WallClockMs:   &wall,
 		Status:        "active",
 		CreatedAt:     &now,
@@ -140,6 +143,8 @@ func (s *Store) Reserve(runID string, kind string, n int64) error {
 		max, remaining = lim.MaxDocs, lim.MaxDocs-u.docs
 	case "dispatches":
 		max, remaining = lim.MaxDispatches, lim.MaxDispatches-u.dispatches
+	case "bytes":
+		max, remaining = lim.MaxBytes, lim.MaxBytes-u.bytes
 	default:
 		return fmt.Errorf("unknown budget kind %q", kind)
 	}
@@ -154,6 +159,8 @@ func (s *Store) Reserve(runID string, kind string, n int64) error {
 		u.docs += n
 	case "dispatches":
 		u.dispatches += n
+	case "bytes":
+		u.bytes += n
 	}
 	return nil
 }
@@ -176,11 +183,12 @@ func (s *Store) ReleaseRun(ctx context.Context, runID string) {
 		s.log.Warn("load budget row for release", zap.String("run_id", runID), zap.Error(err))
 		return
 	}
-	calls, docs, dis := u.calls, u.docs, u.dispatches
+	calls, docs, dis, bytesUsed := u.calls, u.docs, u.dispatches, u.bytes
 	now := time.Now().UnixMilli()
 	row.Calls = &calls
 	row.Docs = &docs
 	row.Dispatches = &dis
+	row.Bytes = &bytesUsed
 	row.Status = "released"
 	if u.exhausted {
 		row.Status = "exhausted"
@@ -192,12 +200,12 @@ func (s *Store) ReleaseRun(ctx context.Context, runID string) {
 }
 
 // Usage reports the cached counters for a run (zeros when unknown).
-func (s *Store) Usage(runID string) (calls, docs, dispatches int64, exhausted bool) {
+func (s *Store) Usage(runID string) (calls, docs, dispatches, bytes int64, exhausted bool) {
 	u := s.load(runID)
 	if u == nil {
-		return 0, 0, 0, false
+		return 0, 0, 0, 0, false
 	}
-	return u.calls, u.docs, u.dispatches, u.exhausted
+	return u.calls, u.docs, u.dispatches, u.bytes, u.exhausted
 }
 
 // WallClockElapsed reports how long the run has been executing.

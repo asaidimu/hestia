@@ -154,6 +154,55 @@
         },
         "metadata": {
           "projections": {
+            "APIKeyUpdate": {
+              "fields": {
+                "include": [
+                  "_id_",
+                  "name",
+                  "status",
+                  "environment",
+                  "operations",
+                  "expiry",
+                  "limits",
+                  "ip"
+                ],
+                "optional": [
+                  "name",
+                  "status",
+                  "environment",
+                  "operations",
+                  "expiry",
+                  "limits",
+                  "ip"
+                ],
+                "tags": {
+                  "operations": {
+                    "input": "payload.{name}"
+                  },
+                  "status": {
+                    "input": "payload.{name}"
+                  },
+                  "_id_": {
+                    "input": "arguments.key_id"
+                  },
+                  "environment": {
+                    "input": "payload.{name}"
+                  },
+                  "expiry": {
+                    "input": "payload.{name}"
+                  },
+                  "ip": {
+                    "input": "payload.{name}"
+                  },
+                  "limits": {
+                    "input": "payload.{name}"
+                  },
+                  "name": {
+                    "input": "payload.{name}"
+                  }
+                }
+              }
+            },
             "APIKeyCreate": {
               "fields": {
                 "tags": {
@@ -201,55 +250,6 @@
                 "exclude": [
                   "hash"
                 ]
-              }
-            },
-            "APIKeyUpdate": {
-              "fields": {
-                "include": [
-                  "_id_",
-                  "name",
-                  "status",
-                  "environment",
-                  "operations",
-                  "expiry",
-                  "limits",
-                  "ip"
-                ],
-                "optional": [
-                  "name",
-                  "status",
-                  "environment",
-                  "operations",
-                  "expiry",
-                  "limits",
-                  "ip"
-                ],
-                "tags": {
-                  "limits": {
-                    "input": "payload.{name}"
-                  },
-                  "name": {
-                    "input": "payload.{name}"
-                  },
-                  "operations": {
-                    "input": "payload.{name}"
-                  },
-                  "status": {
-                    "input": "payload.{name}"
-                  },
-                  "_id_": {
-                    "input": "arguments.key_id"
-                  },
-                  "environment": {
-                    "input": "payload.{name}"
-                  },
-                  "expiry": {
-                    "input": "payload.{name}"
-                  },
-                  "ip": {
-                    "input": "payload.{name}"
-                  }
-                }
               }
             }
           }
@@ -827,9 +827,6 @@
             "NotificationCreate": {
               "fields": {
                 "tags": {
-                  "body": {
-                    "input": "payload.{name}"
-                  },
                   "data": {
                     "input": "payload.{name}"
                   },
@@ -846,6 +843,9 @@
                     "input": "payload.{name}"
                   },
                   "actions": {
+                    "input": "payload.{name}"
+                  },
+                  "body": {
                     "input": "payload.{name}"
                   }
                 },
@@ -1638,6 +1638,55 @@
         },
         "metadata": {
           "projections": {
+            "UserUpdate": {
+              "fields": {
+                "optional": [
+                  "name",
+                  "email",
+                  "permissions",
+                  "verified",
+                  "data",
+                  "settings",
+                  "disabled"
+                ],
+                "tags": {
+                  "email": {
+                    "input": "payload.{name}"
+                  },
+                  "name": {
+                    "input": "payload.{name}"
+                  },
+                  "permissions": {
+                    "input": "payload.{name}"
+                  },
+                  "settings": {
+                    "input": "payload.{name}"
+                  },
+                  "verified": {
+                    "input": "payload.{name}"
+                  },
+                  "_id_": {
+                    "input": "arguments.user_id"
+                  },
+                  "data": {
+                    "input": "payload.{name}"
+                  },
+                  "disabled": {
+                    "input": "payload.{name}"
+                  }
+                },
+                "include": [
+                  "_id_",
+                  "name",
+                  "email",
+                  "permissions",
+                  "verified",
+                  "data",
+                  "settings",
+                  "disabled"
+                ]
+              }
+            },
             "UserPublic": {
               "fields": {
                 "exclude": [
@@ -1648,6 +1697,9 @@
             "UserRegister": {
               "fields": {
                 "tags": {
+                  "password": {
+                    "input": "payload.{name}"
+                  },
                   "permissions": {
                     "input": "payload.{name}"
                   },
@@ -1661,9 +1713,6 @@
                     "input": "payload.{name}"
                   },
                   "name": {
-                    "input": "payload.{name}"
-                  },
-                  "password": {
                     "input": "payload.{name}"
                   }
                 },
@@ -1685,55 +1734,6 @@
                   "name"
                 ]
               }
-            },
-            "UserUpdate": {
-              "fields": {
-                "optional": [
-                  "name",
-                  "email",
-                  "permissions",
-                  "verified",
-                  "data",
-                  "settings",
-                  "disabled"
-                ],
-                "tags": {
-                  "_id_": {
-                    "input": "arguments.user_id"
-                  },
-                  "data": {
-                    "input": "payload.{name}"
-                  },
-                  "disabled": {
-                    "input": "payload.{name}"
-                  },
-                  "email": {
-                    "input": "payload.{name}"
-                  },
-                  "name": {
-                    "input": "payload.{name}"
-                  },
-                  "permissions": {
-                    "input": "payload.{name}"
-                  },
-                  "settings": {
-                    "input": "payload.{name}"
-                  },
-                  "verified": {
-                    "input": "payload.{name}"
-                  }
-                },
-                "include": [
-                  "_id_",
-                  "name",
-                  "email",
-                  "permissions",
-                  "verified",
-                  "data",
-                  "settings",
-                  "disabled"
-                ]
-              }
             }
           }
         }
@@ -1742,10 +1742,10 @@
     },
     "_workflow_budgets_": {
       "path": "core/system/workflows/model/workflow_budgets.schema.json",
-      "hash": "sha256:f1725c0a513310bd2b0f12260eef5a9df726f8e22f8f4f7d769ec03df7282033",
-      "version": "1.0.0",
+      "hash": "sha256:e5d48ba324bf6f56fb6b1e91cea42190551bfa099addb3fefec376bfa582abae",
+      "version": "1.1.0",
       "schema": {
-        "version": "1.0.0",
+        "version": "1.1.0",
         "name": "_workflow_budgets_",
         "description": "Durable per-run budget counters and limits",
         "fields": {
@@ -1816,6 +1816,14 @@
           "01a1d8e5-1238-7dd8-95f1-06f7d04bdf15": {
             "name": "docs",
             "type": "integer"
+          },
+          "01a1d9bb-b8cd-7eba-aa80-1a15fc45271c": {
+            "name": "bytes",
+            "type": "integer"
+          },
+          "01a1d9bb-b8cd-7ebb-b942-f48607cd7d95": {
+            "name": "max_bytes",
+            "type": "integer"
           }
         },
         "schemas": {
@@ -1854,7 +1862,123 @@
           }
         }
       },
-      "migration_file": "01a1d8e5-376e-7d70-b8b7-8c2754064fc1__workflow_budgets__major.go"
+      "migration_file": "01a1d9bb-b9be-7370-bc7d-ca9eb2927232__workflow_budgets__minor.go",
+      "history": [
+        {
+          "version": "1.0.0",
+          "schema": {
+            "version": "1.0.0",
+            "name": "_workflow_budgets_",
+            "description": "Durable per-run budget counters and limits",
+            "fields": {
+              "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+                "name": "_id_",
+                "required": true,
+                "unique": true,
+                "type": "string"
+              },
+              "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+                "name": "_metadata_",
+                "type": "object",
+                "schema": {
+                  "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+                }
+              },
+              "01a1d8e5-1238-7dca-bc4d-04eddae897a0": {
+                "name": "created_at",
+                "type": "integer"
+              },
+              "01a1d8e5-1238-7dcc-8203-f06a96e74a69": {
+                "name": "max_calls",
+                "type": "integer"
+              },
+              "01a1d8e5-1238-7dcd-9615-6b060a9d75b8": {
+                "name": "max_docs",
+                "type": "integer"
+              },
+              "01a1d8e5-1238-7dcf-b44a-f15834c84d2d": {
+                "name": "definition_id",
+                "type": "string"
+              },
+              "01a1d8e5-1238-7dd0-a42a-94c01f00449d": {
+                "name": "wall_clock_ms",
+                "type": "integer"
+              },
+              "01a1d8e5-1238-7dd1-b33a-5d42b2155b68": {
+                "name": "updated_at",
+                "type": "integer"
+              },
+              "01a1d8e5-1238-7dd2-8406-fcd87143bc56": {
+                "name": "dispatches",
+                "type": "integer"
+              },
+              "01a1d8e5-1238-7dd3-8524-3fc0f0d1508f": {
+                "name": "status",
+                "required": true,
+                "type": "string"
+              },
+              "01a1d8e5-1238-7dd4-b692-c2f6588b6010": {
+                "name": "run_id",
+                "required": true,
+                "unique": true,
+                "type": "string"
+              },
+              "01a1d8e5-1238-7dd5-a430-08d2da892e8e": {
+                "name": "tier",
+                "type": "string"
+              },
+              "01a1d8e5-1238-7dd6-a743-cebbca780fe6": {
+                "name": "max_dispatches",
+                "type": "integer"
+              },
+              "01a1d8e5-1238-7dd7-a36f-64990e287853": {
+                "name": "calls",
+                "type": "integer"
+              },
+              "01a1d8e5-1238-7dd8-95f1-06f7d04bdf15": {
+                "name": "docs",
+                "type": "integer"
+              }
+            },
+            "schemas": {
+              "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+                "name": "_metadata_",
+                "fields": {
+                  "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                    "name": "version",
+                    "required": true,
+                    "type": "number"
+                  },
+                  "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                    "name": "updated",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "019f32a2-1eb5-7440-b104-8d774438853a": {
+                    "name": "checksum",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                    "name": "signature",
+                    "type": "string"
+                  },
+                  "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                    "name": "created",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                    "name": "trace_id",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "migration_file": "01a1d8e5-376e-7d70-b8b7-8c2754064fc1__workflow_budgets__major.go"
+        }
+      ]
     },
     "_workflow_definition_": {
       "path": "core/system/workflows/model/workflow_definitions.schema.json",

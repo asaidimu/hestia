@@ -14,15 +14,20 @@ manifest authoring, approvals, and quotas. The authoritative design lives in
 | Identity | `core/system/workflows/identity` | Tiers (T0–T3), manifests, principal status lifecycle, IAM projection |
 | Token registry | `core/system/workflows/registry` | opaque token → platform resource mapping, hot-reloadable from settings |
 | Session | `core/system/workflows/session` | frozen per-run principal snapshots (`_workflow_run_snapshots_`) |
-| Interceptor | `core/system/workflows/interceptor` | authorize → tenant gate → budget → execute → audit for every node call |
+| Interceptor | `core/system/workflows/interceptor` | authorize → op allowlist → tenant gate → budget → execute → audit for every node call |
 | Budget | `core/system/workflows/budget` | durable per-run budgets, burst gates, circuit breaker |
-| Nodes | `core/system/workflows/nodes` | `hestia.collection`, `hestia.dispatch` — the only paths into platform capabilities |
+| Nodes | `core/system/workflows/nodes` | `hestia.collection` (full CRUD), `hestia.blob` (full blob I/O), `hestia.dispatch` — the only paths into platform capabilities |
 
 ## Capability manifests
 
 A manifest is a list of **opaque tokens**. Tokens are never raw collection or
 message names — the validator rejects anything that looks like one (leading
 underscore, containing `:`), and only tokens present in the registry resolve.
+
+Operations are scoped per token: `op` is one operation or `"*"` for all
+operations of the kind. Collection ops: `read`, `count`, `first`, `create`,
+`update`, `delete` (full read/write I/O). Blob ops: `put`, `get`, `head`,
+`list`, `delete` (full blob I/O against one namespace).
 
 Operators define tokens in the settings store, keyed
 `workflow.token.<name>`, as JSON overrides:
@@ -43,6 +48,19 @@ Operators define tokens in the settings store, keyed
   "min_tier": "T1"
 }
 ```
+
+```json
+{
+  "kind": "blob",
+  "collection": "workflow-reports",
+  "op": "*",
+  "min_tier": "T2"
+}
+```
+
+A blob token grants operations against the ONE namespace in `collection` —
+a token for namespace A can never read or write namespace B (tested).
+`blob` resources use the `collection` field as the namespace ID.
 
 The registry hot-reloads these without a restart. Unknown or disabled tokens
 never resolve — a manifest referencing them is rejected at registration.
@@ -101,9 +119,13 @@ Node calls go through the interceptor:
    the projected `iam.Identity` (context-style, never auth claims).
 2. **Gate** — per-tenant aggregate gate (fail closed), per-workflow burst
    gate at arm time, per-run budget reservation (`calls`/`docs`/`dispatches`).
-3. **Execute** — collection ops (`read`/`count`/`first`) through persistence
-   with truncated results; dispatches through the **normal dispatcher chain**
-   so downstream auth/rate-limit/audit still apply.
+3. **Execute** — full collection I/O through persistence: `create` is
+   schema-validated against the collection schema BEFORE the write, `update`
+   and `delete` require an explicit filter (bulk overwrites from workflows
+   are structurally impossible), reads are truncated; `hestia.blob` moves
+   real bytes (base64 in node args) against one namespace with a per-call
+   size cap; dispatches go through the **normal dispatcher chain** so
+   downstream auth/rate-limit/audit still apply.
 4. **Audit** — every call writes an audit row: `actor_type: workflow`,
    `actor_id: workflow:<definition>`, `on_behalf_of`, and
    `{run_id, capability, outcome}` metadata.
@@ -115,8 +137,9 @@ was revoked.
 ## Budgets and the circuit breaker
 
 Budgets are durable (`_workflow_budgets_`) with tier defaults (e.g. T0:
-200 node calls, 1000 docs, 20 dispatches, 5 min wall clock). Reserve happens
-before execution; a zero remaining count fails the node with
+200 node calls, 1000 docs, 20 dispatches, 10 MiB of blob bytes, 5 min wall
+clock; T3: 50000 calls, 500000 docs, 5000 dispatches, 2 GiB, 2 h). Reserve
+happens before execution; a zero remaining count fails the node with
 `RateLimited{scope:"run"}` — the V12-corrected consequence matrix:
 
 | Signal | Consequence |

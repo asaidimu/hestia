@@ -19,6 +19,16 @@ DI registrations), `hestia.*` nodes (`nodes/` + Compile rejection), durable
 budgets + burst gates + circuit breaker + tier pools (`budget/`,
 `runtime.TierPools`), and Phase 6 posture (`runtime:health` extensions,
 lifecycle audit, `docs/guide/workflow-security.md`, TS SDK messages).
+**Full collection + blob I/O landed:** 2026-11-14 — `hestia.collection` gained
+`create`/`update`/`delete` (schema-validated pre-write, explicit filters
+required, `unsafe` delete never reachable), and `hestia.blob` (new node)
+executes `put`/`get`/`head`/`list`/`delete` against the one namespace a token
+grants via the real blob store, with per-call size caps and a durable
+per-run **bytes** budget (`max_bytes`/`bytes` on `_workflow_budgets_`).
+Op scoping is per token (`op` = one operation or `*`); the previous
+read-only limitation is gone. Gates in `fullio_test.go` (CRUD round-trip,
+allowlist enforcement, blob round-trip + namespace isolation, bytes-budget
+exhaustion, fail-closed without principal/capability).
 **Re-validated:** 2026-11-13 against the actual repositories —
 `asaidimu/hestia` (`v1.16.3` + landed work) and `asaidimu/hermes` `v1.3.0`
 (`1c1e58b`), with `go-iam/v2 v2.0.0` checked for the IAM surface. See §0.1.

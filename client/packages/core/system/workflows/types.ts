@@ -223,12 +223,13 @@ export interface WorkflowStorageUsage {
   bytes: number
 }
 
-/** Per-run budget counters (Phase 5). */
+/** Per-run budget counters (Phase 5; bytes covers blob I/O). */
 export interface WorkflowRunBudget {
   run_id: string
   calls: number
   docs: number
   dispatches: number
+  bytes: number
   exhausted: boolean
   elapsed_ms: number
 }

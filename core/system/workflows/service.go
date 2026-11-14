@@ -19,6 +19,7 @@ import (
 	"github.com/asaidimu/hestia/core/abstract"
 	hostruntime "github.com/asaidimu/hestia/core/runtime"
 	"github.com/asaidimu/hestia/core/runtime/streamsink"
+	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
 	"github.com/asaidimu/hestia/core/system/workflows/budget"
 	"github.com/asaidimu/hestia/core/system/workflows/identity"
 	"github.com/asaidimu/hestia/core/system/workflows/interceptor"
@@ -72,6 +73,7 @@ type WorkflowsService struct {
 	auditBuf    *hostruntime.AuditBuffer
 	pools       *workflowsruntime.TierPools
 	chain       func() abstract.Dispatcher
+	blobStore   *blobutil.Service
 	autoApprove identity.Tier
 	log         *zap.Logger
 }

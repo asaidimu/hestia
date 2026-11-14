@@ -59,7 +59,10 @@ func newTestModelOver(t *testing.T, persist base.Persistence) *model.SystemWorkf
 // waitHealth polls until the runtime health predicate holds.
 func waitHealth(t *testing.T, holder *workflowsruntime.Runtime, want func(pausedRuns, pendingPauses int) bool, what string) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	// 10s: arming a run now performs durable snapshot + budget writes, so
+	// the bind wait needs more headroom under suite load than the bare
+	// Phase 1 flow did.
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		h, _ := holder.Health(context.Background())
 		if want(h.PausedRuns, h.PendingPauses) {
