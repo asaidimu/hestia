@@ -1,0 +1,113 @@
+{
+  "description": "Frozen runtime principal per workflow run (audit and resume re-validation)",
+  "fields": {
+    "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+      "name": "_id_",
+      "required": true,
+      "type": "string",
+      "unique": true
+    },
+    "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+      "name": "_metadata_",
+      "schema": {
+        "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+      },
+      "type": "object"
+    },
+    "01a1d8e5-153b-79cd-b937-cdb0ab6c76f7": {
+      "name": "run_id",
+      "required": true,
+      "type": "string",
+      "unique": true
+    },
+    "01a1d8e5-153b-79ce-8e24-87dc710b3c09": {
+      "name": "definition_id",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-153b-79cf-ac9d-15460359a0be": {
+      "name": "principal_id",
+      "type": "string"
+    },
+    "01a1d8e5-153b-79d0-9fae-1c83d682a047": {
+      "name": "manifest_hash",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-153b-79d1-b9a5-1e248a19a69e": {
+      "name": "workflow_id",
+      "type": "string"
+    },
+    "01a1d8e5-153b-79d2-8da5-52a2f9d76857": {
+      "name": "tenant_id",
+      "type": "string"
+    },
+    "01a1d8e5-153b-79d3-9053-cd31238d17f4": {
+      "name": "invoker_id",
+      "type": "string"
+    },
+    "01a1d8e5-153b-79d4-8acc-e136d4fb5445": {
+      "name": "mode",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-153b-79d5-a5e1-505f0e3facf5": {
+      "name": "tier",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-153b-79d6-9168-2afcfb34faac": {
+      "name": "capabilities",
+      "required": true,
+      "schema": {
+        "type": "unknown"
+      },
+      "type": "array"
+    },
+    "01a1d8e5-153b-79d7-9ada-cc0622a7ba71": {
+      "name": "trigger_token",
+      "type": "string"
+    },
+    "01a1d8e5-153b-79d8-aa37-9af84347c957": {
+      "name": "created_at",
+      "type": "integer"
+    }
+  },
+  "name": "_workflow_run_snapshots_",
+  "schemas": {
+    "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+      "fields": {
+        "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+          "name": "version",
+          "required": true,
+          "type": "number"
+        },
+        "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+          "name": "updated",
+          "required": true,
+          "type": "string"
+        },
+        "019f32a2-1eb5-7440-b104-8d774438853a": {
+          "name": "checksum",
+          "required": true,
+          "type": "string"
+        },
+        "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+          "name": "signature",
+          "type": "string"
+        },
+        "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+          "name": "created",
+          "required": true,
+          "type": "string"
+        },
+        "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+          "name": "trace_id",
+          "type": "string"
+        }
+      },
+      "name": "_metadata_"
+    }
+  },
+  "version": "1.0.0"
+}

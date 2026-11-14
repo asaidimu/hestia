@@ -178,6 +178,11 @@ type WorkflowRuntimeHealthView struct {
 	FailedDefinitions     []string `anansi:"failed_definitions"`
 	RebuildError          string   `anansi:"rebuild_error,omitempty"`
 	RebuiltAtMs           int64    `anansi:"rebuilt_at_ms"`
+	// Phase 6 posture: tier-pool saturation, capability-token count, and
+	// durable principal suspensions.
+	TierPoolsSaturated  []string `anansi:"tier_pools_saturated"`
+	CapabilityTokens    int      `anansi:"capability_tokens"`
+	SuspendedPrincipals int      `anansi:"suspended_principals"`
 }
 
 // WorkflowRuntimeStorageView is the durable action log footprint
@@ -187,4 +192,38 @@ type WorkflowRuntimeStorageView struct {
 	Runs                   int64 `anansi:"runs"`
 	Entries                int64 `anansi:"entries"`
 	Bytes                  int64 `anansi:"bytes"`
+}
+
+// WorkflowRunBudgetView is a run's budget counters and limits (Phase 5).
+type WorkflowRunBudgetView struct {
+	document.DocumentModel `json:"-" anansi:"-"`
+	RunID                  string `anansi:"run_id"`
+	Calls                  int64  `anansi:"calls"`
+	Docs                   int64  `anansi:"docs"`
+	Dispatches             int64  `anansi:"dispatches"`
+	Exhausted              bool   `anansi:"exhausted"`
+	ElapsedMs              int64  `anansi:"elapsed_ms"`
+}
+
+// WorkflowRunSnapshotView is the frozen runtime principal of a run
+// (audit/debug; the trigger token itself is never returned).
+type WorkflowRunSnapshotView struct {
+	document.DocumentModel `json:"-" anansi:"-"`
+	RunID                  string   `anansi:"run_id"`
+	DefinitionID           string   `anansi:"definition_id"`
+	PrincipalID            string   `anansi:"principal_id,omitempty"`
+	TenantID               string   `anansi:"tenant_id,omitempty"`
+	InvokerID              string   `anansi:"invoker_id,omitempty"`
+	Mode                   string   `anansi:"mode"`
+	Tier                   string   `anansi:"tier"`
+	ManifestHash           string   `anansi:"manifest_hash,omitempty"`
+	Capabilities           []string `anansi:"capabilities"`
+	HasTriggerToken        bool     `anansi:"has_trigger_token"`
+}
+
+// WorkflowRunActionLogView lists a run's durable action-log entries.
+type WorkflowRunActionLogView struct {
+	document.DocumentModel `json:"-" anansi:"-"`
+	RunID                  string           `anansi:"run_id"`
+	Entries                []map[string]any `anansi:"entries"`
 }

@@ -117,6 +117,43 @@ func (m *SystemWorkflowDefinitions) UpdateDefinition(ctx context.Context, id str
 		existing.Edges = toAnySlice(v)
 	}
 
+	// Secure workflow runtime identity fields (spec §3.4).
+	if v, ok := fields["manifest_ref"]; ok {
+		if s, ok := v.(string); ok {
+			existing.ManifestRef = &s
+		}
+	}
+	if v, ok := fields["manifest_hash"]; ok {
+		if s, ok := v.(string); ok {
+			existing.ManifestHash = &s
+		}
+	}
+	if v, ok := fields["tier"]; ok {
+		if s, ok := v.(string); ok {
+			existing.Tier = &s
+		}
+	}
+	if v, ok := fields["status"]; ok {
+		if s, ok := v.(string); ok {
+			existing.Status = &s
+		}
+	}
+	if v, ok := fields["approved_by"]; ok {
+		if s, ok := v.(string); ok {
+			existing.ApprovedBy = &s
+		}
+	}
+	if v, ok := fields["approved_at"]; ok {
+		if n, ok := v.(int64); ok {
+			existing.ApprovedAt = &n
+		}
+	}
+	if v, ok := fields["owner_id"]; ok {
+		if s, ok := v.(string); ok {
+			existing.OwnerID = &s
+		}
+	}
+
 	_, err = m.Update(ctx, id, existing)
 	return err
 }

@@ -13,12 +13,19 @@ import (
 	"github.com/asaidimu/go-anansi/v8/core/common"
 	"github.com/asaidimu/go-anansi/v8/core/data"
 	"github.com/asaidimu/go-anansi/v8/core/document"
-	persistence "github.com/asaidimu/go-anansi/v8/core/persistence/base"
+	base "github.com/asaidimu/go-anansi/v8/core/persistence/base"
+	"github.com/asaidimu/go-anansi/v8/core/query"
 
 	"github.com/asaidimu/hestia/core/abstract"
+	hostruntime "github.com/asaidimu/hestia/core/runtime"
 	"github.com/asaidimu/hestia/core/runtime/streamsink"
+	"github.com/asaidimu/hestia/core/system/workflows/budget"
+	"github.com/asaidimu/hestia/core/system/workflows/identity"
+	"github.com/asaidimu/hestia/core/system/workflows/interceptor"
 	"github.com/asaidimu/hestia/core/system/workflows/model"
+	"github.com/asaidimu/hestia/core/system/workflows/registry"
 	workflowsruntime "github.com/asaidimu/hestia/core/system/workflows/runtime"
+	"github.com/asaidimu/hestia/core/system/workflows/session"
 
 	"github.com/asaidimu/hermes/pkg/compiler"
 	"github.com/asaidimu/hermes/pkg/events"
@@ -27,6 +34,9 @@ import (
 	"github.com/asaidimu/hermes/pkg/pipeline"
 	hermesruntime "github.com/asaidimu/hermes/pkg/runtime"
 	"github.com/asaidimu/hermes/pkg/timeline"
+
+	"github.com/asaidimu/go-iam/v2/iam"
+	"go.uber.org/zap"
 )
 
 // WorkflowsService exposes the hermes workflow engine as hestia message handlers.
@@ -42,6 +52,28 @@ type WorkflowsService struct {
 	// definitions accumulated stale versions and deleted definitions stayed
 	// live until restart. The map is rebuilt on every startup rebuild.
 	reg workflowRegistry
+
+	// Secure workflow runtime enforcement (spec Phases 2–5). All fields are
+	// nil in the ForTest construction paths, where the identity/interceptor
+	// stack is not wired; handlers degrade to the pre-Phase-2 behavior and
+	// hestia.* nodes fail closed through the unwired harness.
+	registry    *registry.Registry
+	manifests   *model.SystemWorkflowManifestss
+	principals  *model.SystemWorkflowPrincipalss
+	grantsModel *model.SystemWorkflowGrantss
+	snapshots   *model.SystemWorkflowRunSnapshotss
+	quotas      *model.SystemWorkflowQuotaCounterss
+	resolver    *session.Resolver
+	intercept   *interceptor.Interceptor
+	budgets     *budget.Store
+	gates       *budget.Gates
+	access      iam.AccessController
+	notifier    abstract.Notifier
+	auditBuf    *hostruntime.AuditBuffer
+	pools       *workflowsruntime.TierPools
+	chain       func() abstract.Dispatcher
+	autoApprove identity.Tier
+	log         *zap.Logger
 }
 
 // workflowRegistry is the definition-ID ↔ Hermes-workflow-ID mapping plus the
@@ -131,32 +163,52 @@ func (r *workflowRegistry) definitionID(wfID string) string {
 // NewWorkflowsService constructs the service, resolving dependencies from DI.
 // The holder is usable (Hermes constructed, Recover already run) before any
 // Start — service handlers work, but nothing is re-registered until the
-// holder's startup rebuild runs in SystemModule.Start.
+// holder's startup rebuild runs in SystemModule.Start. The identity and
+// interceptor stack (spec Phases 2–5) is wired in wireIdentityStack; missing
+// optional registrations degrade that stack (unit-test paths) rather than
+// failing the service — hestia.* nodes still fail closed through the
+// unwired harness.
 func NewWorkflowsService(rt abstract.Container) (*WorkflowsService, error) {
-	persist := abstract.MustResolve[persistence.Persistence](rt)
+	persist := abstract.MustResolve[base.Persistence](rt)
 	defs, err := model.InitSystemWorkflowDefinitionsModel(persist, nil)
 	if err != nil {
 		return nil, err
 	}
 	holder := abstract.MustResolve[*workflowsruntime.Runtime](rt)
-	return &WorkflowsService{
-		defs:    defs,
-		holder:  holder,
-		runtime: holder.Hermes(),
-		reg:     newWorkflowRegistry(),
-	}, nil
+	svc := &WorkflowsService{
+		defs:        defs,
+		holder:      holder,
+		runtime:     holder.Hermes(),
+		reg:         newWorkflowRegistry(),
+		autoApprove: identity.TierT1,
+	}
+	if err := svc.wireIdentityStack(persist, rt); err != nil {
+		return nil, err
+	}
+	return svc, nil
 }
 
-// NewWorkflowsServiceForTest constructs the service with explicit dependencies for testing.
-func NewWorkflowsServiceForTest(defs *model.SystemWorkflowDefinitions, rt *hermesruntime.WorkflowRuntime) *WorkflowsService {
-	return &WorkflowsService{defs: defs, runtime: rt, reg: newWorkflowRegistry()}
+// NewWorkflowsServiceForTest constructs the service with explicit dependencies
+// for testing, wiring the identity stack over the same persistence as the
+// definitions model (empty registry, no access controller — hestia.* nodes
+// fail closed as designed).
+func NewWorkflowsServiceForTest(persist base.Persistence, defs *model.SystemWorkflowDefinitions, rt *hermesruntime.WorkflowRuntime) *WorkflowsService {
+	svc := &WorkflowsService{defs: defs, runtime: rt, reg: newWorkflowRegistry(), autoApprove: identity.TierT1}
+	if err := svc.wireIdentityStack(persist, nil); err != nil {
+		panic("wire test identity stack: " + err.Error())
+	}
+	return svc
 }
 
 // NewWorkflowsServiceForTestWithHolder constructs the service over an explicit
 // holder — used by the restart tests, where the startup rebuild must publish
 // its stats back into that holder.
-func NewWorkflowsServiceForTestWithHolder(defs *model.SystemWorkflowDefinitions, holder *workflowsruntime.Runtime) *WorkflowsService {
-	return &WorkflowsService{defs: defs, holder: holder, runtime: holder.Hermes(), reg: newWorkflowRegistry()}
+func NewWorkflowsServiceForTestWithHolder(persist base.Persistence, defs *model.SystemWorkflowDefinitions, holder *workflowsruntime.Runtime) *WorkflowsService {
+	svc := &WorkflowsService{defs: defs, holder: holder, runtime: holder.Hermes(), reg: newWorkflowRegistry(), autoApprove: identity.TierT1}
+	if err := svc.wireIdentityStack(persist, nil); err != nil {
+		panic("wire test identity stack: " + err.Error())
+	}
+	return svc
 }
 
 // Compile compiles a workflow graph into a pipeline definition.
@@ -170,6 +222,9 @@ func NewWorkflowsServiceForTestWithHolder(defs *model.SystemWorkflowDefinitions,
 //
 // )
 func (s *WorkflowsService) Compile(ctx context.Context, msg abstract.Message, input *WorkflowCompileInput) (*WorkflowCompiledView, error) {
+	if err := rejectUnknownHestiaKinds(input.Nodes); err != nil {
+		return nil, err
+	}
 	nodes, err := toCompilerNodes(input.Nodes)
 	if err != nil {
 		return nil, common.NewSystemError("WORKFLOW_INVALID_NODES", fmt.Sprintf("invalid nodes: %v", err))
@@ -217,10 +272,18 @@ func (s *WorkflowsService) Register(ctx context.Context, msg abstract.Message, i
 		return nil, common.NewSystemError("WORKFLOW_COMPILE_FAILED", fmt.Sprintf("compile failed: %v", err))
 	}
 
-	if err := s.runtime.Register(wf, hermesruntime.RegisterOptions{
-		Mode: hermesruntime.Mode{Type: "serialized"},
-	}); err != nil {
-		return nil, common.NewSystemError("WORKFLOW_REGISTER_FAILED", fmt.Sprintf("register failed: %v", err))
+	// Identity first (spec Phase 2): validate the manifest BEFORE anything
+	// is registered. Unapproved workflows never reach Hermes.
+	invokerID := msgActorID(msg)
+	operator := s.isOperatorContext(msg)
+	outcome, err := s.validateManifestFor(ctx, "", "", input.Manifest, invokerID, operator)
+	if err != nil {
+		return nil, err
+	}
+	for _, token := range outcome.Manifest.Tokens() {
+		if err := identity.SanitizeToken(token); err != nil {
+			return nil, common.NewSystemError("WORKFLOW_MANIFEST_INVALID", err.Error())
+		}
 	}
 
 	doc := data.MustNewDocument(map[string]any{
@@ -233,23 +296,57 @@ func (s *WorkflowsService) Register(ctx context.Context, msg abstract.Message, i
 	if err != nil {
 		return nil, err
 	}
+	defID := saved.ID()
 
-	// Track the definition ↔ workflow mapping and claim the pipeline IDs.
-	// Hermes binds Recover-staged pauses first-match by pipeline ID, so two
-	// definitions sharing a trigger node ID could claim each other's paused
-	// runs — refuse the registration instead of double-claiming. On conflict
-	// the just-registered workflow is torn down again so the runtime never
-	// holds a workflow no definition owns.
-	pipelineIDs := workflowPipelineIDs(wf)
-	if !s.reg.track(saved.ID(), wf.ID, pipelineIDs) {
-		s.runtime.Deregister(wf.ID)
-		owner := s.pipelineOwner(pipelineIDs)
+	// Pipeline-ID guard before any runtime state: two definitions sharing a
+	// trigger node ID could claim each other's paused runs (first-match
+	// binding) — refuse instead (R2).
+	if !s.reg.pipelineIDsFree(defID, workflowPipelineIDs(wf)) {
+		owner := s.pipelineOwner(workflowPipelineIDs(wf))
+		_ = s.defs.DeleteDefinition(ctx, defID)
 		return nil, common.NewSystemError("WORKFLOW_PIPELINE_ID_CONFLICT", fmt.Sprintf("trigger node id already used by definition %q", owner))
 	}
 
+	// Mint the manifest version + principal (+ grant when auto-approved).
+	tenantID := ""
+	manifestHash := outcome.Manifest.Hash()
+	manifestID, _, principalStatus, err := s.ensureIdentity(ctx, defID, input.Name, invokerID, tenantID, outcome, manifestHash)
+	if err != nil {
+		_ = s.defs.DeleteDefinition(ctx, defID)
+		return nil, err
+	}
+
+	// Stamp the definition's identity fields (spec §3.4: manifest_ref/hash,
+	// tier, status, owner).
+	if err := s.defs.UpdateDefinition(ctx, defID, map[string]any{
+		"manifest_ref":  manifestID,
+		"manifest_hash": manifestHash,
+		"tier":          string(outcome.Tier),
+		"status":        string(principalStatus),
+		"owner_id":      invokerID,
+	}); err != nil {
+		return nil, err
+	}
+
+	if principalStatus != identity.StatusActive {
+		// Pending approval: the workflow stays INERT until an operator (or
+		// the auto-approval policy) activates it — unapproved workflows
+		// cannot register (spec Phase 2 gate).
+		return document.New(&WorkflowRegisteredView{
+			ID:         defID,
+			WorkflowID: "",
+			Message:    "workflow stored; pending approval",
+		}), nil
+	}
+
+	wfID, err := s.registerWithHooks(ctx, defID, invokerID)
+	if err != nil {
+		return nil, err
+	}
+
 	return document.New(&WorkflowRegisteredView{
-		ID:         saved.ID(),
-		WorkflowID: wf.ID,
+		ID:         defID,
+		WorkflowID: wfID,
 		Message:    "workflow registered",
 	}), nil
 }
@@ -308,6 +405,14 @@ func (s *WorkflowsService) Deregister(ctx context.Context, msg abstract.Message,
 		s.runtime.Deregister(wfID)
 	}
 
+	// The principal is revoked (terminal): the identity outlives the
+	// definition for audit, but can never run again.
+	if s.principals != nil {
+		if principal, err := s.principals.GetPrincipalByDefinition(ctx, input.ID); err == nil && principal != nil {
+			_, _ = s.principals.UpdatePrincipalStatus(ctx, principal.ID, string(identity.StatusRevoked), "definition deleted")
+		}
+	}
+
 	if err := s.defs.DeleteDefinition(ctx, input.ID); err != nil {
 		return nil, err
 	}
@@ -353,10 +458,51 @@ func (s *WorkflowsService) Update(ctx context.Context, msg abstract.Message, inp
 		fields["edges"] = input.Edges
 	}
 
+	// A manifest change requires re-approval (spec Phase 2 gate): bump the
+	// manifest version, pend the principal + definition, and tear the live
+	// workflow down — runs stop until an operator approves the new version.
+	manifestChanged := false
+	if input.Manifest != nil {
+		manifestChanged = true
+		invokerID := msgActorID(msg)
+		operator := s.isOperatorContext(msg)
+		outcome, err := s.validateManifestFor(ctx, input.ID, "", input.Manifest, invokerID, operator)
+		if err != nil {
+			return nil, err
+		}
+		for _, token := range outcome.Manifest.Tokens() {
+			if err := identity.SanitizeToken(token); err != nil {
+				return nil, common.NewSystemError("WORKFLOW_MANIFEST_INVALID", err.Error())
+			}
+		}
+		tenantID := ""
+		manifestHash := outcome.Manifest.Hash()
+		if _, _, _, err := s.ensureIdentity(ctx, input.ID, "", "", tenantID, outcome, manifestHash); err != nil {
+			return nil, err
+		}
+		// ensureIdentity created a NEW principal; re-point the definition at
+		// the new manifest and pend the ORIGINAL principal below.
+	}
+
 	if len(fields) > 0 {
 		if err := s.defs.UpdateDefinition(ctx, input.ID, fields); err != nil {
 			return nil, err
 		}
+	}
+
+	if manifestChanged {
+		if principal, err := s.principals.GetPrincipalByDefinition(ctx, input.ID); err == nil && principal != nil {
+			if _, err := s.principals.UpdatePrincipalStatus(ctx, principal.ID, string(identity.StatusPendingApproval), "manifest edited — re-approval required"); err != nil {
+				return nil, err
+			}
+		}
+		if err := s.defs.UpdateDefinition(ctx, input.ID, map[string]any{"status": string(identity.StatusPendingApproval)}); err != nil {
+			return nil, err
+		}
+		if wfID := s.reg.forget(input.ID); wfID != "" {
+			s.runtime.Deregister(wfID)
+		}
+		return document.New(&WorkflowMessageOutput{Message: "workflow updated; pending re-approval"}), nil
 	}
 
 	// If nodes/edges changed, re-register with the runtime
@@ -492,6 +638,13 @@ func (s *WorkflowsService) Run(ctx context.Context, msg abstract.Message, input 
 func (s *WorkflowsService) EmitEvent(ctx context.Context, msg abstract.Message, input *WorkflowEventInput) (*WorkflowEventEmittedView, error) {
 	if input.Type == "" {
 		return nil, common.NewSystemError("WORKFLOW_EVENT_TYPE_REQUIRED", "event type is required")
+	}
+
+	// Per-workflow burst gate (consequence matrix row 2): reject NEW starts
+	// when the bucket is empty. In-flight runs are not paused — only Hermes'
+	// Options.MaxActiveRuns governs the global side.
+	if err := s.gateEmit(ctx, input.Type); err != nil {
+		return nil, common.NewSystemError("WORKFLOW_RATE_LIMITED", err.Error())
 	}
 
 	s.runtime.Bus().Emit(ctx, input.Type, events.PipelineEvent{
@@ -1004,9 +1157,17 @@ func (s *WorkflowsService) RuntimeInvoke(_ context.Context, _ abstract.Message, 
 //	description="Resume a paused workflow run",
 //
 // )
-func (s *WorkflowsService) RuntimeResume(_ context.Context, _ abstract.Message, input *WorkflowRuntimeResumeInput) (*WorkflowRuntimeResumeView, error) {
+func (s *WorkflowsService) RuntimeResume(ctx context.Context, _ abstract.Message, input *WorkflowRuntimeResumeInput) (*WorkflowRuntimeResumeView, error) {
 	if input.RunID == "" {
 		return nil, common.NewSystemError("WORKFLOW_RUN_ID_REQUIRED", "run_id is required")
+	}
+	// Re-validate the frozen principal against current policy BEFORE the
+	// resume: fail closed on revoked capabilities or manifest drift (spec
+	// Phase 3 gate). Suspended principals refuse here too.
+	if s.resolver != nil {
+		if _, err := s.resolver.RevalidateForResume(ctx, input.RunID); err != nil {
+			return nil, common.NewSystemError("WORKFLOW_RESUME_DENIED", err.Error())
+		}
 	}
 	result := s.runtime.Resume(input.RunID, input.Payload)
 	v := &WorkflowRuntimeResumeView{
@@ -1245,8 +1406,23 @@ func (s *WorkflowsService) rebuildOne(ctx context.Context, defID string, doc *do
 		return nil, fmt.Errorf("pipeline id conflict with definition %q", s.pipelineOwner(workflowPipelineIDs(wf)))
 	}
 
+	// Skip inert definitions: pending_approval / rejected / suspended /
+	// revoked principals must not arm (fail closed). Their paused runs stay
+	// staged and unbindable, which the holder's PendingPauses check reports.
+	if s.principals != nil {
+		principal, err := s.principals.GetPrincipalByDefinition(ctx, defID)
+		if err == nil && principal != nil && identity.PrincipalStatus(principal.Status) != identity.StatusActive {
+			return nil, fmt.Errorf("principal is %s — workflow not armed", principal.Status)
+		}
+	}
+
+	hooks := s.runtimeHooks(defID, "")
 	if err := s.runtime.Register(wf, hermesruntime.RegisterOptions{
-		Mode: hermesruntime.Mode{Type: "serialized"},
+		Mode:       hermesruntime.Mode{Type: "serialized"},
+		OnPrepare:  hooks.onPrepare(s),
+		OnComplete: hooks.onComplete(s),
+		OnPause:    hooks.onPause(s),
+		OnResume:   hooks.onResume(s),
 	}); err != nil {
 		return nil, fmt.Errorf("register: %w", err)
 	}
@@ -1310,6 +1486,24 @@ func (s *WorkflowsService) RuntimeHealth(ctx context.Context, _ abstract.Message
 		FailedDefinitions:     stats.FailedIDs,
 		RebuildError:          stats.RebuildError,
 		RebuiltAtMs:           stats.StartedAt.UnixMilli(),
+	}
+	// Phase 6 posture: pool saturation, capability-token count, durable
+	// suspensions.
+	if pools := s.holder.Pools(); pools != nil {
+		for _, pool := range pools.Saturation() {
+			if pool.Saturated {
+				v.TierPoolsSaturated = append(v.TierPoolsSaturated, string(pool.Tier))
+			}
+		}
+	}
+	if s.registry != nil {
+		v.CapabilityTokens = len(s.registry.SortedTokens())
+	}
+	if s.principals != nil {
+		q := query.NewQueryBuilder().Where("status").Eq(string(identity.StatusSuspended)).Build()
+		if rows, err := s.principals.Read(ctx, &q); err == nil {
+			v.SuspendedPrincipals = len(rows)
+		}
 	}
 	return document.New(v), nil
 }

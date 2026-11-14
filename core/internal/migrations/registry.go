@@ -37,6 +37,13 @@ var Plain = []Migration{
 	{UUID: "01a0476f-a2fd-772c-b04c-b2474c9e7c02", Collection: "_workflow_definition_", From: "0.0.0", To: "1.0.0", File: "01a0476f-a2fd-772c-b04c-b2474c9e7c02__workflow_definition__major.go", Plan: _workflow_definition__0_0_0_to_1_0_0},
 	{UUID: "01a0623b-59bb-7dd1-b491-a7fb23cbf9d1", Collection: "_scheduled_messages_", From: "1.0.0", To: "1.1.0", File: "01a0623b-59bb-7dd1-b491-a7fb23cbf9d1__scheduled_messages__minor.go", Plan: _scheduled_messages__1_0_0_to_1_1_0},
 	{UUID: "01a1d4d9-d2dc-7d20-adcd-89316708932f", Collection: "_workflow_definition_", From: "1.0.0", To: "2.0.0", File: "01a1d4d9-d2dc-7d20-adcd-89316708932f__workflow_definition__major.go", Plan: _workflow_definition__1_0_0_to_2_0_0},
+	{UUID: "01a1d8e5-376e-7d70-b8b7-8c2754064fc1", Collection: "_workflow_budgets_", From: "0.0.0", To: "1.0.0", File: "01a1d8e5-376e-7d70-b8b7-8c2754064fc1__workflow_budgets__major.go", Plan: _workflow_budgets__0_0_0_to_1_0_0},
+	{UUID: "01a1d8e5-376f-70c5-8f30-56b8c9bf3a04", Collection: "_workflow_definition_", From: "2.0.0", To: "2.1.0", File: "01a1d8e5-376f-70c5-8f30-56b8c9bf3a04__workflow_definition__minor.go", Plan: _workflow_definition__2_0_0_to_2_1_0},
+	{UUID: "01a1d8e5-376f-71a9-9ba4-8cbe05de5fae", Collection: "_workflow_grants_", From: "0.0.0", To: "1.0.0", File: "01a1d8e5-376f-71a9-9ba4-8cbe05de5fae__workflow_grants__major.go", Plan: _workflow_grants__0_0_0_to_1_0_0},
+	{UUID: "01a1d8e5-376f-7275-9596-e66ae4f4b56b", Collection: "_workflow_manifests_", From: "0.0.0", To: "1.0.0", File: "01a1d8e5-376f-7275-9596-e66ae4f4b56b__workflow_manifests__major.go", Plan: _workflow_manifests__0_0_0_to_1_0_0},
+	{UUID: "01a1d8e5-376f-7388-95c2-5f3ec0c6d40a", Collection: "_workflow_principals_", From: "0.0.0", To: "1.0.0", File: "01a1d8e5-376f-7388-95c2-5f3ec0c6d40a__workflow_principals__major.go", Plan: _workflow_principals__0_0_0_to_1_0_0},
+	{UUID: "01a1d8e5-376f-7445-ae59-3e0aa6b1898e", Collection: "_workflow_quota_counters_", From: "0.0.0", To: "1.0.0", File: "01a1d8e5-376f-7445-ae59-3e0aa6b1898e__workflow_quota_counters__major.go", Plan: _workflow_quota_counters__0_0_0_to_1_0_0},
+	{UUID: "01a1d8e5-376f-74fe-ae5f-1f6e7edcda45", Collection: "_workflow_run_snapshots_", From: "0.0.0", To: "1.0.0", File: "01a1d8e5-376f-74fe-ae5f-1f6e7edcda45__workflow_run_snapshots__major.go", Plan: _workflow_run_snapshots__0_0_0_to_1_0_0},
 }
 
 // Squash holds all squash migrations sorted by UUID.

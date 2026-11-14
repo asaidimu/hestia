@@ -31,5 +31,13 @@ func Policies() []policies.Binding {
 		{Name: "system:workflows:runtime:resume", RuleKey: "root", Description: "Resume a paused workflow run"},
 		{Name: "system:workflows:runtime:health", RuleKey: "root", Description: "Workflow runtime health: run bookkeeping, retention posture, and startup rebuild stats"},
 		{Name: "system:workflows:runtime:storage", RuleKey: "root", Description: "Durable workflow action log storage usage (runs, entries, bytes)"},
+		{Name: "system:workflows:definition:approve", RuleKey: "root", Description: "Approve a workflow definition and activate its principal"},
+		{Name: "system:workflows:definition:reject", RuleKey: "root", Description: "Reject a workflow definition (records the reason)"},
+		{Name: "system:workflows:principal:suspend", RuleKey: "root", Description: "Suspend a workflow principal (durable)"},
+		{Name: "system:workflows:principal:resume", RuleKey: "root", Description: "Resume a suspended workflow principal"},
+		{Name: "system:workflows:principal:revoke", RuleKey: "root", Description: "Revoke a workflow principal (terminal)"},
+		{Name: "system:workflows:run:budget", RuleKey: "root", Description: "Per-run budget counters and limits"},
+		{Name: "system:workflows:run:snapshot", RuleKey: "root", Description: "Frozen runtime principal snapshot for a run (audit/debug)"},
+		{Name: "system:workflows:run:actionlog", RuleKey: "root", Description: "Durable action log entries for a run"},
 	}
 }

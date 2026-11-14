@@ -64,9 +64,10 @@ func newTestRuntime(t *testing.T) *hermesruntime.WorkflowRuntime {
 
 func newTestService(t *testing.T) (*workflows.WorkflowsService, *model.SystemWorkflowDefinitions) {
 	t.Helper()
-	m := newTestModel(t)
+	persist := testutil.NewPersistence(t)
+	m := newTestModelOver(t, persist)
 	rt := newTestRuntime(t)
-	svc := workflows.NewWorkflowsServiceForTest(m, rt)
+	svc := workflows.NewWorkflowsServiceForTest(persist, m, rt)
 	return svc, m
 }
 

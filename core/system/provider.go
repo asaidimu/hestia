@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/asaidimu/go-anansi/v8/core/persistence/base"
 	"github.com/asaidimu/go-anansi/v8/core/persistence/collection"
@@ -31,6 +32,7 @@ import (
 	"github.com/asaidimu/hestia/core/system/updates"
 	"github.com/asaidimu/hestia/core/system/users"
 	"github.com/asaidimu/hestia/core/system/users/model"
+	"github.com/asaidimu/hestia/core/system/workflows/registry"
 	workflowsruntime "github.com/asaidimu/hestia/core/system/workflows/runtime"
 )
 
@@ -76,7 +78,8 @@ type ProviderSet struct {
 	LivePolicies collection.LiveCollection[*policies.Policy]
 	LiveUsers    collection.LiveCollection[*users.UserClaims]
 
-	WorkflowsRuntime *workflowsruntime.Runtime
+	WorkflowsRuntime      *workflowsruntime.Runtime
+	WorkflowTokenRegistry *registry.Registry
 }
 
 func NewProviderSet(persist base.Persistence, cfg *runtime.Config, logger *zap.Logger) *ProviderSet {
@@ -185,6 +188,37 @@ func (ps *ProviderSet) InitModels(ctx context.Context) error {
 		return err
 	}
 	ps.WorkflowsRuntime = holder
+
+	// Capability-token registry (spec §3.3): platform-owned token→resource
+	// mapping with settings-backed hot reload. Tokens live in the settings
+	// store under workflow.token.<name> as JSON overrides; Reload re-reads
+	// them without a restart.
+	reg := registry.New()
+	settings := ps.Settings
+	reg.SetSource(func(ctx context.Context) (map[string]registry.Resource, error) {
+		if settings == nil {
+			return map[string]registry.Resource{}, nil
+		}
+		all, err := settings.All(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]registry.Resource{}
+		for key, raw := range all {
+			if !strings.HasPrefix(key, registry.SettingsKeyPrefix) {
+				continue
+			}
+			token := strings.TrimPrefix(key, registry.SettingsKeyPrefix)
+			res, err := registry.ParseSettingsOverride(raw)
+			if err != nil {
+				ps.Logger.Warn("skip malformed capability token override", zap.String("key", key), zap.Error(err))
+				continue
+			}
+			out[token] = res
+		}
+		return out, nil
+	})
+	ps.WorkflowTokenRegistry = reg
 
 	return nil
 }

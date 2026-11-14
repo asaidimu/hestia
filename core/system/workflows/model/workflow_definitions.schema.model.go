@@ -33,15 +33,22 @@ type SystemWorkflowDefinitionMetadata struct {
 
 type SystemWorkflowDefinition struct {
 	document.DocumentModel
-	Edges       []any                             `anansi:"edges,required=true" json:"edges"`
-	Nodes       []any                             `anansi:"nodes,required=true" json:"nodes"`
-	ID          string                            `anansi:"_id_,required=true" json:"_id_"`
-	Name        string                            `anansi:"name,required=true" json:"name"`
-	Metadata    *SystemWorkflowDefinitionMetadata `anansi:"_metadata_,required=false,omitempty" json:"_metadata_,omitempty"`
-	CreatedAt   *int64                            `anansi:"created_at,required=false,omitempty" json:"created_at,omitempty"`
-	Description *string                           `anansi:"description,required=false,omitempty" json:"description,omitempty"`
-	TenantID    *string                           `anansi:"tenant_id,required=false,omitempty" json:"tenant_id,omitempty"`
-	UpdatedAt   *int64                            `anansi:"updated_at,required=false,omitempty" json:"updated_at,omitempty"`
+	Edges        []any                             `anansi:"edges,required=true" json:"edges"`
+	Nodes        []any                             `anansi:"nodes,required=true" json:"nodes"`
+	Name         string                            `anansi:"name,required=true" json:"name"`
+	ID           string                            `anansi:"_id_,required=true" json:"_id_"`
+	ManifestRef  *string                           `anansi:"manifest_ref,required=false,omitempty" json:"manifest_ref,omitempty"`
+	Description  *string                           `anansi:"description,required=false,omitempty" json:"description,omitempty"`
+	CreatedAt    *int64                            `anansi:"created_at,required=false,omitempty" json:"created_at,omitempty"`
+	ManifestHash *string                           `anansi:"manifest_hash,required=false,omitempty" json:"manifest_hash,omitempty"`
+	ApprovedBy   *string                           `anansi:"approved_by,required=false,omitempty" json:"approved_by,omitempty"`
+	ApprovedAt   *int64                            `anansi:"approved_at,required=false,omitempty" json:"approved_at,omitempty"`
+	Metadata     *SystemWorkflowDefinitionMetadata `anansi:"_metadata_,required=false,omitempty" json:"_metadata_,omitempty"`
+	OwnerID      *string                           `anansi:"owner_id,required=false,omitempty" json:"owner_id,omitempty"`
+	Status       *string                           `anansi:"status,required=false,omitempty" json:"status,omitempty"`
+	TenantID     *string                           `anansi:"tenant_id,required=false,omitempty" json:"tenant_id,omitempty"`
+	Tier         *string                           `anansi:"tier,required=false,omitempty" json:"tier,omitempty"`
+	UpdatedAt    *int64                            `anansi:"updated_at,required=false,omitempty" json:"updated_at,omitempty"`
 }
 
 // GetID returns the document identifier for SystemWorkflowDefinition.

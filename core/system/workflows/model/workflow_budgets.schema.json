@@ -1,0 +1,110 @@
+{
+  "description": "Durable per-run budget counters and limits",
+  "fields": {
+    "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+      "name": "_id_",
+      "required": true,
+      "type": "string",
+      "unique": true
+    },
+    "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+      "name": "_metadata_",
+      "schema": {
+        "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+      },
+      "type": "object"
+    },
+    "01a1d8e5-1238-7dca-bc4d-04eddae897a0": {
+      "name": "created_at",
+      "type": "integer"
+    },
+    "01a1d8e5-1238-7dcc-8203-f06a96e74a69": {
+      "name": "max_calls",
+      "type": "integer"
+    },
+    "01a1d8e5-1238-7dcd-9615-6b060a9d75b8": {
+      "name": "max_docs",
+      "type": "integer"
+    },
+    "01a1d8e5-1238-7dcf-b44a-f15834c84d2d": {
+      "name": "definition_id",
+      "type": "string"
+    },
+    "01a1d8e5-1238-7dd0-a42a-94c01f00449d": {
+      "name": "wall_clock_ms",
+      "type": "integer"
+    },
+    "01a1d8e5-1238-7dd1-b33a-5d42b2155b68": {
+      "name": "updated_at",
+      "type": "integer"
+    },
+    "01a1d8e5-1238-7dd2-8406-fcd87143bc56": {
+      "name": "dispatches",
+      "type": "integer"
+    },
+    "01a1d8e5-1238-7dd3-8524-3fc0f0d1508f": {
+      "name": "status",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-1238-7dd4-b692-c2f6588b6010": {
+      "name": "run_id",
+      "required": true,
+      "type": "string",
+      "unique": true
+    },
+    "01a1d8e5-1238-7dd5-a430-08d2da892e8e": {
+      "name": "tier",
+      "type": "string"
+    },
+    "01a1d8e5-1238-7dd6-a743-cebbca780fe6": {
+      "name": "max_dispatches",
+      "type": "integer"
+    },
+    "01a1d8e5-1238-7dd7-a36f-64990e287853": {
+      "name": "calls",
+      "type": "integer"
+    },
+    "01a1d8e5-1238-7dd8-95f1-06f7d04bdf15": {
+      "name": "docs",
+      "type": "integer"
+    }
+  },
+  "name": "_workflow_budgets_",
+  "schemas": {
+    "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+      "fields": {
+        "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+          "name": "version",
+          "required": true,
+          "type": "number"
+        },
+        "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+          "name": "updated",
+          "required": true,
+          "type": "string"
+        },
+        "019f32a2-1eb5-7440-b104-8d774438853a": {
+          "name": "checksum",
+          "required": true,
+          "type": "string"
+        },
+        "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+          "name": "signature",
+          "type": "string"
+        },
+        "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+          "name": "created",
+          "required": true,
+          "type": "string"
+        },
+        "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+          "name": "trace_id",
+          "type": "string"
+        }
+      },
+      "name": "_metadata_"
+    }
+  },
+  "version": "1.0.0"
+}

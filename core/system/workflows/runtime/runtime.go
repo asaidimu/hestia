@@ -99,6 +99,7 @@ type Runtime struct {
 	log       *zap.Logger
 	registrar StartupRegistrar
 	stats     RebuildStats
+	pools     *TierPools
 }
 
 // New builds the durable action log, the per-run state collection, and the
@@ -160,7 +161,13 @@ func New(ctx context.Context, cfg Config, deps Deps) (*Runtime, error) {
 		cfg:    cfg,
 		deps:   deps,
 		log:    deps.Logger,
+		pools:  NewTierPools(nil),
 	}, nil
+}
+
+// Pools exposes the per-tier reservation pools (spec §3.7 tier isolation).
+func (r *Runtime) Pools() *TierPools {
+	return r.pools
 }
 
 // SetRegistrar wires the workflows service used by Start to re-register

@@ -12,6 +12,11 @@ type WorkflowRegisterInput struct {
 	Description string           `input:"payload.description"`
 	Nodes       []map[string]any `input:"payload.nodes"`
 	Edges       []map[string]any `input:"payload.edges"`
+	// Manifest carries the capability-token rows ([{"token": "..."}] or
+	// plain strings). Tokens are opaque registry identifiers — raw
+	// collection/message names are rejected (secure workflow runtime spec
+	// §3.3). An empty manifest yields a T0 workflow (no hestia.* nodes).
+	Manifest []any `input:"payload.manifest"`
 }
 
 // Deregister
@@ -79,6 +84,8 @@ type WorkflowDefinitionUpdateInput struct {
 	Description string           `input:"payload.description"`
 	Nodes       []map[string]any `input:"payload.nodes"`
 	Edges       []map[string]any `input:"payload.edges"`
+	// Manifest change requires re-approval (spec Phase 2 gate).
+	Manifest []any `input:"payload.manifest"`
 }
 
 // Node registry: list all registered node kinds
@@ -124,3 +131,30 @@ type WorkflowRuntimeHealthInput struct{}
 
 // Runtime: durable action-log storage usage
 type WorkflowRuntimeStorageInput struct{}
+
+// Definition approval decision (approve/reject)
+type WorkflowDecisionInput struct {
+	ID     string `input:"payload.id"`
+	Reason string `input:"payload.reason"`
+}
+
+// Principal lifecycle transition (suspend/resume/revoke)
+type WorkflowPrincipalStatusInput struct {
+	ID     string `input:"payload.id"`
+	Reason string `input:"payload.reason"`
+}
+
+// Runtime: per-run budget view
+type WorkflowRunBudgetInput struct {
+	RunID string `input:"arguments.run_id"`
+}
+
+// Runtime: frozen principal snapshot for a run
+type WorkflowRunSnapshotInput struct {
+	RunID string `input:"arguments.run_id"`
+}
+
+// Runtime: durable action log entries for a run
+type WorkflowRunActionLogInput struct {
+	RunID string `input:"arguments.run_id"`
+}

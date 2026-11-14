@@ -37,9 +37,12 @@ import (
 	"github.com/asaidimu/hestia/core/system/users"
 	"github.com/asaidimu/hestia/core/system/users/model"
 	"github.com/asaidimu/hestia/core/system/workflows"
+	workflownodes "github.com/asaidimu/hestia/core/system/workflows/nodes"
+	workflowregistry "github.com/asaidimu/hestia/core/system/workflows/registry"
 	workflowsruntime "github.com/asaidimu/hestia/core/system/workflows/runtime"
 
 	"github.com/asaidimu/hestia/core/runtime"
+	hostruntime "github.com/asaidimu/hestia/core/runtime"
 	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
 	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
 	module "github.com/asaidimu/hestia/core/runtime/module"
@@ -95,6 +98,16 @@ func (m *SystemModule) Setup(ctx context.Context, rt abstract.Container) error {
 	for scope, config := range allSanitizationRules {
 		if err := reg.Register(scope, config); err != nil {
 			m.opts.Logger.Warn("Failed to register sanitization rules", zap.String("scope", scope), zap.Error(err))
+		}
+	}
+
+	// Secure workflow runtime (spec Phase 4): register the hestia.* node
+	// kinds before any workflow can compile, then hot-load the capability
+	// token registry from settings.
+	workflownodes.Register()
+	if m.providers.WorkflowTokenRegistry != nil {
+		if err := m.providers.WorkflowTokenRegistry.Reload(ctx); err != nil {
+			m.opts.Logger.Warn("capability token registry initial load failed", zap.Error(err))
 		}
 	}
 
@@ -280,6 +293,33 @@ func (m *SystemModule) seedProviders(rt abstract.Container, apiKeyAuth *auth.API
 	// Hermes runtime; the workflows service resolves this, not the concrete
 	// Hermes type, so it tolerates a not-yet-started runtime.
 	if err := abstract.RegisterInstance[*workflowsruntime.Runtime](rt, m.providers.WorkflowsRuntime); err != nil {
+		return err
+	}
+	// Enforcement substrate (spec §3.2): the interceptor consumes these from
+	// DI. Additive registrations — no new package.
+	if err := abstract.RegisterInstance[iam.AccessController](rt, m.providers.AccessCtrl); err != nil {
+		return err
+	}
+	if m.providers.RateStore != nil {
+		if err := abstract.RegisterInstance[*ratestore.InMemoryStore](rt, m.providers.RateStore); err != nil {
+			return err
+		}
+	}
+	if m.providers.AuditBuffer != nil {
+		if err := abstract.RegisterInstance[*hostruntime.AuditBuffer](rt, m.providers.AuditBuffer); err != nil {
+			return err
+		}
+	}
+	if err := abstract.RegisterInstance[*workflowsruntime.TierPools](rt, m.providers.WorkflowsRuntime.Pools()); err != nil {
+		return err
+	}
+	if m.providers.WorkflowTokenRegistry != nil {
+		if err := abstract.RegisterInstance[*workflowregistry.Registry](rt, m.providers.WorkflowTokenRegistry); err != nil {
+			return err
+		}
+	}
+	// Late-bound dispatcher chain accessor for hestia.dispatch (built post-boot).
+	if err := abstract.RegisterInstance[func() abstract.Dispatcher](rt, m.ChainedDispatcher()); err != nil {
 		return err
 	}
 	return nil

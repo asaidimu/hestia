@@ -1,6 +1,12 @@
 import type { Document } from "../../core/types"
 import { type Transport, type StreamOptions } from "../../core/client"
 import type {
+  WorkflowDecisionPayload,
+  WorkflowPrincipalStatusPayload,
+  WorkflowRuntimeHealth,
+  WorkflowStorageUsage,
+  WorkflowRunBudget,
+  WorkflowRunSnapshot,
   WorkflowDefinition,
   RegisterWorkflowPayload,
   RunWorkflowPayload,
@@ -300,3 +306,77 @@ export class HestiaWorkflowStore {
     return controller
   }
 }
+
+  // --- Secure workflow runtime (spec Phases 2–6) -----------------------------
+
+  /** Approve a pending workflow definition (records the grant snapshot). */
+  async approve(id: string, reason?: string): Promise<void> {
+    await this.client.dispatch("system:workflows:definition:approve", {
+      payload: { id, reason } satisfies WorkflowDecisionPayload,
+    })
+  }
+
+  /** Reject a pending workflow definition (records the reason). */
+  async reject(id: string, reason?: string): Promise<void> {
+    await this.client.dispatch("system:workflows:definition:reject", {
+      payload: { id, reason } satisfies WorkflowDecisionPayload,
+    })
+  }
+
+  /** Suspend a workflow principal (durable — survives restart). */
+  async suspend(id: string, reason?: string): Promise<void> {
+    await this.client.dispatch("system:workflows:principal:suspend", {
+      payload: { id, reason } satisfies WorkflowPrincipalStatusPayload,
+    })
+  }
+
+  /** Resume a suspended workflow principal and reset the circuit breaker. */
+  async resumePrincipal(id: string): Promise<void> {
+    await this.client.dispatch("system:workflows:principal:resume", {
+      payload: { id } satisfies WorkflowPrincipalStatusPayload,
+    })
+  }
+
+  /** Revoke a workflow principal (terminal). */
+  async revoke(id: string, reason?: string): Promise<void> {
+    await this.client.dispatch("system:workflows:principal:revoke", {
+      payload: { id, reason } satisfies WorkflowPrincipalStatusPayload,
+    })
+  }
+
+  /** Workflow runtime health: run bookkeeping, rebuild stats, tier-pool
+   * saturation, capability-token count, and durable suspensions. */
+  async runtimeHealth(): Promise<WorkflowRuntimeHealth> {
+    const res = await this.client.dispatch<{ data: WorkflowRuntimeHealth }>(
+      "system:workflows:runtime:health",
+      {},
+    )
+    return res.data?.data!
+  }
+
+  /** Durable workflow action-log storage usage. */
+  async runtimeStorage(): Promise<WorkflowStorageUsage> {
+    const res = await this.client.dispatch<{ data: WorkflowStorageUsage }>(
+      "system:workflows:runtime:storage",
+      {},
+    )
+    return res.data?.data!
+  }
+
+  /** Per-run budget counters and limits. */
+  async runBudget(runId: string): Promise<WorkflowRunBudget> {
+    const res = await this.client.dispatch<{ data: WorkflowRunBudget }>(
+      "system:workflows:run:budget",
+      { arguments: { run_id: runId } },
+    )
+    return res.data?.data!
+  }
+
+  /** Frozen runtime principal snapshot for a run (audit/debug). */
+  async runSnapshot(runId: string): Promise<WorkflowRunSnapshot> {
+    const res = await this.client.dispatch<{ data: WorkflowRunSnapshot }>(
+      "system:workflows:run:snapshot",
+      { arguments: { run_id: runId } },
+    )
+    return res.data?.data!
+  }

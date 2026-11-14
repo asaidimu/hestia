@@ -31,11 +31,24 @@ func newTestHolder(t *testing.T, persist base.Persistence) *workflowsruntime.Run
 	return holder
 }
 
+// resetWorkflowModels drops every workflow model singleton so they can be
+// re-initialized over a fresh persistence (the generated models are process
+// singletons; without the reset they would stay bound to a closed DB).
+func resetWorkflowModels() {
+	model.DangerouslyResetSystemWorkflowDefinitionsModel()
+	model.DangerouslyResetSystemWorkflowPrincipalssModel()
+	model.DangerouslyResetSystemWorkflowManifestssModel()
+	model.DangerouslyResetSystemWorkflowGrantssModel()
+	model.DangerouslyResetSystemWorkflowRunSnapshotssModel()
+	model.DangerouslyResetSystemWorkflowQuotaCounterssModel()
+	model.DangerouslyResetSystemWorkflowBudgetssModel()
+}
+
 // newTestModelOver re-initializes the definitions model over an existing
 // persistence (a "process restart" of the model singleton).
 func newTestModelOver(t *testing.T, persist base.Persistence) *model.SystemWorkflowDefinitions {
 	t.Helper()
-	model.DangerouslyResetSystemWorkflowDefinitionsModel()
+	resetWorkflowModels()
 	m, err := model.InitSystemWorkflowDefinitionsModel(persist, nil)
 	if err != nil {
 		t.Fatalf("InitSystemWorkflowDefinitionsModel: %v", err)
@@ -68,7 +81,7 @@ func pauseARun(t *testing.T, persist base.Persistence) (*workflowsruntime.Runtim
 
 	defs := newTestModelOver(t, persist)
 	holder := newTestHolder(t, persist)
-	svc := workflows.NewWorkflowsServiceForTestWithHolder(defs, holder)
+	svc := workflows.NewWorkflowsServiceForTestWithHolder(persist, defs, holder)
 
 	reg, err := svc.Register(ctx, testMsg("t", nil), &workflows.WorkflowRegisterInput{
 		Name: "pause-flow",
@@ -114,7 +127,7 @@ func TestHolderStartRebuildsDefinitionsDeterministically(t *testing.T) {
 			t.Fatalf("shutdown: %v", err)
 		}
 	}()
-	svc := workflows.NewWorkflowsServiceForTestWithHolder(defs, holder)
+	svc := workflows.NewWorkflowsServiceForTestWithHolder(persist, defs, holder)
 	holder.SetRegistrar(svc)
 
 	// Create definitions deliberately out of lexical order. Distinct trigger
@@ -195,7 +208,7 @@ func TestHolderStartRebuildsDefinitionsDeterministically(t *testing.T) {
 	}
 	defs2 := newTestModelOver(t, persist)
 	holder2 := newTestHolder(t, persist)
-	svc2 := workflows.NewWorkflowsServiceForTestWithHolder(defs2, holder2)
+	svc2 := workflows.NewWorkflowsServiceForTestWithHolder(persist, defs2, holder2)
 	holder2.SetRegistrar(svc2)
 	if err := holder2.Start(ctx); err != nil {
 		t.Fatalf("restart Start: %v", err)
@@ -310,7 +323,7 @@ func TestPausedRunSurvivesRestartAndBinds(t *testing.T) {
 	// the definition rebuild registers the owning workflow.
 	defs := newTestModelOver(t, persist)
 	holder2 := newTestHolder(t, persist)
-	svc2 := workflows.NewWorkflowsServiceForTestWithHolder(defs, holder2)
+	svc2 := workflows.NewWorkflowsServiceForTestWithHolder(persist, defs, holder2)
 	holder2.SetRegistrar(svc2)
 	if err := holder2.Start(ctx); err != nil {
 		t.Fatalf("restart Start: %v", err)
@@ -348,7 +361,7 @@ func TestHolderStartFailsClosedWhenPauseCannotBind(t *testing.T) {
 		t.Fatalf("DeleteDefinition: %v", err)
 	}
 	holder2 := newTestHolder(t, persist)
-	svc2 := workflows.NewWorkflowsServiceForTestWithHolder(defs, holder2)
+	svc2 := workflows.NewWorkflowsServiceForTestWithHolder(persist, defs, holder2)
 	holder2.SetRegistrar(svc2)
 	err := holder2.Start(ctx)
 	if err == nil {

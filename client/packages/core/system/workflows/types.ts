@@ -166,3 +166,95 @@ export interface ResumeWorkflowResult {
   ok: boolean
   error?: string
 }
+
+// ---------------------------------------------------------------------------
+// Secure workflow runtime (spec Phases 2–6)
+// ---------------------------------------------------------------------------
+
+/** Capability manifest entry: an opaque registry token (never a raw resource). */
+export interface WorkflowCapability {
+  token: string
+}
+
+/** Payload for `definition:create` / `definition:update` manifest field. */
+export type WorkflowManifest = WorkflowCapability[]
+
+/** Approval decision payload for `definition:approve` / `definition:reject`. */
+export interface WorkflowDecisionPayload {
+  id: string
+  reason?: string
+}
+
+/** Principal lifecycle payload for suspend/resume/revoke. */
+export interface WorkflowPrincipalStatusPayload {
+  id: string
+  reason?: string
+}
+
+/** Workflow runtime health snapshot (Hermes bookkeeping + rebuild + posture). */
+export interface WorkflowRuntimeHealth {
+  active_runs: number
+  paused_runs: number
+  pending_pauses: number
+  cached_run_metas: number
+  cached_outcomes: number
+  live_stores: number
+  uptime_ms: number
+  janitor_running: boolean
+  store_grace_ms: number
+  run_history_ttl_ms: number
+  max_log_age_ms: number
+  definition_policy?: string
+  fold_snapshots_enabled: boolean
+  log_backend?: string
+  registered_definitions: string[]
+  failed_definitions: string[]
+  rebuild_error?: string
+  rebuilt_at_ms: number
+  tier_pools_saturated: string[]
+  capability_tokens: number
+  suspended_principals: number
+}
+
+/** Durable action-log storage usage. */
+export interface WorkflowStorageUsage {
+  runs: number
+  entries: number
+  bytes: number
+}
+
+/** Per-run budget counters (Phase 5). */
+export interface WorkflowRunBudget {
+  run_id: string
+  calls: number
+  docs: number
+  dispatches: number
+  exhausted: boolean
+  elapsed_ms: number
+}
+
+/** Frozen runtime principal snapshot for a run (audit/debug). The trigger
+ * token itself is never returned — only whether one was bound. */
+export interface WorkflowRunSnapshot {
+  run_id: string
+  definition_id: string
+  principal_id?: string
+  tenant_id?: string
+  invoker_id?: string
+  mode: "client" | "on_behalf_of" | "adhoc"
+  tier: "T0" | "T1" | "T2" | "T3"
+  manifest_hash?: string
+  capabilities: string[]
+  has_trigger_token: boolean
+}
+
+/** WorkflowDefinition secure-runtime identity fields (spec §3.4). */
+export interface WorkflowDefinitionIdentity {
+  manifest_ref?: string
+  manifest_hash?: string
+  tier?: "T0" | "T1" | "T2" | "T3"
+  status?: "pending_approval" | "active" | "suspended" | "revoked" | "rejected"
+  approved_by?: string
+  approved_at?: number
+  owner_id?: string
+}

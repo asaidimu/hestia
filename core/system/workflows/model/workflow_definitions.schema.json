@@ -50,6 +50,34 @@
     "01a04762-d5d3-760b-8f4c-043581277d10": {
       "name": "updated_at",
       "type": "integer"
+    },
+    "01a1d8e5-12b0-796f-af9f-a81e7b688d9e": {
+      "name": "status",
+      "type": "string"
+    },
+    "01a1d8e5-12b0-7970-bc15-74e8f4fe0bbb": {
+      "name": "owner_id",
+      "type": "string"
+    },
+    "01a1d8e5-12b0-7971-9b59-9fc35defbdb2": {
+      "name": "manifest_hash",
+      "type": "string"
+    },
+    "01a1d8e5-12b0-7972-bae9-577cc429f60e": {
+      "name": "tier",
+      "type": "string"
+    },
+    "01a1d8e5-12b0-7973-9d63-de98a9030777": {
+      "name": "approved_by",
+      "type": "string"
+    },
+    "01a1d8e5-12b0-7974-8372-b8d0d6b18f90": {
+      "name": "approved_at",
+      "type": "integer"
+    },
+    "01a1d8e5-12b0-7975-9242-a074f9595cb5": {
+      "name": "manifest_ref",
+      "type": "string"
     }
   },
   "name": "_workflow_definition_",
@@ -88,5 +116,5 @@
       "name": "_metadata_"
     }
   },
-  "version": "1.0.0"
+  "version": "2.0.0"
 }

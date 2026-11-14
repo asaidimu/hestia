@@ -156,6 +156,26 @@
           "projections": {
             "APIKeyCreate": {
               "fields": {
+                "tags": {
+                  "operations": {
+                    "input": "payload.{name}"
+                  },
+                  "environment": {
+                    "input": "payload.{name}"
+                  },
+                  "expiry": {
+                    "input": "payload.{name}"
+                  },
+                  "ip": {
+                    "input": "payload.{name}"
+                  },
+                  "limits": {
+                    "input": "payload.{name}"
+                  },
+                  "name": {
+                    "input": "payload.{name}"
+                  }
+                },
                 "include": [
                   "name",
                   "environment",
@@ -173,27 +193,7 @@
                 ],
                 "required": [
                   "name"
-                ],
-                "tags": {
-                  "name": {
-                    "input": "payload.{name}"
-                  },
-                  "operations": {
-                    "input": "payload.{name}"
-                  },
-                  "environment": {
-                    "input": "payload.{name}"
-                  },
-                  "expiry": {
-                    "input": "payload.{name}"
-                  },
-                  "ip": {
-                    "input": "payload.{name}"
-                  },
-                  "limits": {
-                    "input": "payload.{name}"
-                  }
-                }
+                ]
               }
             },
             "APIKeyPublic": {
@@ -225,12 +225,6 @@
                   "ip"
                 ],
                 "tags": {
-                  "expiry": {
-                    "input": "payload.{name}"
-                  },
-                  "ip": {
-                    "input": "payload.{name}"
-                  },
                   "limits": {
                     "input": "payload.{name}"
                   },
@@ -247,6 +241,12 @@
                     "input": "arguments.key_id"
                   },
                   "environment": {
+                    "input": "payload.{name}"
+                  },
+                  "expiry": {
+                    "input": "payload.{name}"
+                  },
+                  "ip": {
                     "input": "payload.{name}"
                   }
                 }
@@ -826,17 +826,6 @@
           "projections": {
             "NotificationCreate": {
               "fields": {
-                "optional": [
-                  "type",
-                  "body",
-                  "data",
-                  "actions",
-                  "expires_at"
-                ],
-                "required": [
-                  "user_id",
-                  "subject"
-                ],
                 "tags": {
                   "body": {
                     "input": "payload.{name}"
@@ -868,6 +857,17 @@
                   "data",
                   "actions",
                   "expires_at"
+                ],
+                "optional": [
+                  "type",
+                  "body",
+                  "data",
+                  "actions",
+                  "expires_at"
+                ],
+                "required": [
+                  "user_id",
+                  "subject"
                 ]
               }
             }
@@ -1647,6 +1647,26 @@
             },
             "UserRegister": {
               "fields": {
+                "tags": {
+                  "permissions": {
+                    "input": "payload.{name}"
+                  },
+                  "tenant_id": {
+                    "input": "payload.{name}"
+                  },
+                  "data": {
+                    "input": "payload.{name}"
+                  },
+                  "email": {
+                    "input": "payload.{name}"
+                  },
+                  "name": {
+                    "input": "payload.{name}"
+                  },
+                  "password": {
+                    "input": "payload.{name}"
+                  }
+                },
                 "include": [
                   "email",
                   "password",
@@ -1663,27 +1683,7 @@
                   "email",
                   "password",
                   "name"
-                ],
-                "tags": {
-                  "email": {
-                    "input": "payload.{name}"
-                  },
-                  "name": {
-                    "input": "payload.{name}"
-                  },
-                  "password": {
-                    "input": "payload.{name}"
-                  },
-                  "permissions": {
-                    "input": "payload.{name}"
-                  },
-                  "tenant_id": {
-                    "input": "payload.{name}"
-                  },
-                  "data": {
-                    "input": "payload.{name}"
-                  }
-                }
+                ]
               }
             },
             "UserUpdate": {
@@ -1698,12 +1698,6 @@
                   "disabled"
                 ],
                 "tags": {
-                  "settings": {
-                    "input": "payload.{name}"
-                  },
-                  "verified": {
-                    "input": "payload.{name}"
-                  },
                   "_id_": {
                     "input": "arguments.user_id"
                   },
@@ -1720,6 +1714,12 @@
                     "input": "payload.{name}"
                   },
                   "permissions": {
+                    "input": "payload.{name}"
+                  },
+                  "settings": {
+                    "input": "payload.{name}"
+                  },
+                  "verified": {
                     "input": "payload.{name}"
                   }
                 },
@@ -1740,12 +1740,128 @@
       },
       "migration_file": "01a0476f-a2fd-74a8-83ef-b52ead1a28e8__user__major.go"
     },
-    "_workflow_definition_": {
-      "path": "core/system/workflows/model/workflow_definitions.schema.json",
-      "hash": "sha256:ebcc3d7eca463e38f11c71fdf445e82809689b1e762cb1314d1725849775712b",
-      "version": "2.0.0",
+    "_workflow_budgets_": {
+      "path": "core/system/workflows/model/workflow_budgets.schema.json",
+      "hash": "sha256:f1725c0a513310bd2b0f12260eef5a9df726f8e22f8f4f7d769ec03df7282033",
+      "version": "1.0.0",
       "schema": {
         "version": "1.0.0",
+        "name": "_workflow_budgets_",
+        "description": "Durable per-run budget counters and limits",
+        "fields": {
+          "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+            "name": "_id_",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+            "name": "_metadata_",
+            "type": "object",
+            "schema": {
+              "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+            }
+          },
+          "01a1d8e5-1238-7dca-bc4d-04eddae897a0": {
+            "name": "created_at",
+            "type": "integer"
+          },
+          "01a1d8e5-1238-7dcc-8203-f06a96e74a69": {
+            "name": "max_calls",
+            "type": "integer"
+          },
+          "01a1d8e5-1238-7dcd-9615-6b060a9d75b8": {
+            "name": "max_docs",
+            "type": "integer"
+          },
+          "01a1d8e5-1238-7dcf-b44a-f15834c84d2d": {
+            "name": "definition_id",
+            "type": "string"
+          },
+          "01a1d8e5-1238-7dd0-a42a-94c01f00449d": {
+            "name": "wall_clock_ms",
+            "type": "integer"
+          },
+          "01a1d8e5-1238-7dd1-b33a-5d42b2155b68": {
+            "name": "updated_at",
+            "type": "integer"
+          },
+          "01a1d8e5-1238-7dd2-8406-fcd87143bc56": {
+            "name": "dispatches",
+            "type": "integer"
+          },
+          "01a1d8e5-1238-7dd3-8524-3fc0f0d1508f": {
+            "name": "status",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1238-7dd4-b692-c2f6588b6010": {
+            "name": "run_id",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "01a1d8e5-1238-7dd5-a430-08d2da892e8e": {
+            "name": "tier",
+            "type": "string"
+          },
+          "01a1d8e5-1238-7dd6-a743-cebbca780fe6": {
+            "name": "max_dispatches",
+            "type": "integer"
+          },
+          "01a1d8e5-1238-7dd7-a36f-64990e287853": {
+            "name": "calls",
+            "type": "integer"
+          },
+          "01a1d8e5-1238-7dd8-95f1-06f7d04bdf15": {
+            "name": "docs",
+            "type": "integer"
+          }
+        },
+        "schemas": {
+          "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+            "name": "_metadata_",
+            "fields": {
+              "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                "name": "version",
+                "required": true,
+                "type": "number"
+              },
+              "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                "name": "updated",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-7440-b104-8d774438853a": {
+                "name": "checksum",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                "name": "signature",
+                "type": "string"
+              },
+              "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                "name": "created",
+                "required": true,
+                "type": "string"
+              },
+              "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                "name": "trace_id",
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "migration_file": "01a1d8e5-376e-7d70-b8b7-8c2754064fc1__workflow_budgets__major.go"
+    },
+    "_workflow_definition_": {
+      "path": "core/system/workflows/model/workflow_definitions.schema.json",
+      "hash": "sha256:a519af36fd9b4000b070039f79eb1d265ecf5438097766863cf5575e1eed9936",
+      "version": "2.1.0",
+      "schema": {
+        "version": "2.0.0",
         "name": "_workflow_definition_",
         "description": "Workflow definition storage for the hermes workflow engine",
         "fields": {
@@ -1798,6 +1914,34 @@
           "01a04762-d5d3-760b-8f4c-043581277d10": {
             "name": "updated_at",
             "type": "integer"
+          },
+          "01a1d8e5-12b0-796f-af9f-a81e7b688d9e": {
+            "name": "status",
+            "type": "string"
+          },
+          "01a1d8e5-12b0-7970-bc15-74e8f4fe0bbb": {
+            "name": "owner_id",
+            "type": "string"
+          },
+          "01a1d8e5-12b0-7971-9b59-9fc35defbdb2": {
+            "name": "manifest_hash",
+            "type": "string"
+          },
+          "01a1d8e5-12b0-7972-bae9-577cc429f60e": {
+            "name": "tier",
+            "type": "string"
+          },
+          "01a1d8e5-12b0-7973-9d63-de98a9030777": {
+            "name": "approved_by",
+            "type": "string"
+          },
+          "01a1d8e5-12b0-7974-8372-b8d0d6b18f90": {
+            "name": "approved_at",
+            "type": "integer"
+          },
+          "01a1d8e5-12b0-7975-9242-a074f9595cb5": {
+            "name": "manifest_ref",
+            "type": "string"
           }
         },
         "schemas": {
@@ -1836,7 +1980,7 @@
           }
         }
       },
-      "migration_file": "01a1d4d9-d2dc-7d20-adcd-89316708932f__workflow_definition__major.go",
+      "migration_file": "01a1d8e5-376f-70c5-8f30-56b8c9bf3a04__workflow_definition__minor.go",
       "history": [
         {
           "version": "1.0.0",
@@ -1927,8 +2071,627 @@
             }
           },
           "migration_file": "01a0476f-a2fd-772c-b04c-b2474c9e7c02__workflow_definition__major.go"
+        },
+        {
+          "version": "2.0.0",
+          "schema": {
+            "version": "1.0.0",
+            "name": "_workflow_definition_",
+            "description": "Workflow definition storage for the hermes workflow engine",
+            "fields": {
+              "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+                "name": "_id_",
+                "required": true,
+                "unique": true,
+                "type": "string"
+              },
+              "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+                "name": "_metadata_",
+                "type": "object",
+                "schema": {
+                  "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+                }
+              },
+              "01a04762-d5d3-7605-8ff1-a16932b97e93": {
+                "name": "description",
+                "type": "string"
+              },
+              "01a04762-d5d3-7606-967c-a214d71fedd7": {
+                "name": "nodes",
+                "required": true,
+                "type": "array",
+                "schema": {
+                  "type": "unknown"
+                }
+              },
+              "01a04762-d5d3-7607-af6a-f5f38343acb3": {
+                "name": "tenant_id",
+                "type": "string"
+              },
+              "01a04762-d5d3-7608-97d6-e9d4b71ae6df": {
+                "name": "created_at",
+                "type": "integer"
+              },
+              "01a04762-d5d3-7609-8cc7-b4d86686c6cf": {
+                "name": "name",
+                "required": true,
+                "type": "string"
+              },
+              "01a04762-d5d3-760a-a583-0b2787c29668": {
+                "name": "edges",
+                "required": true,
+                "type": "array",
+                "schema": {
+                  "type": "unknown"
+                }
+              },
+              "01a04762-d5d3-760b-8f4c-043581277d10": {
+                "name": "updated_at",
+                "type": "integer"
+              }
+            },
+            "schemas": {
+              "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+                "name": "_metadata_",
+                "fields": {
+                  "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                    "name": "version",
+                    "required": true,
+                    "type": "number"
+                  },
+                  "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                    "name": "updated",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "019f32a2-1eb5-7440-b104-8d774438853a": {
+                    "name": "checksum",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                    "name": "signature",
+                    "type": "string"
+                  },
+                  "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                    "name": "created",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                    "name": "trace_id",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "migration_file": "01a1d4d9-d2dc-7d20-adcd-89316708932f__workflow_definition__major.go"
         }
       ]
+    },
+    "_workflow_grants_": {
+      "path": "core/system/workflows/model/workflow_grants.schema.json",
+      "hash": "sha256:b832a8d871879a016a1a41653489d2baba8884761ef17520a3dc0f41b9dadb81",
+      "version": "1.0.0",
+      "schema": {
+        "version": "1.0.0",
+        "name": "_workflow_grants_",
+        "description": "Approval snapshots granting a manifest version to a workflow",
+        "fields": {
+          "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+            "name": "_id_",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+            "name": "_metadata_",
+            "type": "object",
+            "schema": {
+              "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+            }
+          },
+          "01a1d8e5-1329-7c15-b307-560e595a9b6f": {
+            "name": "manifest_id",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1329-7c16-88cd-add72af6d6a2": {
+            "name": "version",
+            "required": true,
+            "type": "integer"
+          },
+          "01a1d8e5-1329-7c17-a5a4-913ee945dfac": {
+            "name": "scope",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1329-7c18-87b2-3e9c7c985fda": {
+            "name": "decided_at",
+            "required": true,
+            "type": "integer"
+          },
+          "01a1d8e5-1329-7c1a-899c-fc8bec3f6f04": {
+            "name": "definition_id",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1329-7c1b-b523-5c1aec9a84bf": {
+            "name": "manifest_hash",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1329-7c1c-893e-8e13b2005183": {
+            "name": "approver_id",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1329-7c1d-a7e5-11db1d36b8e1": {
+            "name": "decision",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1329-7c1e-90ce-7b46c865f91c": {
+            "name": "reason",
+            "type": "string"
+          }
+        },
+        "schemas": {
+          "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+            "name": "_metadata_",
+            "fields": {
+              "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                "name": "version",
+                "required": true,
+                "type": "number"
+              },
+              "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                "name": "updated",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-7440-b104-8d774438853a": {
+                "name": "checksum",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                "name": "signature",
+                "type": "string"
+              },
+              "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                "name": "created",
+                "required": true,
+                "type": "string"
+              },
+              "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                "name": "trace_id",
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "migration_file": "01a1d8e5-376f-71a9-9ba4-8cbe05de5fae__workflow_grants__major.go"
+    },
+    "_workflow_manifests_": {
+      "path": "core/system/workflows/model/workflow_manifests.schema.json",
+      "hash": "sha256:312c20c99084ae55b9b5f72e036b0157bdecbc096582979de43e3d18e1c26df2",
+      "version": "1.0.0",
+      "schema": {
+        "version": "1.0.0",
+        "name": "_workflow_manifests_",
+        "description": "Versioned capability manifests for workflow definitions",
+        "fields": {
+          "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+            "name": "_id_",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+            "name": "_metadata_",
+            "type": "object",
+            "schema": {
+              "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+            }
+          },
+          "01a1d8e5-13b9-716f-a256-e20b0c68f05c": {
+            "name": "status",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-13b9-7170-92b2-ceab0962367c": {
+            "name": "notes",
+            "type": "string"
+          },
+          "01a1d8e5-13b9-7171-a8fd-92d6f315cfff": {
+            "name": "created_by",
+            "type": "string"
+          },
+          "01a1d8e5-13b9-7172-8ac0-6806b04fe26e": {
+            "name": "created_at",
+            "type": "integer"
+          },
+          "01a1d8e5-13b9-7173-8c3f-b51a12963b5d": {
+            "name": "definition_id",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-13b9-7174-b296-30c58fb1e544": {
+            "name": "version",
+            "required": true,
+            "type": "integer"
+          },
+          "01a1d8e5-13b9-7175-8161-07c81ae594f8": {
+            "name": "capabilities",
+            "required": true,
+            "type": "array",
+            "schema": {
+              "type": "unknown"
+            }
+          },
+          "01a1d8e5-13b9-7176-b744-368f58eeb892": {
+            "name": "hash",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-13b9-7179-8010-174d85ad5672": {
+            "name": "tier",
+            "required": true,
+            "type": "string"
+          }
+        },
+        "schemas": {
+          "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+            "name": "_metadata_",
+            "fields": {
+              "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                "name": "version",
+                "required": true,
+                "type": "number"
+              },
+              "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                "name": "updated",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-7440-b104-8d774438853a": {
+                "name": "checksum",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                "name": "signature",
+                "type": "string"
+              },
+              "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                "name": "created",
+                "required": true,
+                "type": "string"
+              },
+              "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                "name": "trace_id",
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "migration_file": "01a1d8e5-376f-7275-9596-e66ae4f4b56b__workflow_manifests__major.go"
+    },
+    "_workflow_principals_": {
+      "path": "core/system/workflows/model/workflow_principals.schema.json",
+      "hash": "sha256:45644c9282d841060ccebf14a44268b21e0a70be6b340dc261fedc1db994377a",
+      "version": "1.0.0",
+      "schema": {
+        "version": "1.0.0",
+        "name": "_workflow_principals_",
+        "description": "Workflow principal identity for the secure workflow runtime",
+        "fields": {
+          "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+            "name": "_id_",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+            "name": "_metadata_",
+            "type": "object",
+            "schema": {
+              "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+            }
+          },
+          "01a1d8e5-1431-7e22-aa93-0d5c4c18fa45": {
+            "name": "created_at",
+            "type": "integer"
+          },
+          "01a1d8e5-1431-7e23-8d16-540bfba0717b": {
+            "name": "updated_at",
+            "type": "integer"
+          },
+          "01a1d8e5-1431-7e26-a452-4e3110f39768": {
+            "name": "definition_id",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1431-7e27-823c-e54631ab9c90": {
+            "name": "name",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1431-7e28-a1f6-a160483184e0": {
+            "name": "tenant_id",
+            "type": "string"
+          },
+          "01a1d8e5-1431-7e29-a433-de7a3c872f6e": {
+            "name": "status",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1431-7e2a-9078-151a68a67c36": {
+            "name": "tier",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1431-7e2b-a289-94024f190365": {
+            "name": "manifest_hash",
+            "type": "string"
+          },
+          "01a1d8e5-1431-7e2c-a717-b419abc86bd2": {
+            "name": "owner_id",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-1431-7e2d-bf44-40b47177b295": {
+            "name": "manifest_ref",
+            "type": "string"
+          },
+          "01a1d8e5-1431-7e2e-b876-0ab5eecf607a": {
+            "name": "suspended_reason",
+            "type": "string"
+          }
+        },
+        "schemas": {
+          "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+            "name": "_metadata_",
+            "fields": {
+              "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                "name": "version",
+                "required": true,
+                "type": "number"
+              },
+              "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                "name": "updated",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-7440-b104-8d774438853a": {
+                "name": "checksum",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                "name": "signature",
+                "type": "string"
+              },
+              "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                "name": "created",
+                "required": true,
+                "type": "string"
+              },
+              "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                "name": "trace_id",
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "migration_file": "01a1d8e5-376f-7388-95c2-5f3ec0c6d40a__workflow_principals__major.go"
+    },
+    "_workflow_quota_counters_": {
+      "path": "core/system/workflows/model/workflow_quota_counters.schema.json",
+      "hash": "sha256:5107c7a4e0c407fa54f0c995cb9e8cf32e60c7e6400055a2bf371f80e45b74b2",
+      "version": "1.0.0",
+      "schema": {
+        "version": "1.0.0",
+        "name": "_workflow_quota_counters_",
+        "description": "Per-workflow and per-tenant rate and violation counters",
+        "fields": {
+          "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+            "name": "_id_",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+            "name": "_metadata_",
+            "type": "object",
+            "schema": {
+              "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+            }
+          },
+          "01a1d8e5-14ac-70d1-9403-2bf421c7140f": {
+            "name": "scope",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-14ac-70d2-8bf2-41c2068735b3": {
+            "name": "key",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-14ac-70d3-b1e6-671dbebc9dcd": {
+            "name": "count",
+            "type": "integer"
+          },
+          "01a1d8e5-14ac-70d4-b991-97f0c73ca405": {
+            "name": "violations",
+            "type": "integer"
+          },
+          "01a1d8e5-14ac-70d5-8402-9b60248d1810": {
+            "name": "updated_at",
+            "type": "integer"
+          }
+        },
+        "schemas": {
+          "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+            "name": "_metadata_",
+            "fields": {
+              "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                "name": "version",
+                "required": true,
+                "type": "number"
+              },
+              "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                "name": "updated",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-7440-b104-8d774438853a": {
+                "name": "checksum",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                "name": "signature",
+                "type": "string"
+              },
+              "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                "name": "created",
+                "required": true,
+                "type": "string"
+              },
+              "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                "name": "trace_id",
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "migration_file": "01a1d8e5-376f-7445-ae59-3e0aa6b1898e__workflow_quota_counters__major.go"
+    },
+    "_workflow_run_snapshots_": {
+      "path": "core/system/workflows/model/workflow_run_snapshots.schema.json",
+      "hash": "sha256:39fa3eed9bfbb06df76814e7ad6e4360432d9b3a963d262252f5f3a57b306af2",
+      "version": "1.0.0",
+      "schema": {
+        "version": "1.0.0",
+        "name": "_workflow_run_snapshots_",
+        "description": "Frozen runtime principal per workflow run (audit and resume re-validation)",
+        "fields": {
+          "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+            "name": "_id_",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+            "name": "_metadata_",
+            "type": "object",
+            "schema": {
+              "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+            }
+          },
+          "01a1d8e5-153b-79cd-b937-cdb0ab6c76f7": {
+            "name": "run_id",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "01a1d8e5-153b-79ce-8e24-87dc710b3c09": {
+            "name": "definition_id",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-153b-79cf-ac9d-15460359a0be": {
+            "name": "principal_id",
+            "type": "string"
+          },
+          "01a1d8e5-153b-79d0-9fae-1c83d682a047": {
+            "name": "manifest_hash",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-153b-79d1-b9a5-1e248a19a69e": {
+            "name": "workflow_id",
+            "type": "string"
+          },
+          "01a1d8e5-153b-79d2-8da5-52a2f9d76857": {
+            "name": "tenant_id",
+            "type": "string"
+          },
+          "01a1d8e5-153b-79d3-9053-cd31238d17f4": {
+            "name": "invoker_id",
+            "type": "string"
+          },
+          "01a1d8e5-153b-79d4-8acc-e136d4fb5445": {
+            "name": "mode",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-153b-79d5-a5e1-505f0e3facf5": {
+            "name": "tier",
+            "required": true,
+            "type": "string"
+          },
+          "01a1d8e5-153b-79d6-9168-2afcfb34faac": {
+            "name": "capabilities",
+            "required": true,
+            "type": "array",
+            "schema": {
+              "type": "unknown"
+            }
+          },
+          "01a1d8e5-153b-79d7-9ada-cc0622a7ba71": {
+            "name": "trigger_token",
+            "type": "string"
+          },
+          "01a1d8e5-153b-79d8-aa37-9af84347c957": {
+            "name": "created_at",
+            "type": "integer"
+          }
+        },
+        "schemas": {
+          "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+            "name": "_metadata_",
+            "fields": {
+              "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                "name": "version",
+                "required": true,
+                "type": "number"
+              },
+              "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                "name": "updated",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-7440-b104-8d774438853a": {
+                "name": "checksum",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                "name": "signature",
+                "type": "string"
+              },
+              "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                "name": "created",
+                "required": true,
+                "type": "string"
+              },
+              "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                "name": "trace_id",
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "migration_file": "01a1d8e5-376f-74fe-ae5f-1f6e7edcda45__workflow_run_snapshots__major.go"
     }
   }
 }

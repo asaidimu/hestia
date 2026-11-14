@@ -9,6 +9,7 @@ const (
 	ActorTypeService   ActorType = "service"
 	ActorTypeSystem    ActorType = "system"
 	ActorTypeAnonymous ActorType = "anonymous"
+	ActorTypeWorkflow  ActorType = "workflow"
 )
 
 type AuthMethod string

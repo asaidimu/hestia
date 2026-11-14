@@ -1,0 +1,104 @@
+{
+  "description": "Workflow principal identity for the secure workflow runtime",
+  "fields": {
+    "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+      "name": "_id_",
+      "required": true,
+      "type": "string",
+      "unique": true
+    },
+    "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+      "name": "_metadata_",
+      "schema": {
+        "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+      },
+      "type": "object"
+    },
+    "01a1d8e5-1431-7e22-aa93-0d5c4c18fa45": {
+      "name": "created_at",
+      "type": "integer"
+    },
+    "01a1d8e5-1431-7e23-8d16-540bfba0717b": {
+      "name": "updated_at",
+      "type": "integer"
+    },
+    "01a1d8e5-1431-7e26-a452-4e3110f39768": {
+      "name": "definition_id",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-1431-7e27-823c-e54631ab9c90": {
+      "name": "name",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-1431-7e28-a1f6-a160483184e0": {
+      "name": "tenant_id",
+      "type": "string"
+    },
+    "01a1d8e5-1431-7e29-a433-de7a3c872f6e": {
+      "name": "status",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-1431-7e2a-9078-151a68a67c36": {
+      "name": "tier",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-1431-7e2b-a289-94024f190365": {
+      "name": "manifest_hash",
+      "type": "string"
+    },
+    "01a1d8e5-1431-7e2c-a717-b419abc86bd2": {
+      "name": "owner_id",
+      "required": true,
+      "type": "string"
+    },
+    "01a1d8e5-1431-7e2d-bf44-40b47177b295": {
+      "name": "manifest_ref",
+      "type": "string"
+    },
+    "01a1d8e5-1431-7e2e-b876-0ab5eecf607a": {
+      "name": "suspended_reason",
+      "type": "string"
+    }
+  },
+  "name": "_workflow_principals_",
+  "schemas": {
+    "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+      "fields": {
+        "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+          "name": "version",
+          "required": true,
+          "type": "number"
+        },
+        "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+          "name": "updated",
+          "required": true,
+          "type": "string"
+        },
+        "019f32a2-1eb5-7440-b104-8d774438853a": {
+          "name": "checksum",
+          "required": true,
+          "type": "string"
+        },
+        "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+          "name": "signature",
+          "type": "string"
+        },
+        "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+          "name": "created",
+          "required": true,
+          "type": "string"
+        },
+        "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+          "name": "trace_id",
+          "type": "string"
+        }
+      },
+      "name": "_metadata_"
+    }
+  },
+  "version": "1.0.0"
+}
