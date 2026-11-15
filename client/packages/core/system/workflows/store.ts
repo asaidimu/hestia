@@ -305,7 +305,6 @@ export class HestiaWorkflowStore {
 
     return controller
   }
-}
 
   // --- Secure workflow runtime (spec Phases 2–6) -----------------------------
 
@@ -380,3 +379,4 @@ export class HestiaWorkflowStore {
     )
     return res.data?.data!
   }
+}
