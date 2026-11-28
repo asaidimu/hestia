@@ -598,6 +598,22 @@ func (t *HTTPTransport) writeError(ctx *fasthttp.RequestCtx, err error, resp abs
                 sysErr = common.NewSystemError("INTERNAL_ERROR", "internal server error")
         }
 
+        // Handler errors may opt into an explicit status and response headers
+        // (a 416 needs "Content-Range: bytes */<size>"). errors.As keeps wrapped
+        // errors working; the SystemError above still supplies code and message.
+        var metaErr interface {
+                HTTPStatus() int
+                HTTPHeaders() map[string][]string
+        }
+        if errors.As(err, &metaErr) {
+                status = metaErr.HTTPStatus()
+                for k, vals := range metaErr.HTTPHeaders() {
+                        for _, v := range vals {
+                                ctx.Response.Header.Add(k, v)
+                        }
+                }
+        }
+
         issue := sysErr.ToIssue()
 
         // S-16: 5xx causes leak internals to anonymous clients. The cause is
@@ -818,30 +834,31 @@ func randomID() string {
 }
 
 var codeToStatus = map[string]int{
-        "ERR_ACCESS_DENIED":   fasthttp.StatusForbidden,
-        "NOT_FOUND":           fasthttp.StatusNotFound,
-        "ALREADY_EXISTS":      fasthttp.StatusConflict,
-        "VALIDATION_ERROR":    fasthttp.StatusBadRequest,
-        "INVALID_REQUEST":     fasthttp.StatusBadRequest,
-        "UNAUTHORIZED":        fasthttp.StatusUnauthorized,
-        "INVALID_CREDENTIALS": fasthttp.StatusUnauthorized,
-        "EMAIL_EXISTS":        fasthttp.StatusConflict,
-        "USER_DISABLED":       fasthttp.StatusForbidden,
-        "FORBIDDEN":           fasthttp.StatusForbidden,
-        "MISSING_PARAM":       fasthttp.StatusBadRequest,
-        "INVALID_QDSL":        fasthttp.StatusBadRequest,
-        "DOCUMENT_REQUIRED":   fasthttp.StatusBadRequest,
-        "PARSE_DOCUMENT":      fasthttp.StatusBadRequest,
-        "SCHEMA_REQUIRED":     fasthttp.StatusBadRequest,
-        "SCHEMA_MISSING_NAME": fasthttp.StatusBadRequest,
-        "COLLECTION_EXISTS":   fasthttp.StatusConflict,
-        "RESERVED_NAME":       fasthttp.StatusConflict,
-        "AUTH_REQUIRED":       fasthttp.StatusUnauthorized,
-        "DOCUMENT_NOT_FOUND":  fasthttp.StatusNotFound,
-        "NOT_IMPLEMENTED":     fasthttp.StatusNotImplemented,
-        "SERVICE_UNAVAILABLE": fasthttp.StatusServiceUnavailable,
-        "RATE_LIMITED":        fasthttp.StatusTooManyRequests,
-        "RESTART_REQUIRED":    fasthttp.StatusServiceUnavailable,
+        "ERR_ACCESS_DENIED":     fasthttp.StatusForbidden,
+        "NOT_FOUND":             fasthttp.StatusNotFound,
+        "ALREADY_EXISTS":        fasthttp.StatusConflict,
+        "VALIDATION_ERROR":      fasthttp.StatusBadRequest,
+        "INVALID_REQUEST":       fasthttp.StatusBadRequest,
+        "UNAUTHORIZED":          fasthttp.StatusUnauthorized,
+        "INVALID_CREDENTIALS":   fasthttp.StatusUnauthorized,
+        "EMAIL_EXISTS":          fasthttp.StatusConflict,
+        "USER_DISABLED":         fasthttp.StatusForbidden,
+        "FORBIDDEN":             fasthttp.StatusForbidden,
+        "MISSING_PARAM":         fasthttp.StatusBadRequest,
+        "INVALID_QDSL":          fasthttp.StatusBadRequest,
+        "DOCUMENT_REQUIRED":     fasthttp.StatusBadRequest,
+        "PARSE_DOCUMENT":        fasthttp.StatusBadRequest,
+        "SCHEMA_REQUIRED":       fasthttp.StatusBadRequest,
+        "SCHEMA_MISSING_NAME":   fasthttp.StatusBadRequest,
+        "COLLECTION_EXISTS":     fasthttp.StatusConflict,
+        "RESERVED_NAME":         fasthttp.StatusConflict,
+        "AUTH_REQUIRED":         fasthttp.StatusUnauthorized,
+        "DOCUMENT_NOT_FOUND":    fasthttp.StatusNotFound,
+        "NOT_IMPLEMENTED":       fasthttp.StatusNotImplemented,
+        "RANGE_NOT_SATISFIABLE": fasthttp.StatusRequestedRangeNotSatisfiable,
+        "SERVICE_UNAVAILABLE":   fasthttp.StatusServiceUnavailable,
+        "RATE_LIMITED":          fasthttp.StatusTooManyRequests,
+        "RESTART_REQUIRED":      fasthttp.StatusServiceUnavailable,
 }
 
 // codeToStatusFn maps SystemError codes to HTTP statuses. Exact codes win;

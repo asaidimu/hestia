@@ -16,6 +16,15 @@ type BlobKeyInput struct {
 	Key string `input:"arguments.key"`
 }
 
+// BlobDownloadInput is BlobKeyInput plus the HTTP Range header. The HTTP
+// interface lifts context fields from request headers via
+// contextHeaderCandidates, so "range" maps to the standard Range header.
+type BlobDownloadInput struct {
+	NS    string `input:"arguments.ns"`
+	Key   string `input:"arguments.key"`
+	Range string `input:"context.range"`
+}
+
 type BlobListInput struct {
 	NS     string `input:"arguments.ns"`
 	Prefix string `input:"payload.prefix"`

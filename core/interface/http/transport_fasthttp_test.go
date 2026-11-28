@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/asaidimu/go-anansi/v8/core/common"
@@ -235,6 +236,42 @@ func TestWriteError(t *testing.T) {
 	})
 }
 
+// rangeError mimics blobs.RangeNotSatisfiableError: it keeps a SystemError in
+// its unwrap chain for the code/message while declaring the status and the
+// RFC-required Content-Range header for a 416 response.
+type rangeError struct{ size int64 }
+
+func (e rangeError) Error() string { return "range not satisfiable" }
+func (e rangeError) Unwrap() error {
+	return common.NewSystemError("RANGE_NOT_SATISFIABLE", e.Error())
+}
+func (e rangeError) HTTPStatus() int { return fasthttp.StatusRequestedRangeNotSatisfiable }
+func (e rangeError) HTTPHeaders() map[string][]string {
+	return map[string][]string{"Content-Range": {fmt.Sprintf("bytes */%d", e.size)}}
+}
+
+func TestWriteError_ExplicitStatusAndHeaders(t *testing.T) {
+	transport := NewTransport(TransportOptions{Addr: ":0"})
+	ctx := newCtx("GET", "/blobs/ns/key")
+	transport.writeError(ctx, rangeError{size: 250}, abstract.Response{})
+
+	if ctx.Response.StatusCode() != fasthttp.StatusRequestedRangeNotSatisfiable {
+		t.Errorf("status = %d, want 416", ctx.Response.StatusCode())
+	}
+	if got := string(ctx.Response.Header.Peek("Content-Range")); got != "bytes */250" {
+		t.Errorf("Content-Range = %q, want %q", got, "bytes */250")
+	}
+	var body struct {
+		Error struct{ Code string `json:"code"` } `json:"error"`
+	}
+	if err := json.Unmarshal(ctx.Response.Body(), &body); err != nil {
+		t.Fatalf("decode error body: %v", err)
+	}
+	if body.Error.Code != "RANGE_NOT_SATISFIABLE" {
+		t.Errorf("error code = %q, want RANGE_NOT_SATISFIABLE", body.Error.Code)
+	}
+}
+
 func TestCodeToStatusFn(t *testing.T) {
 	tests := []struct {
 		code string
@@ -246,6 +283,7 @@ func TestCodeToStatusFn(t *testing.T) {
 		{"UNAUTHORIZED", 401},
 		{"FORBIDDEN", 403},
 		{"NOT_IMPLEMENTED", 501},
+		{"RANGE_NOT_SATISFIABLE", 416},
 		{"SERVICE_UNAVAILABLE", 503},
 		{"", 500},
 		{"UNKNOWN_CODE", 500},

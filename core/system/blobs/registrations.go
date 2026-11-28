@@ -96,11 +96,11 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Intent:      abstract.Read,
 			Enabled:     true,
 			Input: abstract.Input{
-				Schema:          dispatch.SchemaFromTypeWithTag[model.BlobKeyInput]("input"),
+				Schema:          dispatch.SchemaFromTypeWithTag[model.BlobDownloadInput]("input"),
 				ResourceIDField: "key",
 				CatchAll:        "key",
 			},
-			Handler: dispatch.Handle[model.BlobKeyInput](s.DownloadBlob),
+			Handler: dispatch.Handle[model.BlobDownloadInput](s.DownloadBlob),
 		},
 		{
 			Name:        "system:blobs:blob:delete",

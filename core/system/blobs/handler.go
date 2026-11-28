@@ -27,6 +27,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/asaidimu/go-anansi/v8/core/common"
@@ -249,32 +251,173 @@ func NewUploadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 // @author claude
 // @see #blob-20261029-003
 //
-// NewDownloadBlobHandler does Head then Get and io.ReadAll into abstract.Blob.Data, so memory per request equals the blob size, with no Range and no streaming. Resumable uploads can create blobs far beyond maxDirectUploadBytes (16 MiB), so a file that uploads fine can be impractical to read back. Head+Get is also two lookups, so the content type can describe a replaced body.
+// NewDownloadBlobHandler still does Head then Get and io.ReadAll into abstract.Blob.Data for full downloads, so memory per request equals the blob size. Ranged downloads are now supported and bounded to a 4 MiB window, but the store reader is only occasionally seekable: otherwise the server reads and discards up to the start offset. No streaming yet. Resumable uploads can create blobs far beyond maxDirectUploadBytes (16 MiB), so a file that uploads fine can be impractical to read back. Head+Get is also two lookups, so the content type can describe a replaced body.
 // Related copies: NewUploadBlobHandler and NewUploadChunkHandler do append([]byte(nil), input.Payload...) before Release(), and a chunk may be up to 256 MiB (maxUploadChunkBytes), times the client's chunk concurrency (up to 6). Every system:blobs:* route also gets the large body limit (register.go, S-8), including JSON-only ones (list, update, begin, rename, namespace:create) that only need the small default.
-// serializeResponse answers a BlobChannel result with an empty 200, so a streaming blob result exists in the model but is not wired through HTTP. Proposal: stream downloads, honour Range, and apply the large limit only to upload and chunk. Header gaps are in #blob-20261029-003.
+// serializeResponse answers a BlobChannel result with an empty 200, so a streaming blob result exists in the model but is not wired through HTTP. Range is now honoured; the remaining work is to stream downloads (ideally via GetRange in the blobs library) and apply the large body limit only to upload and chunk. Header gaps are in #blob-20261029-003.
+
+const (
+	// maxRangeWindow bounds how much of a blob a single partial response reads.
+	// A 206 shorter than requested is valid; players ask for the next slice.
+	// Remove this cap when downloads are streamed (#blob-20261029-004).
+	maxRangeWindow = 4 << 20
+
+	// httpStatusRangeNotSatisfiable avoids a fasthttp dependency in the service
+	// layer; the HTTP transport maps the error's code to the same status.
+	httpStatusRangeNotSatisfiable = 416
+)
+
+// errUnsatisfiableRange is the sentinel used internally by parseByteRange.
+// It is never returned to callers directly: the handler wraps it in a
+// RangeNotSatisfiableError so the transport can send Content-Range: bytes */N.
+var errUnsatisfiableRange = errors.New("byte range is not satisfiable")
+
+// RangeNotSatisfiableError reports a Range that cannot be served for a blob of
+// Size bytes. It implements the transport's optional HTTPStatus/HTTPHeaders
+// contract so a 416 response can carry the RFC-required
+// "Content-Range: bytes */<size>" header.
+type RangeNotSatisfiableError struct {
+	Size int64
+}
+
+func (e *RangeNotSatisfiableError) Error() string {
+	return fmt.Sprintf("requested byte range is not satisfiable for a %d-byte blob", e.Size)
+}
+
+// Unwrap exposes a stable SystemError code to the transport and to callers.
+func (e *RangeNotSatisfiableError) Unwrap() error {
+	return common.NewSystemError("RANGE_NOT_SATISFIABLE", e.Error()).WithCause(errUnsatisfiableRange)
+}
+
+func (e *RangeNotSatisfiableError) HTTPStatus() int { return httpStatusRangeNotSatisfiable }
+
+func (e *RangeNotSatisfiableError) HTTPHeaders() map[string][]string {
+	return map[string][]string{"Content-Range": {fmt.Sprintf("bytes */%d", e.Size)}}
+}
+
+// parseByteRange interprets a single-range HTTP Range header for a blob with
+// size bytes. It returns an inclusive [start, end] window and partial=true when
+// a slice should be served.
+//
+// Missing, malformed and multi-range headers are ignored: RFC 9110 permits
+// serving the full representation in those cases, which is also what clients
+// without range support expect. Only bytes=a-b, bytes=a- and bytes=-n are
+// honoured. A start at or beyond the end of the blob is unsatisfiable.
+func parseByteRange(header string, size int64) (start, end int64, partial bool, err error) {
+	if header == "" || strings.Contains(header, ",") {
+		return 0, 0, false, nil
+	}
+	spec, ok := strings.CutPrefix(strings.TrimSpace(header), "bytes=")
+	if !ok {
+		return 0, 0, false, nil
+	}
+	spec = strings.TrimSpace(spec)
+	if spec == "" {
+		return 0, 0, false, nil
+	}
+
+	// A suffix range (bytes=-n) is measured from the end; every other form
+	// starts at an explicit offset.
+	if strings.HasPrefix(spec, "-") {
+		n, convErr := strconv.ParseInt(spec[1:], 10, 64)
+		if convErr != nil || n < 0 {
+			return 0, 0, false, nil
+		}
+		// A zero-length suffix starts at the end of the blob, so it can
+		// never be served — the same 416 as an explicit out-of-range start.
+		if n == 0 || size <= 0 {
+			return 0, 0, false, errUnsatisfiableRange
+		}
+		start = size - n
+		if start < 0 {
+			start = 0
+		}
+		end = size - 1
+	} else {
+		first, last, hasDash := strings.Cut(spec, "-")
+		if !hasDash || first == "" {
+			return 0, 0, false, nil
+		}
+		start, err = strconv.ParseInt(first, 10, 64)
+		if err != nil || start < 0 {
+			return 0, 0, false, nil
+		}
+		if size <= 0 || start >= size {
+			return 0, 0, false, errUnsatisfiableRange
+		}
+		end = size - 1
+		if last != "" {
+			requestedEnd, convErr := strconv.ParseInt(last, 10, 64)
+			if convErr != nil || requestedEnd < start {
+				return 0, 0, false, nil
+			}
+			if requestedEnd < end {
+				end = requestedEnd
+			}
+		}
+	}
+
+	if end-start+1 > maxRangeWindow {
+		end = start + maxRangeWindow - 1
+	}
+	return start, end, true, nil
+}
 
 func NewDownloadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 	return func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
-		var input BlobKeyInput
+		var input BlobDownloadInput
 		if err := msg.Input().BindToTag(&input, "input"); err != nil {
 			return nil, err
 		}
 		msg.Input().Release()
 
-		meta, err := svc.Namespace(input.NS).Head(ctx, input.Key)
+		ns := svc.Namespace(input.NS)
+		meta, err := ns.Head(ctx, input.Key)
 		if err != nil {
 			return nil, mapBlobError(err)
 		}
+		if meta == nil {
+			return nil, common.NewSystemError("NOT_FOUND", "blob metadata is unavailable").WithOperation("DownloadBlob").WithPath(input.Key)
+		}
 
-		rc, err := svc.Namespace(input.NS).Get(ctx, input.Key)
+		start, end, partial, err := parseByteRange(input.Range, meta.Size)
+		if err != nil {
+			return nil, &RangeNotSatisfiableError{Size: meta.Size}
+		}
+
+		rc, err := ns.Get(ctx, input.Key)
 		if err != nil {
 			return nil, mapBlobError(err)
 		}
 		defer rc.Close()
 
+		if partial {
+			// The blobs store's readers are not guaranteed to be seekable. When
+			// they are, jump straight to the offset; otherwise discard up to it.
+			// Both paths are O(start) server-side until GetRange exists upstream.
+			if sk, ok := rc.(io.Seeker); ok {
+				if _, err := sk.Seek(start, io.SeekStart); err != nil {
+					return nil, common.SystemErrorFrom(err).WithOperation("SeekBlob").WithPath(input.Key).WithMessage("seek blob")
+				}
+			} else if _, err := io.CopyN(io.Discard, rc, start); err != nil {
+				return nil, common.SystemErrorFrom(err).WithOperation("SkipBlobPrefix").WithPath(input.Key).WithMessage("skip blob prefix")
+			}
+
+			data, err := io.ReadAll(io.LimitReader(rc, end-start+1))
+			if err != nil {
+				return nil, common.SystemErrorFrom(err).WithOperation("ReadBlobRange").WithPath(input.Key).WithMessage("read blob range")
+			}
+			return &abstract.Result{
+				Blob: abstract.Blob{
+					Data:        data,
+					ContentType: meta.ContentType,
+					Range:       &abstract.ByteRange{Start: start, End: end, Total: meta.Size},
+				},
+			}, nil
+		}
+
 		data, err := io.ReadAll(rc)
 		if err != nil {
-			return nil, fmt.Errorf("read blob: %w", err)
+			return nil, common.SystemErrorFrom(err).WithOperation("ReadBlob").WithPath(input.Key).WithMessage("read blob")
 		}
 
 		return &abstract.Result{

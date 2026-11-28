@@ -16,6 +16,15 @@ type BlobKeyInput struct {
 	Key string `input:"arguments.key"`
 }
 
+// BlobDownloadInput is BlobKeyInput plus the HTTP Range header. Kept in sync
+// with model.BlobDownloadInput until the duplicate input types are merged
+// (todo/pending/blobs_refactor.md).
+type BlobDownloadInput struct {
+	NS    string `input:"arguments.ns"`
+	Key   string `input:"arguments.key"`
+	Range string `input:"context.range"`
+}
+
 type BlobListInput struct {
 	NS     string `input:"arguments.ns"`
 	Prefix string `input:"payload.prefix"`

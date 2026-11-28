@@ -1,8 +1,10 @@
 package blobs_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 
@@ -27,6 +29,10 @@ func TestMain(m *testing.M) {
 type mockBlobNamespace struct {
 	blobutil.BlobNamespace
 	headErr    error
+	headMeta   *blobutil.BlobMeta
+	getErr     error
+	getData    []byte
+	nonSeeking bool
 	listErr    error
 	listRes    []blobutil.BlobMeta
 	renameErr  error
@@ -37,8 +43,34 @@ type mockBlobNamespace struct {
 	verifyErr  error
 }
 
-func (m mockBlobNamespace) Head(_ context.Context, _ string) (*blobutil.BlobMeta, error) {
-	return nil, m.headErr
+func (m mockBlobNamespace) Head(_ context.Context, key string) (*blobutil.BlobMeta, error) {
+	if m.headErr != nil {
+		return nil, m.headErr
+	}
+	if m.headMeta != nil {
+		return m.headMeta, nil
+	}
+	return &blobutil.BlobMeta{Key: key, NamespaceID: "test-ns", ContentType: "text/plain", Size: int64(len(m.getData))}, nil
+}
+
+// seekableReadCloser keeps bytes.Reader's Seek method visible. io.NopCloser
+// would hide it and silently force every test down the discard fallback.
+type seekableReadCloser struct{ *bytes.Reader }
+
+func (seekableReadCloser) Close() error { return nil }
+
+// nonSeekingReader hides io.Seeker so the download handler's discard fallback
+// is exercised as well as the seek path.
+type nonSeekingReader struct{ io.Reader }
+
+func (m mockBlobNamespace) Get(_ context.Context, _ string) (io.ReadCloser, error) {
+	if m.getErr != nil {
+		return nil, m.getErr
+	}
+	if m.nonSeeking {
+		return io.NopCloser(nonSeekingReader{bytes.NewReader(m.getData)}), nil
+	}
+	return seekableReadCloser{bytes.NewReader(m.getData)}, nil
 }
 
 func (m mockBlobNamespace) List(_ context.Context, _ string, _ int) ([]blobutil.BlobMeta, error) {
@@ -517,5 +549,107 @@ func TestCompactNamespaceHandlerError(t *testing.T) {
 	}
 	if !errors.Is(err, io.EOF) {
 		t.Errorf("expected wrapped EOF, got %v", err)
+	}
+}
+
+// ── download / byte ranges ───────────────────────────────────────────────────
+
+func downloadInput(t *testing.T, rangeHeader string) data.Documenter {
+	t.Helper()
+	body := `{"arguments":{"ns":"test-ns","key":"test-key"},"context":{`
+	if rangeHeader != "" {
+		body += fmt.Sprintf(`"range":%q`, rangeHeader)
+	}
+	body += `}}`
+	return testutil.InputDoc(t, dispatch.SchemaFromTypeWithTag[blobs.BlobDownloadInput]("input", true), body)
+}
+
+func TestDownloadBlobHandlerRange(t *testing.T) {
+	ctx := context.Background()
+	payload := bytes.Repeat([]byte("0123456789"), 25) // 250 bytes
+
+	tests := []struct {
+		name       string
+		rangeHdr   string
+		nonSeeking bool
+		wantStart  int64
+		wantEnd    int64
+		wantData   []byte
+		wantFull   bool
+	}{
+		{name: "no header", wantFull: true, wantData: payload},
+		{name: "explicit start and end", rangeHdr: "bytes=0-99", wantStart: 0, wantEnd: 99, wantData: payload[0:100]},
+		{name: "open ended", rangeHdr: "bytes=200-", wantStart: 200, wantEnd: 249, wantData: payload[200:]},
+		{name: "suffix", rangeHdr: "bytes=-10", wantStart: 240, wantEnd: 249, wantData: payload[240:]},
+		{name: "larger suffix than blob", rangeHdr: "bytes=-1000", wantStart: 0, wantEnd: 249, wantData: payload},
+		{name: "non-seekable reader", rangeHdr: "bytes=10-19", nonSeeking: true, wantStart: 10, wantEnd: 19, wantData: payload[10:20]},
+		{name: "malformed end", rangeHdr: "bytes=5-2", wantFull: true, wantData: payload},
+		{name: "multi-range ignored", rangeHdr: "bytes=0-9,20-29", wantFull: true, wantData: payload},
+		{name: "garbage ignored", rangeHdr: "garbage", wantFull: true, wantData: payload},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := mockBlobStore{ns: mockBlobNamespace{getData: payload, nonSeeking: tt.nonSeeking}}
+			result, err := blobs.NewDownloadBlobHandler(store)(ctx, testMessage{ctx: ctx, input: downloadInput(t, tt.rangeHdr)})
+			if err != nil {
+				t.Fatalf("download: %v", err)
+			}
+			if !bytes.Equal(result.Blob.Data, tt.wantData) {
+				t.Fatalf("data length = %d, want %d", len(result.Blob.Data), len(tt.wantData))
+			}
+			if tt.wantFull {
+				if result.Blob.Range != nil {
+					t.Fatalf("expected full response, got range %+v", result.Blob.Range)
+				}
+				return
+			}
+			r := result.Blob.Range
+			if r == nil {
+				t.Fatal("expected a partial range, got nil")
+			}
+			if r.Start != tt.wantStart || r.End != tt.wantEnd || r.Total != int64(len(payload)) {
+				t.Errorf("range = %+v, want [%d,%d] total %d", r, tt.wantStart, tt.wantEnd, len(payload))
+			}
+		})
+	}
+}
+
+func TestDownloadBlobHandlerUnsatisfiableRange(t *testing.T) {
+	ctx := context.Background()
+	payload := bytes.Repeat([]byte("x"), 250)
+	for _, hdr := range []string{"bytes=250-", "bytes=999-1000", "bytes=-0"} {
+		t.Run(hdr, func(t *testing.T) {
+			store := mockBlobStore{ns: mockBlobNamespace{getData: payload}}
+			_, err := blobs.NewDownloadBlobHandler(store)(ctx, testMessage{ctx: ctx, input: downloadInput(t, hdr)})
+			var rangeErr *blobs.RangeNotSatisfiableError
+			if !errors.As(err, &rangeErr) {
+				t.Fatalf("expected *RangeNotSatisfiableError, got %v", err)
+			}
+			if rangeErr.Size != int64(len(payload)) {
+				t.Errorf("Size = %d, want %d", rangeErr.Size, len(payload))
+			}
+			var sysErr *common.SystemError
+			if !errors.As(err, &sysErr) || sysErr.Code != "RANGE_NOT_SATISFIABLE" {
+				t.Errorf("expected RANGE_NOT_SATISFIABLE SystemError, got %v", err)
+			}
+		})
+	}
+}
+
+func TestDownloadBlobHandlerCapsRangeWindow(t *testing.T) {
+	ctx := context.Background()
+	const window = 4 << 20
+	payload := bytes.Repeat([]byte("a"), window+100)
+
+	store := mockBlobStore{ns: mockBlobNamespace{getData: payload}}
+	result, err := blobs.NewDownloadBlobHandler(store)(ctx, testMessage{ctx: ctx, input: downloadInput(t, "bytes=0-")})
+	if err != nil {
+		t.Fatalf("download: %v", err)
+	}
+	if len(result.Blob.Data) != window {
+		t.Errorf("data length = %d, want %d", len(result.Blob.Data), window)
+	}
+	if r := result.Blob.Range; r == nil || r.Start != 0 || r.End != window-1 || r.Total != window+100 {
+		t.Errorf("range = %+v, want [0,%d] total %d", r, window-1, window+100)
 	}
 }

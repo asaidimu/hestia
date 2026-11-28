@@ -103,6 +103,34 @@ func TestBuildDoc_ContextLiftFromHeaders(t *testing.T) {
         }
 }
 
+// TestBuildDoc_RangeHeader pins the blob-download plumbing: a context.range
+// field is filled from the standard Range request header (and its X- form).
+func TestBuildDoc_RangeHeader(t *testing.T) {
+        type downloadInput struct {
+                Range string `input:"context.range"`
+        }
+        input := runtime.Input{
+                Schema: dispatch.SchemaFromTypeWithTag[downloadInput]("input", true),
+        }
+        req := Request{Headers: map[string][]string{"Range": {"bytes=0-99"}}}
+        doc, err := buildDoc(context.Background(), req, input, mustPool(t, input.Schema))
+        if err != nil {
+                t.Fatalf("buildDoc: %v", err)
+        }
+        if got, _ := doc.GetString("context.range"); got != "bytes=0-99" {
+                t.Fatalf("context.range = %q, want bytes=0-99", got)
+        }
+
+        req = Request{Headers: map[string][]string{"X-Range": {"bytes=-10"}}}
+        doc, err = buildDoc(context.Background(), req, input, mustPool(t, input.Schema))
+        if err != nil {
+                t.Fatalf("buildDoc: %v", err)
+        }
+        if got, _ := doc.GetString("context.range"); got != "bytes=-10" {
+                t.Fatalf("context.range = %q, want bytes=-10", got)
+        }
+}
+
 func TestBuildDoc_PathParams(t *testing.T) {
         type userGetInput struct {
                 UserID string `input:"arguments.user_id"`
@@ -296,6 +324,32 @@ func TestSerializeResponse_Blob(t *testing.T) {
         }
         if resp.Headers["Content-Type"][0] != "text/plain" {
                 t.Fatalf("expected Content-Type text/plain, got %v", resp.Headers["Content-Type"])
+        }
+        if got := resp.Headers["Accept-Ranges"]; len(got) != 1 || got[0] != "bytes" {
+                t.Fatalf("expected Accept-Ranges bytes, got %v", got)
+        }
+        if got := resp.Headers["X-Content-Type-Options"]; len(got) != 1 || got[0] != "nosniff" {
+                t.Fatalf("expected X-Content-Type-Options nosniff, got %v", got)
+        }
+}
+
+func TestSerializeResponse_PartialBlob(t *testing.T) {
+        result := &abstract.Result{
+                Blob: abstract.Blob{
+                        Data:        []byte("partial"),
+                        ContentType: "video/mp4",
+                        Range:       &abstract.ByteRange{Start: 100, End: 106, Total: 1000},
+                },
+        }
+        resp := serializeResponse(context.Background(), result, nil, abstract.Read, "")
+        if resp.Status != 206 {
+                t.Fatalf("expected 206, got %d", resp.Status)
+        }
+        if got := resp.Headers["Content-Range"]; len(got) != 1 || got[0] != "bytes 100-106/1000" {
+                t.Fatalf("expected Content-Range bytes 100-106/1000, got %v", got)
+        }
+        if got := resp.Headers["Accept-Ranges"]; len(got) != 1 || got[0] != "bytes" {
+                t.Fatalf("expected Accept-Ranges bytes on partial responses, got %v", got)
         }
 }
 

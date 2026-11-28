@@ -23,12 +23,13 @@ import (
 )
 
 const (
-        statusOK        = 200
-        statusCreated   = 201
-        statusAccepted  = 202
-        statusNoContent = 204
-        statusNotFound  = 404
-        statusTooMany   = 429
+        statusOK             = 200
+        statusCreated        = 201
+        statusAccepted       = 202
+        statusNoContent      = 204
+        statusPartialContent = 206
+        statusNotFound       = 404
+        statusTooMany        = 429
 )
 
 const (
@@ -553,16 +554,25 @@ func serializeStreamResult(ctx context.Context, result *abstract.Result) (Respon
 // @author claude
 // @see #blob-20261029-004
 //
-// blobResponse sets Content-Type and nothing else: no X-Content-Type-Options: nosniff, no Content-Disposition, no CSP sandbox. The stored type is client-supplied (BlobUploadInput.ContentType / begin content_type) and is never sniffed or allow-listed, and the client's blob(ns, key) hands out same-origin URLs. An uploader with write access can store text/html or image/svg+xml and get script running on the API origin inside a viewer's session (SameSite=Strict limits cross-site use, not same-site navigation). Not exercised; verify.
-// Also missing, for ergonomics: ETag/Last-Modified/Cache-Control and conditional requests, and Accept-Ranges/Range (no seeking in audio/video, no resumable downloads).
-// Fix: always send nosniff; default to Content-Disposition: attachment unless the type is on an inline allow-list (or a per-namespace setting); derive an ETag from the stored blob. Streaming is covered by #blob-20261029-004.
+// blobResponse now always sends X-Content-Type-Options: nosniff and Accept-Ranges: bytes, and emits 206 + Content-Range for ranged downloads (416 + "bytes */<size>" when unsatisfiable). Still missing: Content-Disposition, a CSP sandbox, and type sniffing/allow-listing. The stored type is client-supplied (BlobUploadInput.ContentType / begin content_type) and is never sniffed or allow-listed, and the client's blob(ns, key) hands out same-origin URLs. An uploader with write access can store text/html or image/svg+xml and get script running on the API origin inside a viewer's session (SameSite=Strict limits cross-site use, not same-site navigation). Not exercised; verify.
+// Also missing, for ergonomics: ETag/Last-Modified/Cache-Control and conditional requests. Range support landed with the blob-range-support worktree, so seeking in audio/video is now possible (the server still reads up to the start offset unless the store reader is seekable).
+// Fix: default to Content-Disposition: attachment unless the type is on an inline allow-list (or a per-namespace setting); derive an ETag from the stored blob. Streaming is covered by #blob-20261029-004.
 
+// blobResponse turns a blob payload into an HTTP response. Every blob
+// advertises byte ranges; a Blob carrying a Range becomes a 206 with an
+// inclusive Content-Range (fasthttp derives Content-Length from Body).
 func blobResponse(blob abstract.Blob) Response {
-        return Response{
-                Status:  statusOK,
-                Body:    blob.Data,
-                Headers: map[string][]string{"Content-Type": {blob.ContentType}},
+        headers := map[string][]string{
+                "Content-Type":           {blob.ContentType},
+                "Accept-Ranges":          {"bytes"},
+                "X-Content-Type-Options": {"nosniff"}, // partial fix for #blob-20261029-003
         }
+        status := statusOK
+        if r := blob.Range; r != nil {
+                status = statusPartialContent
+                headers["Content-Range"] = []string{fmt.Sprintf("bytes %d-%d/%d", r.Start, r.End, r.Total)}
+        }
+        return Response{Status: status, Body: blob.Data, Headers: headers}
 }
 
 func drainChannelResponse(docCh <-chan *document.Document) Response {

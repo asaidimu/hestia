@@ -130,7 +130,7 @@ func (s *BlobsService) UploadBlob(ctx context.Context, msg abstract.Message, inp
 //   catchall="key",
 //   description="Download a blob",
 // )
-func (s *BlobsService) DownloadBlob(ctx context.Context, msg abstract.Message, input *model.BlobKeyInput) (*abstract.Result, error) {
+func (s *BlobsService) DownloadBlob(ctx context.Context, msg abstract.Message, input *model.BlobDownloadInput) (*abstract.Result, error) {
 	return NewDownloadBlobHandler(s.blobStore)(ctx, msg)
 }
 

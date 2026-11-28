@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-12T12:40:49.806354269Z",
+  "generatedAt": "2026-11-28T17:30:36.370660494Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -642,7 +642,7 @@
         "http"
       ],
       "title": "Blob downloads are served with only Content-Type, and that type is whatever the uploader declared",
-      "body": "blobResponse sets Content-Type and nothing else: no X-Content-Type-Options: nosniff, no Content-Disposition, no CSP sandbox. The stored type is client-supplied (BlobUploadInput.ContentType / begin content_type) and is never sniffed or allow-listed, and the client's blob(ns, key) hands out same-origin URLs. An uploader with write access can store text/html or image/svg+xml and get script running on the API origin inside a viewer's session (SameSite=Strict limits cross-site use, not same-site navigation). Not exercised; verify.\nAlso missing, for ergonomics: ETag/Last-Modified/Cache-Control and conditional requests, and Accept-Ranges/Range (no seeking in audio/video, no resumable downloads).\nFix: always send nosniff; default to Content-Disposition: attachment unless the type is on an inline allow-list (or a per-namespace setting); derive an ETag from the stored blob. Streaming is covered by #blob-20261029-004.\n",
+      "body": "blobResponse now always sends X-Content-Type-Options: nosniff and Accept-Ranges: bytes, and emits 206 + Content-Range for ranged downloads (416 + \"bytes */\u003csize\u003e\" when unsatisfiable). Still missing: Content-Disposition, a CSP sandbox, and type sniffing/allow-listing. The stored type is client-supplied (BlobUploadInput.ContentType / begin content_type) and is never sniffed or allow-listed, and the client's blob(ns, key) hands out same-origin URLs. An uploader with write access can store text/html or image/svg+xml and get script running on the API origin inside a viewer's session (SameSite=Strict limits cross-site use, not same-site navigation). Not exercised; verify.\nAlso missing, for ergonomics: ETag/Last-Modified/Cache-Control and conditional requests. Range support landed with the blob-range-support worktree, so seeking in audio/video is now possible (the server still reads up to the start offset unless the store reader is seekable).\nFix: default to Content-Disposition: attachment unless the type is on an inline allow-list (or a per-namespace setting); derive an ETag from the stored blob. Streaming is covered by #blob-20261029-004.",
       "authors": [
         "claude"
       ],
@@ -651,12 +651,12 @@
       ],
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 549,
+        "startLine": 550,
         "startCol": 3,
-        "endLine": 557,
+        "endLine": 558,
         "endCol": 3
       },
-      "hash": "a99e2f2dc8c1a1be"
+      "hash": "e439e5fba03fedeb"
     },
     "blob-20261029-004": {
       "id": "blob-20261029-004",
@@ -669,7 +669,7 @@
         "ergonomics"
       ],
       "title": "Download buffers the whole blob; upload and chunk handlers copy their payloads",
-      "body": "NewDownloadBlobHandler does Head then Get and io.ReadAll into abstract.Blob.Data, so memory per request equals the blob size, with no Range and no streaming. Resumable uploads can create blobs far beyond maxDirectUploadBytes (16 MiB), so a file that uploads fine can be impractical to read back. Head+Get is also two lookups, so the content type can describe a replaced body.\nRelated copies: NewUploadBlobHandler and NewUploadChunkHandler do append([]byte(nil), input.Payload...) before Release(), and a chunk may be up to 256 MiB (maxUploadChunkBytes), times the client's chunk concurrency (up to 6). Every system:blobs:* route also gets the large body limit (register.go, S-8), including JSON-only ones (list, update, begin, rename, namespace:create) that only need the small default.\nserializeResponse answers a BlobChannel result with an empty 200, so a streaming blob result exists in the model but is not wired through HTTP. Proposal: stream downloads, honour Range, and apply the large limit only to upload and chunk. Header gaps are in #blob-20261029-003.\n",
+      "body": "NewDownloadBlobHandler still does Head then Get and io.ReadAll into abstract.Blob.Data for full downloads, so memory per request equals the blob size. Ranged downloads are now supported and bounded to a 4 MiB window, but the store reader is only occasionally seekable: otherwise the server reads and discards up to the start offset. No streaming yet. Resumable uploads can create blobs far beyond maxDirectUploadBytes (16 MiB), so a file that uploads fine can be impractical to read back. Head+Get is also two lookups, so the content type can describe a replaced body.\nRelated copies: NewUploadBlobHandler and NewUploadChunkHandler do append([]byte(nil), input.Payload...) before Release(), and a chunk may be up to 256 MiB (maxUploadChunkBytes), times the client's chunk concurrency (up to 6). Every system:blobs:* route also gets the large body limit (register.go, S-8), including JSON-only ones (list, update, begin, rename, namespace:create) that only need the small default.\nserializeResponse answers a BlobChannel result with an empty 200, so a streaming blob result exists in the model but is not wired through HTTP. Range is now honoured; the remaining work is to stream downloads (ideally via GetRange in the blobs library) and apply the large body limit only to upload and chunk. Header gaps are in #blob-20261029-003.",
       "authors": [
         "claude"
       ],
@@ -678,12 +678,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 245,
+        "startLine": 247,
         "startCol": 3,
-        "endLine": 253,
+        "endLine": 255,
         "endCol": 3
       },
-      "hash": "778d64aa6982c90e"
+      "hash": "4a877f608cdd18bd"
     },
     "blob-20261029-005": {
       "id": "blob-20261029-005",
@@ -695,7 +695,7 @@
         "ergonomics"
       ],
       "title": "Empty (zero-byte) blobs cannot be stored",
-      "body": "NewUploadBlobHandler rejects len(payload) == 0 (\"request body is required\") and NewBeginUploadHandler rejects size \u003c= 0, so neither path accepts an empty file (placeholders, .gitkeep, empty exports). The TS client sends every file at or below its 16 MiB threshold, including 0 bytes, down the direct path, so the caller just receives VALIDATION_ERROR.\nFix: accept empty bodies on the direct path (a missing body and an empty one are different things), or document the limit and fail early in the client. Related client behaviour: #blob-20261029-018.\n",
+      "body": "NewUploadBlobHandler rejects len(payload) == 0 (\"request body is required\") and NewBeginUploadHandler rejects size \u003c= 0, so neither path accepts an empty file (placeholders, .gitkeep, empty exports). The TS client sends every file at or below its 16 MiB threshold, including 0 bytes, down the direct path, so the caller just receives VALIDATION_ERROR.\nFix: accept empty bodies on the direct path (a missing body and an empty one are different things), or document the limit and fail early in the client. Related client behaviour: #blob-20261029-018.",
       "authors": [
         "claude"
       ],
@@ -704,12 +704,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 205,
+        "startLine": 207,
         "startCol": 3,
-        "endLine": 212,
+        "endLine": 214,
         "endCol": 3
       },
-      "hash": "5befaf70c913f6a6"
+      "hash": "366bc5ec5deb35d0"
     },
     "blob-20261029-006": {
       "id": "blob-20261029-006",
@@ -721,7 +721,7 @@
         "correctness"
       ],
       "title": "overwrite=false is check-then-put, so concurrent uploads to one key silently overwrite each other",
-      "body": "ensureKeyWritable does Head, and the caller then does Put/PutCustom. Two requests that both see NOT_FOUND both succeed, the later one wins and neither receives ALREADY_EXISTS. The same applies at begin and again at complete (the repeated check narrows nothing). The contract \"overwrite=false never replaces an existing blob\" is therefore advisory under concurrency. Not exercised.\nFix: an atomic put-if-absent (or a per-key lock) in the store / blobs library. Complete-time behaviour is in #blob-20261029-002.\n",
+      "body": "ensureKeyWritable does Head, and the caller then does Put/PutCustom. Two requests that both see NOT_FOUND both succeed, the later one wins and neither receives ALREADY_EXISTS. The same applies at begin and again at complete (the repeated check narrows nothing). The contract \"overwrite=false never replaces an existing blob\" is therefore advisory under concurrency. Not exercised.\nFix: an atomic put-if-absent (or a per-key lock) in the store / blobs library. Complete-time behaviour is in #blob-20261029-002.",
       "authors": [
         "claude"
       ],
@@ -730,12 +730,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 410,
+        "startLine": 551,
         "startCol": 3,
-        "endLine": 417,
+        "endLine": 558,
         "endCol": 3
       },
-      "hash": "0fcb929d02f339f0"
+      "hash": "5116ec0bad574645"
     },
     "blob-20261029-007": {
       "id": "blob-20261029-007",
@@ -748,7 +748,7 @@
         "ergonomics"
       ],
       "title": "List has no cursor, delimiter or truncation signal, and limit 0 returns everything",
-      "body": "BlobListInput is {prefix, limit}; the store's List takes the same two values and the response is {blobs: [...]}. A namespace with many blobs comes back in one body, ordering is not specified here, and a caller who sets limit cannot tell whether more exist or fetch the next page. There is no delimiter either, so folder-style listings (keys containing '/') must download every key.\nProposal: opaque cursor in the request, next_cursor/has_more in BlobListDocument, an optional delimiter returning common_prefixes, and a server-side maximum limit. Client side of the same gap: #blob-20261029-021.\n",
+      "body": "BlobListInput is {prefix, limit}; the store's List takes the same two values and the response is {blobs: [...]}. A namespace with many blobs comes back in one body, ordering is not specified here, and a caller who sets limit cannot tell whether more exist or fetch the next page. There is no delimiter either, so folder-style listings (keys containing '/') must download every key.\nProposal: opaque cursor in the request, next_cursor/has_more in BlobListDocument, an optional delimiter returning common_prefixes, and a server-side maximum limit. Client side of the same gap: #blob-20261029-021.",
       "authors": [
         "claude"
       ],
@@ -757,12 +757,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 152,
+        "startLine": 154,
         "startCol": 3,
-        "endLine": 159,
+        "endLine": 161,
         "endCol": 3
       },
-      "hash": "fedab45e9ad99ad7"
+      "hash": "60b365de54b910eb"
     },
     "blob-20261029-008": {
       "id": "blob-20261029-008",
@@ -828,7 +828,7 @@
         "robustness"
       ],
       "title": "Namespace creation is not atomic and its id is barely validated",
-      "body": "The steps are svc.CreateNamespace, SeedNamespaceBindings, RegisterBlobHandlers, with no rollback. A failure after the first leaves a namespace that exists but has no bindings or handlers, and retrying create then fails because it already exists, so it needs manual cleanup.\nThe id falls back to display_name when ns is empty and the only check is non-empty: spaces, ':' and '/' are accepted, and the ids \"blob\" or \"namespace\" produce per-namespace operation names (system:blobs:blob:*, system:blobs:namespace:list|stats|verify|delete) that collide with the static generic routes. Whether the blobs library itself rejects such ids was not verified.\nFix: validate ids (lowercase slug plus reserved words), drop the display_name fallback, and compensate (delete the namespace) on later failure. Deletion has the mirror problem: #blob-20261029-011.\n",
+      "body": "The steps are svc.CreateNamespace, SeedNamespaceBindings, RegisterBlobHandlers, with no rollback. A failure after the first leaves a namespace that exists but has no bindings or handlers, and retrying create then fails because it already exists, so it needs manual cleanup.\nThe id falls back to display_name when ns is empty and the only check is non-empty: spaces, ':' and '/' are accepted, and the ids \"blob\" or \"namespace\" produce per-namespace operation names (system:blobs:blob:*, system:blobs:namespace:list|stats|verify|delete) that collide with the static generic routes. Whether the blobs library itself rejects such ids was not verified.\nFix: validate ids (lowercase slug plus reserved words), drop the display_name fallback, and compensate (delete the namespace) on later failure. Deletion has the mirror problem: #blob-20261029-011.",
       "authors": [
         "claude"
       ],
@@ -837,12 +837,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 59,
+        "startLine": 61,
         "startCol": 3,
-        "endLine": 67,
+        "endLine": 69,
         "endCol": 3
       },
-      "hash": "393c4a6d0bb04994"
+      "hash": "f66e9c1aebfc36a6"
     },
     "blob-20261029-011": {
       "id": "blob-20261029-011",
@@ -854,7 +854,7 @@
         "robustness"
       ],
       "title": "Namespace deletion destroys blobs without confirmation and can half-complete",
-      "body": "Order is UnregisterBlobHandlers, delete each binding (returning on the first failure), ReloadPolicies, then svc.DeleteNamespace. A failure after the first step leaves a namespace that still holds data but has no handlers or bindings, and a namespace containing blobs is deleted outright: no emptiness check, no force or confirm flag, no soft delete.\nProposal: make each step idempotent so a retry converges, and require force=true for a non-empty namespace. Creation has the mirror problem: #blob-20261029-010.\n",
+      "body": "Order is UnregisterBlobHandlers, delete each binding (returning on the first failure), ReloadPolicies, then svc.DeleteNamespace. A failure after the first step leaves a namespace that still holds data but has no handlers or bindings, and a namespace containing blobs is deleted outright: no emptiness check, no force or confirm flag, no soft delete.\nProposal: make each step idempotent so a retry converges, and require force=true for a non-empty namespace. Creation has the mirror problem: #blob-20261029-010.",
       "authors": [
         "claude"
       ],
@@ -863,12 +863,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 109,
+        "startLine": 111,
         "startCol": 3,
-        "endLine": 116,
+        "endLine": 118,
         "endCol": 3
       },
-      "hash": "1b50e27447f2ceca"
+      "hash": "23c50a3025a5e7a3"
     },
     "blob-20261029-012": {
       "id": "blob-20261029-012",
@@ -881,7 +881,7 @@
         "ergonomics"
       ],
       "title": "Inconsistent error model across blob operations",
-      "body": "mapBlobError covers head, upload, download, update, delete, rename, stats, verify and compact, but list, namespace create/delete and begin wrap with fmt.Errorf (untyped, surfaced as an internal error), and the NamespacedDispatcher hydrator does the same for an unknown namespace. A mistyped namespace is therefore not NOT_FOUND, and the client's read(), which returns undefined only on code NOT_FOUND, throws instead.\nSimilar failures use different codes: VALIDATION_ERROR for bad parameters, INVALID_REQUEST for staging size/checksum/alignment problems. Some responses are ad hoc: rename answers {message: \"renamed\"} and verify {message: \"ok\"} with no declared output schema, so clients discard them, and verify offers no per-blob report (a CORRUPTION error is the only detail).\nFix: one mapper for blobs, staging and the hydrator, a short code table in docs/guide/blobs.md, and structured outputs (rename returns the BlobMeta, verify returns a report). Client side: #blob-20261029-025.\n",
+      "body": "mapBlobError covers head, upload, download, update, delete, rename, stats, verify and compact, but list, namespace create/delete and begin wrap with fmt.Errorf (untyped, surfaced as an internal error), and the NamespacedDispatcher hydrator does the same for an unknown namespace. A mistyped namespace is therefore not NOT_FOUND, and the client's read(), which returns undefined only on code NOT_FOUND, throws instead.\nSimilar failures use different codes: VALIDATION_ERROR for bad parameters, INVALID_REQUEST for staging size/checksum/alignment problems. Some responses are ad hoc: rename answers {message: \"renamed\"} and verify {message: \"ok\"} with no declared output schema, so clients discard them, and verify offers no per-blob report (a CORRUPTION error is the only detail).\nFix: one mapper for blobs, staging and the hydrator, a short code table in docs/guide/blobs.md, and structured outputs (rename returns the BlobMeta, verify returns a report). Client side: #blob-20261029-025.",
       "authors": [
         "claude"
       ],
@@ -890,12 +890,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 457,
+        "startLine": 598,
         "startCol": 3,
-        "endLine": 465,
+        "endLine": 606,
         "endCol": 3
       },
-      "hash": "6d6250f1fa68d72f"
+      "hash": "50c7b23a7d7f26a9"
     },
     "blob-20261029-013": {
       "id": "blob-20261029-013",
@@ -907,18 +907,18 @@
         "cruft"
       ],
       "title": "blobOps, the static registrations and the dispatcher rewrite disagree",
-      "body": "blobOps seeds a binding for \"admin\" but RegisterBlobHandlers registers no admin handler, so that binding is dead. \"compact\" has no per-namespace op at all. The NamespacedDispatcher rewrites only the system:blobs:blob: prefix, so system:blobs:namespace:stats|verify|compact (static, rule=root) appear never to consult the per-namespace stats/verify bindings that SeedNamespaceBindings creates; a non-root user granted \u003cns\u003e:stats could not use the client's stats() (from reading, not exercised). compact is also registered with intent=create although it is a maintenance operation, and every binding is seeded as \"root\", so each grant is a manual policy edit.\nFix: make one op table the source of truth for registrations, bindings and rewrites.\n",
+      "body": "blobOps seeds a binding for \"admin\" but RegisterBlobHandlers registers no admin handler, so that binding is dead. \"compact\" has no per-namespace op at all. The NamespacedDispatcher rewrites only the system:blobs:blob: prefix, so system:blobs:namespace:stats|verify|compact (static, rule=root) appear never to consult the per-namespace stats/verify bindings that SeedNamespaceBindings creates; a non-root user granted \u003cns\u003e:stats could not use the client's stats() (from reading, not exercised). compact is also registered with intent=create although it is a maintenance operation, and every binding is seeded as \"root\", so each grant is a manual policy edit.\nFix: make one op table the source of truth for registrations, bindings and rewrites.",
       "authors": [
         "claude"
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 483,
+        "startLine": 624,
         "startCol": 3,
-        "endLine": 489,
+        "endLine": 630,
         "endCol": 3
       },
-      "hash": "5594d48a48ede909"
+      "hash": "5ee8902532b2a667"
     },
     "blob-20261029-014": {
       "id": "blob-20261029-014",
@@ -1327,7 +1327,7 @@
         "note"
       ],
       "title": "Old-style handler functions in blobs/handler.go",
-      "body": "\nThis file contains NewListNamespacesHandler, NewCreateNamespaceHandler,\nNewDeleteNamespaceHandler, NewListBlobsHandler, NewHeadBlobHandler,\nNewUploadBlobHandler, NewDownloadBlobHandler, NewUpdateBlobHandler,\nNewDeleteBlobHandler, and other blob handlers — all using the old pattern\nof returning abstract.MessageHandler directly with manual input extraction.\n\nUnlike other packages, these handlers are NOT superseded by generated\nregistrations. They are registered dynamically via RegisterBlobHandlers\nwhen a new namespace is created, which is a runtime operation that cannot\nbe handled by static registrations. These are legitimate old-style handlers\nthat serve a different purpose.\n\nResolution: no action needed — these handlers are dynamically registered\nand cannot be replaced by generated registrations.\n",
+      "body": "No action needed — dynamically registered via RegisterBlobHandlers, cannot use static codegen.\n\nThis file contains NewListNamespacesHandler, NewCreateNamespaceHandler,\nNewDeleteNamespaceHandler, NewListBlobsHandler, NewHeadBlobHandler,\nNewUploadBlobHandler, NewDownloadBlobHandler, NewUpdateBlobHandler,\nNewDeleteBlobHandler, and other blob handlers — all using the old pattern\nof returning abstract.MessageHandler directly with manual input extraction.\n\nUnlike other packages, these handlers are NOT superseded by generated\nregistrations. They are registered dynamically via RegisterBlobHandlers\nwhen a new namespace is created, which is a runtime operation that cannot\nbe handled by static registrations. These are legitimate old-style handlers\nthat serve a different purpose.\n\nResolution: no action needed — these handlers are dynamically registered\nand cannot be replaced by generated registrations.",
       "references": [
         "#8uuufn"
       ],
@@ -1338,7 +1338,7 @@
         "endLine": 20,
         "endCol": 3
       },
-      "hash": "e645e8dd3392311c"
+      "hash": "669369d1769f01cb"
     },
     "err-20261103-1": {
       "id": "err-20261103-1",
@@ -1586,15 +1586,15 @@
         "goroutine"
       ],
       "title": "Stream channel buffer size causes goroutine leaks",
-      "body": "selects on the request context while draining the source channel and while\nforwarding to the response stream, so on client disconnect the producer\nreturns instead of blocking forever on a full buffer. S-19 additionally\nverified fasthttp's RequestCtx.Done() never fires on client disconnect\n(server-shutdown only) and moved SSE teardown to managedStream, whose\nwriter-owned done channel releases the producer on flush error or stream\nend — the transport, not the request context, owns stream shutdown.\n\nstreamChannel (line 171) creates a channel with buffer size 64. If the\nconsumer stops reading (e.g., client disconnects), the producer goroutine\nblocks indefinitely, causing a goroutine leak.\n\nFor IoT/HFT:\n- IoT devices may disconnect frequently\n- HFT systems need clean resource management\n- Goroutine leaks accumulate over time\n\nResolution:\n1. Use a select with context cancellation when sending\n2. Add a timeout or context to the producer goroutine\n3. Consider using a bounded buffer with overflow handling\n4. Monitor goroutine count for leak detection\nmanagedStream pairs the SSE body channel with a done channel that the\nfasthttp response writer owns. The producer cannot rely on the request\ncontext alone: fasthttp's RequestCtx.Done() returns the server-shutdown\nchannel (server.go: ctx.s.done) and never fires on client disconnect —\nwithout the writer-owned done channel, every aborted SSE request leaked\nthe producer goroutine and its upstream subscription until server\nshutdown (S-19).\n",
+      "body": "Resolved (S-10, security batch 1; S-19, security batch 2): streamChannel\nselects on the request context while draining the source channel and while\nforwarding to the response stream, so on client disconnect the producer\nreturns instead of blocking forever on a full buffer. S-19 additionally\nverified fasthttp's RequestCtx.Done() never fires on client disconnect\n(server-shutdown only) and moved SSE teardown to managedStream, whose\nwriter-owned done channel releases the producer on flush error or stream\nend — the transport, not the request context, owns stream shutdown.\n\nstreamChannel (line 171) creates a channel with buffer size 64. If the\nconsumer stops reading (e.g., client disconnects), the producer goroutine\nblocks indefinitely, causing a goroutine leak.\n\nFor IoT/HFT:\n- IoT devices may disconnect frequently\n- HFT systems need clean resource management\n- Goroutine leaks accumulate over time\n\nResolution:\n1. Use a select with context cancellation when sending\n2. Add a timeout or context to the producer goroutine\n3. Consider using a bounded buffer with overflow handling\n4. Monitor goroutine count for leak detection\nmanagedStream pairs the SSE body channel with a done channel that the\nfasthttp response writer owns. The producer cannot rely on the request\ncontext alone: fasthttp's RequestCtx.Done() returns the server-shutdown\nchannel (server.go: ctx.s.done) and never fires on client disconnect —\nwithout the writer-owned done channel, every aborted SSE request leaked\nthe producer goroutine and its upstream subscription until server\nshutdown (S-19).",
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 440,
+        "startLine": 441,
         "startCol": 3,
-        "endLine": 473,
+        "endLine": 474,
         "endCol": 3
       },
-      "hash": "29d450a946cebc2f"
+      "hash": "8a3de110cd72163f"
     },
     "org-20260821-001": {
       "id": "org-20260821-001",
@@ -2976,7 +2976,7 @@
       ]
     },
     "core/interface/http/register.go": {
-      "hash": "18b6238f902e82c4",
+      "hash": "8b2d878ff9ffe014",
       "noteIds": [
         "blob-20261029-003",
         "mem-20260821-003"
@@ -3536,7 +3536,7 @@
       "hash": "a26a581ead093b5a"
     },
     "core/system/blobs/handler.go": {
-      "hash": "20a252ddb2d2e25e",
+      "hash": "c9de5921f7cf1436",
       "noteIds": [
         "blob-20261029-004",
         "blob-20261029-005",

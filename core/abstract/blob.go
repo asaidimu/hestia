@@ -11,8 +11,15 @@ import (
 
 var ErrChecksumMismatch = errors.New("blob: chunk checksum mismatch")
 
+// ByteRange is an inclusive [Start, End] slice of a blob whose complete
+// length is Total. A non-nil Range on a Blob marks a partial (206) payload.
+type ByteRange struct {
+	Start int64
+	End   int64
+	Total int64
+}
+
 // Blob represents a payload chunk or stream moving through the pipeline.
-// Memory layout is optimized for 64-bit alignment (0 padding bytes, 120B total).
 type Blob struct {
 	Data []byte
 
@@ -20,6 +27,10 @@ type Blob struct {
 	Checksum      string
 	TotalChecksum string
 	Stream        io.Reader
+
+	// Range is set when Data is only a slice of the stored blob. The HTTP
+	// transport turns it into 206 + Content-Range; a nil Range means a full body.
+	Range *ByteRange
 
 	Offset    int64
 	Size      int64
