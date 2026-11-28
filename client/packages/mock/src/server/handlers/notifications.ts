@@ -45,7 +45,6 @@ export function notificationHandlers(deps: ServerDeps): Record<string, RouteSpec
           data: payload["data"] ?? {},
           actions: payload["actions"] ?? [],
           read: false,
-          created_at: Date.now(),
           expires_at: payload["expires_at"] ?? null,
         });
         await tables.notifications.put(doc);

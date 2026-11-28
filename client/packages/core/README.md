@@ -55,6 +55,18 @@ pager.subscribe((page) => console.log("Page:", page.page.number))
 await pager.resize(25, 1)
 ```
 
+### Graceful shutdown
+
+In Node, call `close()` before the process exits. It stops the auto-heartbeat
+timer, closes the cross-tab auth channel, aborts open streams and flushes/closes
+the persistence adapter. It is safe to call more than once.
+
+```ts
+const api = new HestiaClient({ baseUrl: "http://localhost:8070" })
+// ... work ...
+await api.close()
+```
+
 ## API
 
 ### `HestiaClient`

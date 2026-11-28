@@ -81,6 +81,7 @@ export class WailsTransport implements Transport<RouteName> {
   private config?: WailsTransportConfig;
   private http?: HttpTransport;
   private onUnauthorized?: () => void;
+  private streamEvents = new Set<string>();
 
   constructor(config?: WailsTransportConfig) {
     this.config = config;
@@ -317,6 +318,7 @@ export class WailsTransport implements Transport<RouteName> {
 
       // @ts-ignore
       window.runtime?.EventsOn(eventName, onData);
+      this.streamEvents.add(eventName);
       handlers.onOpen?.();
 
       if (streamData) {
@@ -328,5 +330,14 @@ export class WailsTransport implements Transport<RouteName> {
       handlers.onError?.(err instanceof Error ? err : new Error(String(err)));
       handlers.onClose?.();
     }
+  }
+
+  close(): void {
+    for (const event of this.streamEvents) {
+      // @ts-ignore
+      window.runtime?.EventsOff(event);
+    }
+    this.streamEvents.clear();
+    this.http?.close();
   }
 }

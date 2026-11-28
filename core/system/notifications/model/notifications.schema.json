@@ -40,10 +40,6 @@
       "name": "tenant_id",
       "type": "string"
     },
-    "019fdc60-69d2-7038-aee8-d8e17277ae37": {
-      "name": "created_at",
-      "type": "integer"
-    },
     "019fdc60-69d2-7039-93e6-68c8053c6ffe": {
       "name": "user_id",
       "required": true,
@@ -68,14 +64,6 @@
         "read"
       ],
       "name": "idx_user_read",
-      "type": "normal"
-    },
-    "019fa758-299e-75da-9019-c8e52fc44412": {
-      "fields": [
-        "user_id",
-        "created_at"
-      ],
-      "name": "idx_user_created",
       "type": "normal"
     }
   },

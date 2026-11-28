@@ -53,6 +53,7 @@ interface AuthState {
 
 /*
  * @note #o43rr0 issue : Creating a client leaks open handles that prevent graceful shutdown
+ * @status resolved
  *
  * once a client is created, it blocks the process from exiting, while this is
  * fine in the browser, on node it means that applications will suspend
@@ -61,6 +62,11 @@ interface AuthState {
  * manual controls such as HestiaClient.release() or HestiaClient.close()
  * Key areas to check are the notification streams, keep alive connections or
  * heartbeats;
+ *
+ * Resolved 2026-11-28: HestiaClient.close() now unsubscribes the identity
+ * watcher, stops the heartbeat, closes the auth BroadcastChannel, calls
+ * transport.close() (which aborts tracked SSE streams) and disposes the
+ * store/persistence. Idempotent; MockHestia.destroy() uses it too.
  */
 export class HestiaClient {
   readonly store: ReactiveDataStore<AuthState>;
@@ -86,6 +92,8 @@ export class HestiaClient {
   private readonly autoHeartbeat: boolean;
   private authChannel?: BroadcastChannel;
   private applyingRemoteAuth = false;
+  private unsubscribeIdentity?: () => void;
+  private closing?: Promise<void>;
 
   constructor(config: HestiaConfig) {
     this.store = new ReactiveDataStore<AuthState>(
@@ -155,7 +163,7 @@ export class HestiaClient {
     // The identity is the single source of truth for the heartbeat and for
     // cross-tab signalling. Watching it (rather than the 401 handler) means a
     // login, logout, restore, refresh or expiry all behave the same way.
-    this.store.watch("identity", (state) => {
+    this.unsubscribeIdentity = this.store.watch("identity", (state) => {
       if (state.identity) {
         if (this.autoHeartbeat) this.startHeartbeat();
       } else {
@@ -332,5 +340,24 @@ export class HestiaClient {
 
   ready() {
     return this.client.ready();
+  }
+
+  /**
+   * Release every long-lived handle this client owns: the auto-heartbeat
+   * timer, the cross-tab BroadcastChannel, open streams and the persistence
+   * adapter (including file watchers). Idempotent — repeated calls return the
+   * same promise. Call this before a short-lived Node process exits or when
+   * tearing down a browser application.
+   */
+  close(): Promise<void> {
+    if (this.closing) return this.closing;
+    this.closing = (async () => {
+      this.unsubscribeIdentity?.();
+      this.stopHeartbeat();
+      this.authChannel?.close();
+      await this.client.close?.();
+      await this.store.dispose();
+    })();
+    return this.closing;
   }
 }

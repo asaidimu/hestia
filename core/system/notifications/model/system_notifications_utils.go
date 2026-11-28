@@ -12,12 +12,22 @@ import (
 // cleanup job.
 const readTTL = 30 * 24 * time.Hour
 
+// @note #w1k50b issue : Duplicated properties
+// @status resolved
+//
+// Resolved 2026-11-28: the notifications schema duplicated created_at, which
+// is already carried by _metadata_.created. Removed the field and its index
+// (v1.0.0 -> v2.0.0 migration strips legacy values from existing documents);
+// List now orders by UUIDv7 _id_ and consumers read _metadata_.created.
+
 // List returns the user's notifications, newest first, filtering out expired
-// ones that the cleanup job has not deleted yet.
+// ones that the cleanup job has not deleted yet. Creation time lives in
+// _metadata_.created; _id_ is a UUIDv7, so descending ID order is equivalent
+// to creation order and uses the primary index.
 func (m *SystemNotificationss) List(ctx context.Context, userID string, limit, offset int) ([]*SystemNotifications, error) {
 	qb := query.NewQueryBuilder().
 		Where("user_id").Eq(userID).
-		OrderByDesc("created_at")
+		OrderByDesc("_id_")
 	if limit > 0 {
 		qb = qb.Limit(limit)
 	}

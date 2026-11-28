@@ -8,7 +8,11 @@ Working documents for Hestia. Files are grouped by state:
 
 ## Current focus
 
-No task is claimed right now. Range support for blob downloads (206/416 +
+Both devnotes from `f7099cab` are resolved: `HestiaClient.close()` gives Node a
+clean shutdown path (`o43rr0`), and the duplicate notification `created_at`
+property is gone with a v2.0.0 migration (`w1k50b`) — see
+[`done/devnotes-o43rr0-w1k50b.md`](done/devnotes-o43rr0-w1k50b.md).
+Range support for blob downloads (206/416 +
 `Content-Range`, `Accept-Ranges`, 4 MiB slice window) landed in the isolated
 `blob-range-support` worktree — see
 [`done/blob-range-support.md`](done/blob-range-support.md). The last session
@@ -70,6 +74,7 @@ startup recovery) is next.
 | File | Summary |
 |---|---|
 | [`done/blob-range-support.md`](done/blob-range-support.md) | HTTP Range support for blob downloads: 206/416 + `Content-Range`, `Accept-Ranges`, 4 MiB slice window. |
+| [`done/devnotes-o43rr0-w1k50b.md`](done/devnotes-o43rr0-w1k50b.md) | `HestiaClient.close()` for clean Node shutdown; removed duplicate notification `created_at` with a v2.0.0 migration. |
 | [`done/auth-session-iam-integration.md`](done/auth-session-iam-integration.md) | Server session restore + `@asaidimu/iam` client integration (multi-tab, heartbeat, `session()`). |
 | [`done/blobs-1.3.5-update.md`](done/blobs-1.3.5-update.md) | Blobs `v1.3.5` bump, migration-report logging, `CleanupPendingError` handling, namespace lifecycle test. |
 | [`done/blob_slash_keys.md`](done/blob_slash_keys.md) | Greedy catch-all route segments so blob keys containing `/` route correctly. |

@@ -39,4 +39,32 @@ func TestCreateNotificationGoroutineStability(t *testing.T) {
 	if after := runtime.NumGoroutine(); after > before+2 {
 		t.Fatalf("goroutines before=%d after=%d: write path leaks goroutines", before, after)
 	}
+
+	// w1k50b: created_at was removed in favour of _metadata_.created. Verify
+	// List still returns newest-first using UUIDv7 _id_ ordering, and that the
+	// metadata timestamp is present.
+	const orderUser = "order-test"
+	for _, subject := range []string{"first", "second", "third"} {
+		if _, err := svc.CreateNotification(ctx, nil, &model.NotificationCreate{
+			UserID:  orderUser,
+			Subject: subject,
+		}); err != nil {
+			t.Fatalf("create %q: %v", subject, err)
+		}
+	}
+	docs, err := m.List(ctx, orderUser, 10, 0)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(docs) != 3 {
+		t.Fatalf("got %d notifications, want 3", len(docs))
+	}
+	for i, want := range []string{"third", "second", "first"} {
+		if docs[i].Subject != want {
+			t.Errorf("notification %d subject = %q, want %q", i, docs[i].Subject, want)
+		}
+		if docs[i].Metadata == nil || docs[i].Metadata.Created == "" {
+			t.Errorf("notification %d has no _metadata_.created", i)
+		}
+	}
 }

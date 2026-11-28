@@ -2,7 +2,6 @@ package notification
 
 import (
 	"context"
-	"time"
 
 	"github.com/asaidimu/go-anansi/v8/core/data"
 	"github.com/asaidimu/go-anansi/v8/core/persistence/base"
@@ -44,7 +43,6 @@ func (c *inAppChannel) Send(ctx context.Context, n abstract.Notification) error 
 		"body":       body,
 		"data":       n.Data,
 		"read":       false,
-		"created_at": time.Now().UnixMilli(),
 	})
 	if len(n.Actions) > 0 {
 		actions := make([]map[string]any, 0, len(n.Actions))

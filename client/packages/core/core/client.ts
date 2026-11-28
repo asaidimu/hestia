@@ -83,12 +83,15 @@ export interface Transport<R extends string = RouteName> {
   delete<T>(path: string, body?: unknown, options?: RequestOptions): Promise<HestiaResponse<T>>;
   check<T>(path: string, body?: unknown, options?: RequestOptions): Promise<HestiaResponse<T>>;
   openStream(path: string, handlers: StreamHandlers, options?: StreamOptions): Promise<void>;
+  /** Release any long-lived handles owned by the transport (e.g. streams). */
+  close?(): void | Promise<void>;
 }
 
 import { ROUTE_TABLE, type RouteName } from "./routes.gen";
 
 export class HttpTransport<R extends string = RouteName> implements Transport<R> {
   private raw: NetworkClient;
+  private streams = new Set<AbortController>();
 
   constructor(
     private baseUrl: string,
@@ -287,78 +290,94 @@ export class HttpTransport<R extends string = RouteName> implements Transport<R>
     handlers: StreamHandlers,
     options?: StreamOptions,
   ): Promise<void> {
-    const headers: Record<string, string> = {
-      Accept: "text/event-stream",
-      // Streams bypass `raw`, so the transport-level headers (notably the
-      // API key) must be applied here explicitly.
-      ...(this.defaultHeaders ?? {}),
-      ...(options?.headers ?? {}),
-    };
+    // Track every stream with an internal controller so close() can abort
+    // them even when the caller did not keep the signal it passed in.
+    const controller = new AbortController();
+    const signal = options?.signal
+      ? AbortSignal.any([controller.signal, options.signal])
+      : controller.signal;
+    this.streams.add(controller);
 
-    const url = `${this.baseUrl.replace(/\/+$/, "")}/${this.canonicalPath(path)}`;
-
-    let response: Response;
     try {
-      response = await fetch(url, {
-        method: "GET",
-        headers,
-        credentials: options?.credentials ?? "same-origin",
-        signal: options?.signal,
-      });
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        handlers.onClose?.();
+      const headers: Record<string, string> = {
+        Accept: "text/event-stream",
+        // Streams bypass `raw`, so the transport-level headers (notably the
+        // API key) must be applied here explicitly.
+        ...(this.defaultHeaders ?? {}),
+        ...(options?.headers ?? {}),
+      };
+
+      const url = `${this.baseUrl.replace(/\/+$/, "")}/${this.canonicalPath(path)}`;
+
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: "GET",
+          headers,
+          credentials: options?.credentials ?? "same-origin",
+          signal,
+        });
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          handlers.onClose?.();
+          return;
+        }
+        handlers.onError?.(err instanceof Error ? err : new Error(String(err)));
         return;
       }
-      handlers.onError?.(err instanceof Error ? err : new Error(String(err)));
-      return;
-    }
 
-    if (!response.ok || !response.body) {
-      handlers.onError?.(
-        new Error(`Stream request failed with status ${response.status}`),
-      );
-      return;
-    }
-
-    handlers.onOpen?.();
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        let separatorIndex = buffer.indexOf("\n\n");
-        while (separatorIndex !== -1) {
-          const rawEvent = buffer.slice(0, separatorIndex);
-          buffer = buffer.slice(separatorIndex + 2);
-
-          const dataLines = rawEvent
-            .split("\n")
-            .filter((line) => line.startsWith("data:"))
-            .map((line) => line.slice(5).trim());
-
-          if (dataLines.length > 0) {
-            handlers.onMessage(dataLines.join("\n"));
-          }
-
-          separatorIndex = buffer.indexOf("\n\n");
-        }
-      }
-    } catch (err) {
-      if (!(err instanceof Error && err.name === "AbortError")) {
+      if (!response.ok || !response.body) {
         handlers.onError?.(
-          err instanceof Error ? err : new Error(String(err)),
+          new Error(`Stream request failed with status ${response.status}`),
         );
+        return;
+      }
+
+      handlers.onOpen?.();
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          let separatorIndex = buffer.indexOf("\n\n");
+          while (separatorIndex !== -1) {
+            const rawEvent = buffer.slice(0, separatorIndex);
+            buffer = buffer.slice(separatorIndex + 2);
+
+            const dataLines = rawEvent
+              .split("\n")
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trim());
+
+            if (dataLines.length > 0) {
+              handlers.onMessage(dataLines.join("\n"));
+            }
+
+            separatorIndex = buffer.indexOf("\n\n");
+          }
+        }
+      } catch (err) {
+        if (!(err instanceof Error && err.name === "AbortError")) {
+          handlers.onError?.(
+            err instanceof Error ? err : new Error(String(err)),
+          );
+        }
+      } finally {
+        handlers.onClose?.();
       }
     } finally {
-      handlers.onClose?.();
+      this.streams.delete(controller);
     }
+  }
+
+  close(): void {
+    for (const controller of this.streams) controller.abort();
   }
 }
 

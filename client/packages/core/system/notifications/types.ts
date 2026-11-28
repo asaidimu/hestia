@@ -14,7 +14,6 @@ export interface Notification {
   data?: Record<string, unknown>
   actions?: NotificationAction[]
   read: boolean
-  created_at: number
   _metadata_: Record<string, unknown>
 }
 

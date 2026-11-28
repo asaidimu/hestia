@@ -680,8 +680,8 @@
     },
     "_notifications_": {
       "path": "core/system/notifications/model/notifications.schema.json",
-      "hash": "sha256:3af647ac2fd1f36e9c93479910c0fac0c3313f1dc8c2ada369f58a98d1adf3e1",
-      "version": "1.0.0",
+      "hash": "sha256:cbb68e5f0257841be3c2dba7d09e02e2ca4e5466a6f67975c410e1f764a9c629",
+      "version": "2.0.0",
       "schema": {
         "version": "1.0.0",
         "name": "_notifications_",
@@ -725,10 +725,6 @@
           "019fdc60-69d2-7037-98ff-7e56ba344428": {
             "name": "tenant_id",
             "type": "string"
-          },
-          "019fdc60-69d2-7038-aee8-d8e17277ae37": {
-            "name": "created_at",
-            "type": "integer"
           },
           "019fdc60-69d2-7039-93e6-68c8053c6ffe": {
             "name": "user_id",
@@ -812,27 +808,12 @@
               "user_id",
               "read"
             ]
-          },
-          "019fa758-299e-75da-9019-c8e52fc44412": {
-            "name": "idx_user_created",
-            "type": "normal",
-            "fields": [
-              "user_id",
-              "created_at"
-            ]
           }
         },
         "metadata": {
           "projections": {
             "NotificationCreate": {
               "fields": {
-                "optional": [
-                  "type",
-                  "body",
-                  "data",
-                  "actions",
-                  "expires_at"
-                ],
                 "required": [
                   "user_id",
                   "subject"
@@ -868,13 +849,218 @@
                   "data",
                   "actions",
                   "expires_at"
+                ],
+                "optional": [
+                  "type",
+                  "body",
+                  "data",
+                  "actions",
+                  "expires_at"
                 ]
               }
             }
           }
         }
       },
-      "migration_file": "01a0476f-a2fb-7d85-98e7-11d3784f1304__notifications__major.go"
+      "migration_file": "01a22387-6c7d-75cf-85ed-772b319c3a57__notifications__major.go",
+      "history": [
+        {
+          "version": "1.0.0",
+          "schema": {
+            "version": "1.0.0",
+            "name": "_notifications_",
+            "description": "In-app notification inbox per user",
+            "fields": {
+              "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+                "name": "_id_",
+                "required": true,
+                "unique": true,
+                "type": "string"
+              },
+              "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+                "name": "_metadata_",
+                "type": "object",
+                "schema": {
+                  "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+                }
+              },
+              "019fdc60-69d2-7032-9bbb-435b5d9682e8": {
+                "name": "type",
+                "required": true,
+                "type": "string"
+              },
+              "019fdc60-69d2-7033-ba84-d65bf4976720": {
+                "name": "subject",
+                "required": true,
+                "type": "string"
+              },
+              "019fdc60-69d2-7034-b064-ebb444159fbb": {
+                "name": "body",
+                "type": "string"
+              },
+              "019fdc60-69d2-7035-863f-2cc813ae28db": {
+                "name": "data",
+                "type": "record"
+              },
+              "019fdc60-69d2-7036-a7a2-c71738c08c93": {
+                "name": "read",
+                "type": "boolean"
+              },
+              "019fdc60-69d2-7037-98ff-7e56ba344428": {
+                "name": "tenant_id",
+                "type": "string"
+              },
+              "019fdc60-69d2-7038-aee8-d8e17277ae37": {
+                "name": "created_at",
+                "type": "integer"
+              },
+              "019fdc60-69d2-7039-93e6-68c8053c6ffe": {
+                "name": "user_id",
+                "required": true,
+                "type": "string"
+              },
+              "01a01913-3a93-73ba-a724-8c6b11f8ccd9": {
+                "name": "actions",
+                "type": "array",
+                "schema": {
+                  "id": "01a01913-3a93-73bc-b9f0-14406a0ae1a0"
+                }
+              },
+              "01a01913-3a93-73bb-b081-85de461621ee": {
+                "name": "expires_at",
+                "type": "integer"
+              }
+            },
+            "schemas": {
+              "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+                "name": "_metadata_",
+                "fields": {
+                  "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                    "name": "version",
+                    "required": true,
+                    "type": "number"
+                  },
+                  "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                    "name": "updated",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "019f32a2-1eb5-7440-b104-8d774438853a": {
+                    "name": "checksum",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                    "name": "signature",
+                    "type": "string"
+                  },
+                  "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                    "name": "created",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                    "name": "trace_id",
+                    "type": "string"
+                  }
+                }
+              },
+              "01a01913-3a93-73bc-b9f0-14406a0ae1a0": {
+                "name": "notification_action",
+                "fields": {
+                  "01a01913-3a93-73bd-85e8-1bd3646b954d": {
+                    "name": "label",
+                    "required": true,
+                    "type": "string"
+                  },
+                  "01a01913-3a93-73be-bb70-ab7c99d04e35": {
+                    "name": "message",
+                    "type": "string"
+                  },
+                  "01a01913-3a93-73bf-9148-9ab17b2f0dd6": {
+                    "name": "arguments",
+                    "type": "record"
+                  },
+                  "01a01913-3a93-73c0-bd21-6da3d09d672c": {
+                    "name": "url",
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "indexes": {
+              "019fa758-299e-75d9-8bf0-3cec9be7c963": {
+                "name": "idx_user_read",
+                "type": "normal",
+                "fields": [
+                  "user_id",
+                  "read"
+                ]
+              },
+              "019fa758-299e-75da-9019-c8e52fc44412": {
+                "name": "idx_user_created",
+                "type": "normal",
+                "fields": [
+                  "user_id",
+                  "created_at"
+                ]
+              }
+            },
+            "metadata": {
+              "projections": {
+                "NotificationCreate": {
+                  "fields": {
+                    "optional": [
+                      "type",
+                      "body",
+                      "data",
+                      "actions",
+                      "expires_at"
+                    ],
+                    "required": [
+                      "user_id",
+                      "subject"
+                    ],
+                    "tags": {
+                      "subject": {
+                        "input": "payload.{name}"
+                      },
+                      "type": {
+                        "input": "payload.{name}"
+                      },
+                      "user_id": {
+                        "input": "payload.{name}"
+                      },
+                      "actions": {
+                        "input": "payload.{name}"
+                      },
+                      "body": {
+                        "input": "payload.{name}"
+                      },
+                      "data": {
+                        "input": "payload.{name}"
+                      },
+                      "expires_at": {
+                        "input": "payload.{name}"
+                      }
+                    },
+                    "include": [
+                      "user_id",
+                      "subject",
+                      "type",
+                      "body",
+                      "data",
+                      "actions",
+                      "expires_at"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "migration_file": "01a0476f-a2fb-7d85-98e7-11d3784f1304__notifications__major.go"
+        }
+      ]
     },
     "_operation_policy_": {
       "path": "core/system/policies/model/operation_policy.schema.json",

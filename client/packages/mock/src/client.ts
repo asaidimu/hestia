@@ -68,6 +68,7 @@ export async function createMockHestia(options: MockHestiaOptions = {}): Promise
     transport,
     server,
     destroy: async () => {
+      await client.close();
       await server.close();
     },
   };

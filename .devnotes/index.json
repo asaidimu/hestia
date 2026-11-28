@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-28T17:54:31.076459466Z",
+  "generatedAt": "2026-11-28T19:28:18.520069471Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -403,9 +403,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 237,
+        "startLine": 245,
         "startCol": 3,
-        "endLine": 251,
+        "endLine": 259,
         "endCol": 3
       },
       "hash": "faa5d8adcecc705d"
@@ -426,9 +426,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 199,
+        "startLine": 207,
         "startCol": 3,
-        "endLine": 212,
+        "endLine": 220,
         "endCol": 3
       },
       "hash": "9dc72d37f7808a4f"
@@ -453,9 +453,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 273,
+        "startLine": 281,
         "startCol": 3,
-        "endLine": 292,
+        "endLine": 300,
         "endCol": 3
       },
       "hash": "e6c29477277d03e6"
@@ -480,9 +480,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 214,
+        "startLine": 222,
         "startCol": 3,
-        "endLine": 227,
+        "endLine": 235,
         "endCol": 3
       },
       "hash": "ddb86e9f4428dbad"
@@ -1599,17 +1599,17 @@
     "o43rr0": {
       "id": "o43rr0",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "title": "Creating a client leaks open handles that prevent graceful shutdown",
-      "body": "once a client is created, it blocks the process from exiting, while this is\nfine in the browser, on node it means that applications will suspend\nindefinitely after completing it's main routine.\nWe should figure out where the hold up is to either eliminate it or provide\nmanual controls such as HestiaClient.release() or HestiaClient.close()\nKey areas to check are the notification streams, keep alive connections or\nheartbeats;",
+      "body": "once a client is created, it blocks the process from exiting, while this is\nfine in the browser, on node it means that applications will suspend\nindefinitely after completing it's main routine.\nWe should figure out where the hold up is to either eliminate it or provide\nmanual controls such as HestiaClient.release() or HestiaClient.close()\nKey areas to check are the notification streams, keep alive connections or\nheartbeats;\n\nResolved 2026-11-28: HestiaClient.close() now unsubscribes the identity\nwatcher, stops the heartbeat, closes the auth BroadcastChannel, calls\ntransport.close() (which aborts tracked SSE streams) and disposes the\nstore/persistence. Idempotent; MockHestia.destroy() uses it too.",
       "location": {
         "file": "client/packages/core/container.ts",
         "startLine": 54,
         "startCol": 3,
-        "endLine": 62,
+        "endLine": 68,
         "endCol": 3
       },
-      "hash": "d25367e964f20094"
+      "hash": "cacf524895c9c012"
     },
     "org-20260821-001": {
       "id": "org-20260821-001",
@@ -2293,17 +2293,17 @@
     "w1k50b": {
       "id": "w1k50b",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "title": "Duplicated properties",
-      "body": "The systems notifications schema duplicates created at which is already captured in\ndocument metadata.",
+      "body": "Resolved 2026-11-28: the notifications schema duplicated created_at, which\nis already carried by _metadata_.created. Removed the field and its index\n(v1.0.0 -\u003e v2.0.0 migration strips legacy values from existing documents);\nList now orders by UUIDv7 _id_ and consumers read _metadata_.created.",
       "location": {
-        "file": "core/system/notifications/model/notifications.schema.model.go",
-        "startLine": 40,
+        "file": "core/system/notifications/model/system_notifications_utils.go",
+        "startLine": 14,
         "startCol": 3,
-        "endLine": 43,
+        "endLine": 20,
         "endCol": 3
       },
-      "hash": "e7842422d208d4b6"
+      "hash": "65cb28b25826f715"
     },
     "worb9o": {
       "id": "worb9o",
@@ -2344,7 +2344,7 @@
       "hash": "46a0039f89e7b6e3"
     },
     "client/packages/core/container.ts": {
-      "hash": "0861da901a91c787",
+      "hash": "3f8cc818fd9845dc",
       "noteIds": [
         "auth-20261029-006",
         "auth-20261029-007",
@@ -3749,10 +3749,7 @@
       "hash": "1c92152578adbf15"
     },
     "core/system/notifications/model/notifications.schema.model.go": {
-      "hash": "100d998d3bf599e0",
-      "noteIds": [
-        "w1k50b"
-      ]
+      "hash": "d2c84978b5c8b579"
     },
     "core/system/notifications/model/outputs.go": {
       "hash": "61ce851d03182edd"
@@ -3761,7 +3758,10 @@
       "hash": "4ac284633a7f86db"
     },
     "core/system/notifications/model/system_notifications_utils.go": {
-      "hash": "306086039c94684c"
+      "hash": "bac5c2fdbfeef513",
+      "noteIds": [
+        "w1k50b"
+      ]
     },
     "core/system/notifications/outputs.go": {
       "hash": "b433ed93709fac2a"

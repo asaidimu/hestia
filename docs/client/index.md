@@ -18,6 +18,14 @@ import { HestiaClient } from "@asaidimu/hestia"
 const api = new HestiaClient({ baseUrl: "http://localhost:8070" })
 ```
 
+### Graceful shutdown
+
+`await api.close()` releases everything the client owns — the auto-heartbeat
+timer, the cross-tab auth channel, open SSE streams and the persistence adapter
+(including file watchers). Call it before a short-lived Node process exits;
+repeated calls are safe. Streams opened through the client are aborted by this
+call even if their `AbortController` was not kept.
+
 ### Constructor Options
 
 | Option | Type | Default | Description |

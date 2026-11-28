@@ -3,7 +3,6 @@ package notifications
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/asaidimu/go-anansi/v8/core/document"
 	persistence "github.com/asaidimu/go-anansi/v8/core/persistence/base"
@@ -67,16 +66,14 @@ func (s *NotificationsService) CreateNotification(ctx context.Context, msg abstr
 		ntype = *input.Type
 	}
 
-	now := time.Now().UnixMilli()
 	read := false
 	n := &model.SystemNotifications{
-		UserID:    input.UserID,
-		Type:      ntype,
-		Subject:   input.Subject,
-		Data:      input.Data,
-		Actions:   input.Actions,
-		Read:      &read,
-		CreatedAt: &now,
+		UserID:  input.UserID,
+		Type:    ntype,
+		Subject: input.Subject,
+		Data:    input.Data,
+		Actions: input.Actions,
+		Read:    &read,
 	}
 	if input.Body != nil && *input.Body != "" {
 		n.Body = input.Body

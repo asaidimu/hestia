@@ -5,14 +5,13 @@ import (
 )
 
 type NotificationDocumentView struct {
-	ID        string `anansi:"_id"`
-	UserID    string `anansi:"user_id"`
-	Type      string `anansi:"type"`
-	Subject   string `anansi:"subject"`
-	Body      string `anansi:"body"`
-	Data      any    `anansi:"data"`
-	Read      bool   `anansi:"read"`
-	CreatedAt int64  `anansi:"created_at"`
+	ID      string `anansi:"_id"`
+	UserID  string `anansi:"user_id"`
+	Type    string `anansi:"type"`
+	Subject string `anansi:"subject"`
+	Body    string `anansi:"body"`
+	Data    any    `anansi:"data"`
+	Read    bool   `anansi:"read"`
 }
 
 type NotificationsListOutput struct {
