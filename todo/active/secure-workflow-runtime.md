@@ -5,6 +5,9 @@ authoritative).
 **Status:** Landed — all phases (0–6) implemented on the
 `secure-workflow-runtime-phase1` branch (commits land Phase 1, then Phases
 2–6); remaining polish tracked in the deferred-notes section below.
+**Suspended:** 2026-11-28 — further work is paused pending critical
+architectural decisions on resource-level authorization, tenant scoping and
+quota enforcement (the planning docs for those decisions live on `main`).
 **Adopted:** 2026-11-13 after validation against the codebase and Hermes v1.3.0.
 **Phase 0 landed:** 2026-11-13 (`hermes v1.3.0` pinned, provider rewired,
 durable action log wired, `go test -race ./core/...` green).

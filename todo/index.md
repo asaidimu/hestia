@@ -34,6 +34,9 @@ audit, `docs/guide/workflow-security.md`, and the TS SDK messages. Full collecti
 read/write I/O and blob I/O (`hestia.blob`) are live. Deferred notables:
 signed grant snapshots and the in-flight-pause tenant policy (needs an
 upstream Hermes API) — see the spec's open questions.
+**Status: suspended** as of 2026-11-28 — no further runtime work until the
+critical architectural decisions on resource-level authorization, tenant
+scoping and quota enforcement are settled (captured in the todo docs on `main`).
 
 ## Active
 
@@ -41,7 +44,7 @@ upstream Hermes API) — see the spec's open questions.
 |---|---|
 | [`active/HandlerGenerics.md`](active/HandlerGenerics.md) | Handler framework spec. §1 (document standardization) shipped; §2 (struct-first output + registration) is next. |
 | [`active/async_dispatcher_refactor.md`](active/async_dispatcher_refactor.md) | Async-native dispatcher. Epic 1, 1.5, 1.6 landed; Epic 2 (durable lane via `go-events/v2`) remains. |
-| [`active/secure-workflow-runtime.md`](active/secure-workflow-runtime.md) | Secure workflow runtime — ALL phases landed: identity/manifests/approval, run snapshots + interceptor, `hestia.*` nodes, durable budgets/tiers/circuit breaker, health posture, SDK + docs. Deferred notes in the spec. |
+| [`active/secure-workflow-runtime.md`](active/secure-workflow-runtime.md) | Secure workflow runtime — ALL phases landed: identity/manifests/approval, run snapshots + interceptor, `hestia.*` nodes, durable budgets/tiers/circuit breaker, health posture, SDK + docs. Suspended pending architectural decisions; deferred notes in the spec. |
 | [`active/scheduler-system-schedules.md`](active/scheduler-system-schedules.md) | Creator-less protected system schedules now dispatch as SYSTEM; first-boot seeds register immediately. Fix tested; prod deploy pending. |
 | [`active/streaming-codegen.md`](active/streaming-codegen.md) | Streaming + codegen coverage. B1–B10, B12, B13 landed; B11 deferred (needs a persistent-connection transport); B14 (client SDK streaming ergonomics) open. |
 
