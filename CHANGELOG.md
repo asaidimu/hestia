@@ -1,3 +1,10 @@
+## [1.17.1](https://github.com/asaidimu/hestia/compare/v1.17.0...v1.17.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* resolve client shutdown and notification timestamp devnotes ([a1843de](https://github.com/asaidimu/hestia/commit/a1843de21bb531810a7ac21dd528eee36f9653c5))
+
 # [1.17.0](https://github.com/asaidimu/hestia/compare/v1.16.3...v1.17.0) (2026-11-28)
 
 
