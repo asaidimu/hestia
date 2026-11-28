@@ -42,9 +42,9 @@
     },
     "packages/mock": {
       "name": "@asaidimu/hestia-mock",
-      "version": "1.16.0",
+      "version": "1.16.1",
       "dependencies": {
-        "@asaidimu/hestia": "1.16.0",
+        "@asaidimu/hestia": "1.16.1",
         "@asaidimu/query": "^1.0.0",
         "@asaidimu/utils-error": "^1.1.10",
       },
@@ -1006,9 +1006,9 @@
 
     "@asaidimu/anansi/uuid": ["uuid@11.1.1", "", { "bin": { "uuid": "dist/esm/bin/uuid" } }, "sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ=="],
 
-    "@asaidimu/hestia-mock/@asaidimu/hestia": ["@asaidimu/hestia@1.16.0", "", { "dependencies": { "@asaidimu/network-client": "^2.0.0", "@asaidimu/query": "^1.0.0", "@asaidimu/utils-artifacts": "^8.2.25", "@asaidimu/utils-error": "^1.1.10", "@asaidimu/utils-schema": "^1.0.10", "@asaidimu/utils-store": "^10.2.18", "@asaidimu/utils-sync": "^2.3.10", "uuid": "^14.0.1" } }, "sha512-uu4UnThmCnw7GhxAqst6zompIjXg3d15if0dCtJDY7JzIKdByt68k8YGmNGMQIbWo1JqrL5oxs+Ut2NCTuOrUg=="],
+    "@asaidimu/hestia-mock/@asaidimu/hestia": ["@asaidimu/hestia@1.16.1", "", { "dependencies": { "@asaidimu/network-client": "^2.0.0", "@asaidimu/query": "^1.0.0", "@asaidimu/utils-artifacts": "^8.2.25", "@asaidimu/utils-error": "^1.1.10", "@asaidimu/utils-schema": "^1.0.10", "@asaidimu/utils-store": "^10.2.18", "@asaidimu/utils-sync": "^2.3.10", "uuid": "^14.0.1" } }, "sha512-7SWAEkV6IgRa+bYX7mm0hrPMyDp5/AGybnlXD1T6a8FOg/2tOALlqCp6cXeFRuKeecJux5j/h/42+Vk61f22og=="],
 
-    "@asaidimu/hestia-mock/@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
+    "@asaidimu/hestia-mock/@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
     "@asaidimu/indexed/uuid": ["uuid@11.1.1", "", { "bin": { "uuid": "dist/esm/bin/uuid" } }, "sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ=="],
 
@@ -1478,7 +1478,7 @@
 
     "@asaidimu/hestia-mock/@asaidimu/hestia/uuid": ["uuid@14.0.2", "", { "bin": { "uuid": "dist-node/bin/uuid" } }, "sha512-xZe/16rV4aa+HGSOCiY2YeLT1OybRLrrkL/Rqaq7p7GMVXjFh+6wN4oMYgjFmnSnhY8t6Xpdl2l9qmnHYuMHwQ=="],
 
-    "@asaidimu/hestia-mock/@types/bun/bun-types": ["bun-types@1.4.4", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ=="],
+    "@asaidimu/hestia-mock/@types/bun/bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
     "@asaidimu/utils-database/@asaidimu/anansi/@faker-js/faker": ["@faker-js/faker@9.9.0", "", {}, "sha512-OEl393iCOoo/z8bMezRlJu+GlRGlsKbUAN7jKB6LhnKoqKve5DXRpalbItIIcwnCjs1k/FOPjFzcA6Qn+H+YbA=="],
 
