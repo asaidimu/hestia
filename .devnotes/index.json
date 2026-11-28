@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-28T17:30:36.370660494Z",
+  "generatedAt": "2026-11-28T17:54:31.076459466Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -394,7 +394,7 @@
         "ergonomics"
       ],
       "title": "authenticated() returns false without asking the server when local identity is null",
-      "body": "Resolved: authenticated() asks the server via auth.session() when the local identity is null, keeping the apiKeyMode shortcut.\nThis is the direct cause of \"every tab asks me to log in\": a new tab has an\nempty client store, so authenticated() answers false without a request even\nthough the HttpOnly cookie is valid. The name promises a server-confirmed\nstate but it only confirms when a local identity already exists.\nFix: once auth.session() exists (#auth-20261029-003) call it here\n(null -\u003e false, throw -\u003e propagate), keeping the apiKeyMode shortcut. The\nheartbeat is a poor probe because it carries no claims.\n",
+      "body": "Resolved: authenticated() asks the server via auth.session() when the local identity is null, keeping the apiKeyMode shortcut.\nThis is the direct cause of \"every tab asks me to log in\": a new tab has an\nempty client store, so authenticated() answers false without a request even\nthough the HttpOnly cookie is valid. The name promises a server-confirmed\nstate but it only confirms when a local identity already exists.\nFix: once auth.session() exists (#auth-20261029-003) call it here\n(null -\u003e false, throw -\u003e propagate), keeping the apiKeyMode shortcut. The\nheartbeat is a poor probe because it carries no claims.",
       "authors": [
         "claude"
       ],
@@ -403,12 +403,12 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 226,
+        "startLine": 237,
         "startCol": 3,
-        "endLine": 240,
+        "endLine": 251,
         "endCol": 3
       },
-      "hash": "6a7066c7c8c348c5"
+      "hash": "faa5d8adcecc705d"
     },
     "auth-20261029-007": {
       "id": "auth-20261029-007",
@@ -420,18 +420,18 @@
         "ergonomics"
       ],
       "title": "onAuthStateChange has no unsubscribe and fires only on 401",
-      "body": "Resolved: onAuthStateChange(cb) now returns an unsubscribe and is backed by store.watch(\"identity\"), firing on login, logout, restore, refresh and 401 clears.\nIt now keeps a Set of callbacks, so several subscribers coexist, but it\nreturns nothing to unsubscribe and it fires only when a request gets 401,\nnot on login, logout or restore, despite the name. Consumers (the IAM\nwrapper) therefore have to call back into their own provider to find out\nwhat happened, and the client store and IAM store can drift.\nProposal: onAuthStateChange(cb: (identity: UserIdentity | null) =\u003e void):\n() =\u003e void, backed by store.watch(\"identity\"); keep 401 -\u003e clear.\n",
+      "body": "Resolved: onAuthStateChange(cb) now returns an unsubscribe and is backed by store.watch(\"identity\"), firing on login, logout, restore, refresh and 401 clears.\nIt now keeps a Set of callbacks, so several subscribers coexist, but it\nreturns nothing to unsubscribe and it fires only when a request gets 401,\nnot on login, logout or restore, despite the name. Consumers (the IAM\nwrapper) therefore have to call back into their own provider to find out\nwhat happened, and the client store and IAM store can drift.\nProposal: onAuthStateChange(cb: (identity: UserIdentity | null) =\u003e void):\n() =\u003e void, backed by store.watch(\"identity\"); keep 401 -\u003e clear.",
       "authors": [
         "claude"
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 188,
+        "startLine": 199,
         "startCol": 3,
-        "endLine": 201,
+        "endLine": 212,
         "endCol": 3
       },
-      "hash": "0810f315d0a2aecd"
+      "hash": "9dc72d37f7808a4f"
     },
     "auth-20261029-008": {
       "id": "auth-20261029-008",
@@ -444,7 +444,7 @@
         "ergonomics"
       ],
       "title": "Heartbeat lifecycle is hand-managed by every consumer, and it is what keeps the session alive",
-      "body": "Resolved: HestiaClient watches store.identity and starts/stops the heartbeat automatically; autoHeartbeat:false plus start/stopHeartbeat remain as the opt-out.\nServer session = 8h absolute (DefaultSessionTTL) with a 30min idle limit\n(DefaultIdleTTL); any authenticated request after 15min (DefaultRefreshTTL)\nre-issues the cookie, and NoRefreshCommands is never populated, so this\n5min heartbeat is what makes access uninterrupted while a tab is open.\nConsumers must start/stop it by hand (the IAM wrapper does so only inside\nonAuthenticate/onDeauthenticate), so a restored session, an expiry-driven\nlogout or a cross-tab logout never starts/stops it.\nProposal: HestiaClient owns it, starting when store.identity becomes\nnon-null and stopping on null; keep start/stopHeartbeat as an opt-out.\nEvery tab runs its own timer (N tabs, N heartbeats): harmless, but could be\nleader-elected. A suspended machine can exceed the idle limit; a re-login\nthere is expected behaviour, not a bug.\n",
+      "body": "Resolved: HestiaClient watches store.identity and starts/stops the heartbeat automatically; autoHeartbeat:false plus start/stopHeartbeat remain as the opt-out.\nServer session = 8h absolute (DefaultSessionTTL) with a 30min idle limit\n(DefaultIdleTTL); any authenticated request after 15min (DefaultRefreshTTL)\nre-issues the cookie, and NoRefreshCommands is never populated, so this\n5min heartbeat is what makes access uninterrupted while a tab is open.\nConsumers must start/stop it by hand (the IAM wrapper does so only inside\nonAuthenticate/onDeauthenticate), so a restored session, an expiry-driven\nlogout or a cross-tab logout never starts/stops it.\nProposal: HestiaClient owns it, starting when store.identity becomes\nnon-null and stopping on null; keep start/stopHeartbeat as an opt-out.\nEvery tab runs its own timer (N tabs, N heartbeats): harmless, but could be\nleader-elected. A suspended machine can exceed the idle limit; a re-login\nthere is expected behaviour, not a bug.",
       "authors": [
         "claude"
       ],
@@ -453,12 +453,12 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 262,
+        "startLine": 273,
         "startCol": 3,
-        "endLine": 281,
+        "endLine": 292,
         "endCol": 3
       },
-      "hash": "550d86a31eab5832"
+      "hash": "e6c29477277d03e6"
     },
     "auth-20261029-009": {
       "id": "auth-20261029-009",
@@ -471,7 +471,7 @@
         "ergonomics"
       ],
       "title": "No cross-tab auth signalling",
-      "body": "Resolved: HestiaClient broadcasts only \"changed\" on hestia:auth:\u003cbaseUrl\u003e; receivers re-run auth.session(). applyingRemoteAuth prevents ping-pong and claims are never broadcast.\nLogout in tab A revokes the session id (blocklist) but tab B only learns at\nits next heartbeat (up to 5 min) or 401. Login in tab A is never seen by\ntab B. Proposal: post \"changed\" on a BroadcastChannel (name scoped to\nbaseUrl) after login/logout and, on receipt, re-run auth.session(). The\nserver stays the source of truth: never broadcast claims. Do not post from\nthe handler of a received message (ping-pong).\n",
+      "body": "Resolved: HestiaClient broadcasts only \"changed\" on hestia:auth:\u003cbaseUrl\u003e; receivers re-run auth.session(). applyingRemoteAuth prevents ping-pong and claims are never broadcast.\nLogout in tab A revokes the session id (blocklist) but tab B only learns at\nits next heartbeat (up to 5 min) or 401. Login in tab A is never seen by\ntab B. Proposal: post \"changed\" on a BroadcastChannel (name scoped to\nbaseUrl) after login/logout and, on receipt, re-run auth.session(). The\nserver stays the source of truth: never broadcast claims. Do not post from\nthe handler of a received message (ping-pong).",
       "authors": [
         "claude"
       ],
@@ -480,12 +480,12 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 203,
+        "startLine": 214,
         "startCol": 3,
-        "endLine": 216,
+        "endLine": 227,
         "endCol": 3
       },
-      "hash": "627d3897b1eaf08f"
+      "hash": "ddb86e9f4428dbad"
     },
     "auth-20261029-010": {
       "id": "auth-20261029-010",
@@ -1596,6 +1596,21 @@
       },
       "hash": "8a3de110cd72163f"
     },
+    "o43rr0": {
+      "id": "o43rr0",
+      "category": "issue",
+      "status": "open",
+      "title": "Creating a client leaks open handles that prevent graceful shutdown",
+      "body": "once a client is created, it blocks the process from exiting, while this is\nfine in the browser, on node it means that applications will suspend\nindefinitely after completing it's main routine.\nWe should figure out where the hold up is to either eliminate it or provide\nmanual controls such as HestiaClient.release() or HestiaClient.close()\nKey areas to check are the notification streams, keep alive connections or\nheartbeats;",
+      "location": {
+        "file": "client/packages/core/container.ts",
+        "startLine": 54,
+        "startCol": 3,
+        "endLine": 62,
+        "endCol": 3
+      },
+      "hash": "d25367e964f20094"
+    },
     "org-20260821-001": {
       "id": "org-20260821-001",
       "category": "todo",
@@ -2275,12 +2290,27 @@
       },
       "hash": "19e7fd324dcbbdce"
     },
+    "w1k50b": {
+      "id": "w1k50b",
+      "category": "issue",
+      "status": "open",
+      "title": "Duplicated properties",
+      "body": "The systems notifications schema duplicates created at which is already captured in\ndocument metadata.",
+      "location": {
+        "file": "core/system/notifications/model/notifications.schema.model.go",
+        "startLine": 40,
+        "startCol": 3,
+        "endLine": 43,
+        "endCol": 3
+      },
+      "hash": "e7842422d208d4b6"
+    },
     "worb9o": {
       "id": "worb9o",
       "category": "issue",
       "status": "open",
       "title": "Weak Authentication State persistence",
-      "body": "Opening two tabs on the same browser client causes the user to be\ndeauthenticated\n",
+      "body": "Opening two tabs on the same browser client causes the user to be\ndeauthenticated",
       "location": {
         "file": "client/packages/core/container.ts",
         "startLine": 47,
@@ -2288,7 +2318,7 @@
         "endLine": 50,
         "endCol": 3
       },
-      "hash": "d8cc8ce9c8fdf25d"
+      "hash": "b15d13dce96fd4b0"
     },
     "z3g2cp": {
       "id": "z3g2cp",
@@ -2314,12 +2344,13 @@
       "hash": "46a0039f89e7b6e3"
     },
     "client/packages/core/container.ts": {
-      "hash": "bd11471b3d90e471",
+      "hash": "0861da901a91c787",
       "noteIds": [
         "auth-20261029-006",
         "auth-20261029-007",
         "auth-20261029-008",
         "auth-20261029-009",
+        "o43rr0",
         "worb9o"
       ]
     },
@@ -3718,7 +3749,10 @@
       "hash": "1c92152578adbf15"
     },
     "core/system/notifications/model/notifications.schema.model.go": {
-      "hash": "b9632b42a8c1d13f"
+      "hash": "100d998d3bf599e0",
+      "noteIds": [
+        "w1k50b"
+      ]
     },
     "core/system/notifications/model/outputs.go": {
       "hash": "61ce851d03182edd"

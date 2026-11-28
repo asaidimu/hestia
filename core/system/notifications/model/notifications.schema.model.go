@@ -38,6 +38,11 @@ type SystemNotificationsMetadata struct {
 	Version   float64 `anansi:"version,required=true" json:"version"`
 }
 
+// @note #w1k50b issue : Duplicated properties
+//
+// The systems notifications schema duplicates created at which is already captured in
+// document metadata.
+
 type SystemNotifications struct {
 	document.DocumentModel
 	Actions   []NotificationAction         `anansi:"actions,required=false,omitempty" json:"actions,omitempty"`

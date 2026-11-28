@@ -51,6 +51,17 @@ interface AuthState {
  * deauthenticated
  */
 
+/*
+ * @note #o43rr0 issue : Creating a client leaks open handles that prevent graceful shutdown
+ *
+ * once a client is created, it blocks the process from exiting, while this is
+ * fine in the browser, on node it means that applications will suspend
+ * indefinitely after completing it's main routine.
+ * We should figure out where the hold up is to either eliminate it or provide
+ * manual controls such as HestiaClient.release() or HestiaClient.close()
+ * Key areas to check are the notification streams, keep alive connections or
+ * heartbeats;
+ */
 export class HestiaClient {
   readonly store: ReactiveDataStore<AuthState>;
   readonly client: Transport;
