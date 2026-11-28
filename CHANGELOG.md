@@ -1,3 +1,10 @@
+# [1.17.0](https://github.com/asaidimu/hestia/compare/v1.16.3...v1.17.0) (2026-11-28)
+
+
+### Features
+
+* **blobs:** support HTTP byte ranges on downloads ([8e1475e](https://github.com/asaidimu/hestia/commit/8e1475ed22428a3657d8a4f4fde92953e4167574))
+
 ## [1.16.3](https://github.com/asaidimu/hestia/compare/v1.16.2...v1.16.3) (2026-11-12)
 
 
