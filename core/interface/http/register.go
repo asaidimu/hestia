@@ -630,6 +630,15 @@ func locationHeader(intent abstract.Verb, doc data.Documenter, httpPath string) 
         return nil
 }
 
+// @note #perf-20261129-003 issue : HTTP serialization re-sanitizes an already-sanitized result
+// @see #perf-20261129-002
+//
+// The sanitization dispatcher has already replaced res.Document with a clone.
+// Calling Sanitize() again here deep-copies it once more and leaves this clone
+// unreleased: Result.Release() runs after the response is written and only
+// sees the dispatcher's clone. Reuse the sanitized document or release the old
+// clone explicitly when replacing it.
+
 func serializeOutputField(result *abstract.Result, output *definition.Schema, intent abstract.Verb, httpPath string) (Response, bool) {
         status := createStatus(intent)
 

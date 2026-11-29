@@ -17,11 +17,13 @@ import (
 )
 
 type stubProvider struct {
-	info *updater.UpdateInfo
-	err  error
+	info   *updater.UpdateInfo
+	err    error
+	checks int
 }
 
 func (p *stubProvider) CheckForUpdate(ctx context.Context, currentVersion string) (*updater.UpdateInfo, error) {
+	p.checks++
 	return p.info, p.err
 }
 
@@ -345,6 +347,41 @@ func TestSystemdApplyUpToDateDoesNothing(t *testing.T) {
 	}
 	if string(got) != "old-binary" {
 		t.Fatalf("executable must not change when up to date: got %q", got)
+	}
+}
+
+// TestSystemdApplyStagedBinarySkipsReleaseCheck verifies that applying a staged
+// update is purely local. A GitHub timeout during apply used to fail even when
+// the binary was already downloaded and verified, because verifyApplyReady
+// called PrepareUpdate (and therefore CheckForUpdate) in SystemdMode.
+func TestSystemdApplyStagedBinarySkipsReleaseCheck(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	exePath := filepath.Join(t.TempDir(), "hestia")
+	if err := os.WriteFile(exePath, []byte("old-binary"), 0755); err != nil {
+		t.Fatalf("seed executable: %v", err)
+	}
+
+	provider := &stubProvider{info: &updater.UpdateInfo{
+		Version:  "1.2.0",
+		Checksum: "sha256:d551e7e4f06f7d6bc7f9ad6828eb6e00e780dbe60a8adda40186c432495d0b24",
+	}}
+	svc, _ := newSystemdService(t, provider, "1.0.0", dataDir, exePath)
+	if _, err := svc.Stage(ctx, nil, nil); err != nil {
+		t.Fatalf("stage: %v", err)
+	}
+	if !svc.updater.HasPreparedUpdate() {
+		t.Fatal("expected prepared update binary")
+	}
+	checksAfterStage := provider.checks
+
+	// Simulate the release provider being unreachable at apply time.
+	provider.err = errors.New("releases/latest: context deadline exceeded")
+	if err := svc.verifyApplyReady(ctx); err != nil {
+		t.Fatalf("apply must use the staged binary without re-checking the provider: %v", err)
+	}
+	if provider.checks != checksAfterStage {
+		t.Fatalf("apply contacted the provider %d time(s); want 0 additional checks", provider.checks-checksAfterStage)
 	}
 }
 

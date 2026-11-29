@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-28T19:28:18.520069471Z",
+  "generatedAt": "2026-11-29T00:03:40.890947245Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -1761,15 +1761,95 @@
         "correctness"
       ],
       "title": "BuildInputDocument uses unnecessary JSON round-trip",
-      "body": "BuildInputDocument manually constructs a JSON string by marshaling each\nfield, concatenating into a JSON object, then parsing it back into a\ndocument via pool.FromJSON. This is:\n\n1. Wasteful: marshal Go values → JSON bytes → concatenate → parse JSON\n2. Incorrect for bytes: json.Marshal([]byte) base64-encodes, double-encoding\n3. Error-prone: manual JSON construction can produce invalid JSON\n\nThe anansi Document has direct Set* methods:\n\n     doc, _ := pool.New()\n     doc.SetString(\"arguments.name\", value)\n     doc.SetBytes(\"payload\", req.Body)\n\nThis should populate fields directly without JSON:\n 1. pool.New() to get an empty document\n 2. For context: iterate input.ContextFields(), set each from req.Headers\n    via contextHeaderCandidates\n 3. For arguments: iterate input.Arguments(), set each from req.PathParams\n 4. For modifiers: iterate input.Modifiers(), set each from req.Query\n 5. For payload: if bytes, doc.SetBytes(); if JSON, use DecodeJSONField\n\nNote: Do NOT duplicate JSON decode logic. The anansi decoder (go-anansi/\ncore/encoding/json) is already optimized. Use DecodeJSONField for JSON\npayloads — it decodes a single field directly into the document without\nbuilding an intermediate JSON object.\n\nImpact:\n- Eliminates marshal/parse round-trip (2x CPU savings)\n- Eliminates base64 encoding for byte payloads (33% memory savings)\n- Eliminates intermediate JSON buffer allocation\n- For IoT/HFT: Critical for reducing per-request latency\n\nResolution: Rewrite BuildInputDocument to use pool.New() and doc.Set*()\nmethods directly, using DecodeJSONField only for JSON payload types.\ncontextHeaderCandidates returns the deterministic candidate list for\nlifting a declared context field from request headers, most specific\nstandard form first: \"content_type\" → [\"Content-Type\", \"X-Content-Type\"].\nThe standard spelling wins when a client supplies both; the X-prefixed\nform covers custom transport headers like X-Session-ID. Matching is done\ncase-insensitively by requestHeaderValue.\n",
+      "body": "BuildInputDocument manually constructs a JSON string by marshaling each\nfield, concatenating into a JSON object, then parsing it back into a\ndocument via pool.FromJSON. This is:\n\n1. Wasteful: marshal Go values → JSON bytes → concatenate → parse JSON\n2. Incorrect for bytes: json.Marshal([]byte) base64-encodes, double-encoding\n3. Error-prone: manual JSON construction can produce invalid JSON\n\nThe anansi Document has direct Set* methods:\n\n     doc, _ := pool.New()\n     doc.SetString(\"arguments.name\", value)\n     doc.SetBytes(\"payload\", req.Body)\n\nThis should populate fields directly without JSON:\n 1. pool.New() to get an empty document\n 2. For context: iterate input.ContextFields(), set each from req.Headers\n    via contextHeaderCandidates\n 3. For arguments: iterate input.Arguments(), set each from req.PathParams\n 4. For modifiers: iterate input.Modifiers(), set each from req.Query\n 5. For payload: if bytes, doc.SetBytes(); if JSON, use DecodeJSONField\n\nNote: Do NOT duplicate JSON decode logic. The anansi decoder (go-anansi/\ncore/encoding/json) is already optimized. Use DecodeJSONField for JSON\npayloads — it decodes a single field directly into the document without\nbuilding an intermediate JSON object.\n\nImpact:\n- Eliminates marshal/parse round-trip (2x CPU savings)\n- Eliminates base64 encoding for byte payloads (33% memory savings)\n- Eliminates intermediate JSON buffer allocation\n- For IoT/HFT: Critical for reducing per-request latency\n\nResolution: Rewrite BuildInputDocument to use pool.New() and doc.Set*()\nmethods directly, using DecodeJSONField only for JSON payload types.\nAny fix must also replace both FromJSON call sites with the canonical codec\nAPI; current go-anansi main removes pool.FromJSON entirely.\ncontextHeaderCandidates returns the deterministic candidate list for\nlifting a declared context field from request headers, most specific\nstandard form first: \"content_type\" → [\"Content-Type\", \"X-Content-Type\"].\nThe standard spelling wins when a client supplies both; the X-prefixed\nform covers custom transport headers like X-Session-ID. Matching is done\ncase-insensitively by requestHeaderValue.",
+      "references": [
+        "#perf-20261129-004"
+      ],
       "location": {
         "file": "core/interface/http/doc.go",
         "startLine": 46,
         "startCol": 3,
-        "endLine": 91,
+        "endLine": 94,
         "endCol": 3
       },
-      "hash": "ebc65670d371eaa0"
+      "hash": "a5e4a60554c961dc"
+    },
+    "perf-20261129-001": {
+      "id": "perf-20261129-001",
+      "category": "issue",
+      "status": "open",
+      "title": "Input validation materializes the whole document into a map",
+      "body": "ValidateInputDocument calls doc.ToMap() solely to feed ValidateLoose, which\ndeep-copies every parsed field out of the typed container on every request.\nCurrent go-anansi exposes definition.ContainerValidator.ValidateLoose with\nDocument.AsContainer(), which validates container-backed documents without\nbuilding a map. Hestia still pins v8.10.3; upgrade before switching.",
+      "references": [
+        "#perf-20260821-004",
+        "#perf-20261129-004"
+      ],
+      "location": {
+        "file": "core/runtime/dispatch/input.go",
+        "startLine": 138,
+        "startCol": 3,
+        "endLine": 146,
+        "endCol": 3
+      },
+      "hash": "733ac8271abb6a2f"
+    },
+    "perf-20261129-002": {
+      "id": "perf-20261129-002",
+      "category": "issue",
+      "status": "open",
+      "title": "Result documents are sanitized and cloned twice",
+      "body": "This dispatcher replaces res.Document with a Sanitize() clone, then the\nHTTP serializer calls Sanitize() again in serializeOutputField. In anansi\nv8.10.3 Sanitize() deep-copies even when no sanitizer applies, and\nResult.Release() only releases the clone currently stored in res.Document.\nThe original result document and the HTTP clone are never returned to the\npool. Sanitize once and transfer ownership explicitly.",
+      "references": [
+        "#perf-20261129-003",
+        "#perf-20261129-004"
+      ],
+      "location": {
+        "file": "core/runtime/sanitization-dispatcher.go",
+        "startLine": 89,
+        "startCol": 3,
+        "endLine": 98,
+        "endCol": 3
+      },
+      "hash": "e129588c834a5aaf"
+    },
+    "perf-20261129-003": {
+      "id": "perf-20261129-003",
+      "category": "issue",
+      "status": "open",
+      "title": "HTTP serialization re-sanitizes an already-sanitized result",
+      "body": "The sanitization dispatcher has already replaced res.Document with a clone.\nCalling Sanitize() again here deep-copies it once more and leaves this clone\nunreleased: Result.Release() runs after the response is written and only\nsees the dispatcher's clone. Reuse the sanitized document or release the old\nclone explicitly when replacing it.",
+      "references": [
+        "#perf-20261129-002"
+      ],
+      "location": {
+        "file": "core/interface/http/register.go",
+        "startLine": 632,
+        "startCol": 3,
+        "endLine": 639,
+        "endCol": 3
+      },
+      "hash": "071cefb3f8364606"
+    },
+    "perf-20261129-004": {
+      "id": "perf-20261129-004",
+      "category": "observation",
+      "status": "open",
+      "title": "Persisted messages round-trip through a struct twice",
+      "body": "A request arrives as an envelope-shaped document, is bound into a DTO struct\nhere, transformed into a domain model struct, re-walked into a persisted\ndocument by anansi's FromStruct, bound back into the model struct on read,\nprojected into another struct, then re-walked into a result document by\nmodel.Document(). The domain and projection work is real (password hashing,\ndefaults, IDs, excluding secrets), but the repeated struct-to-document walks\nand the envelope/validation copies are avoidable.",
+      "references": [
+        "#perf-20260821-004",
+        "#perf-20261129-001",
+        "#perf-20261129-002",
+        "#perf-20261129-003"
+      ],
+      "location": {
+        "file": "core/runtime/dispatch/bind.go",
+        "startLine": 37,
+        "startCol": 3,
+        "endLine": 49,
+        "endCol": 3
+      },
+      "hash": "33a87fb7a798030b"
     },
     "qhx9r0": {
       "id": "qhx9r0",
@@ -2981,7 +3061,7 @@
       "hash": "c223742ae14470a9"
     },
     "core/interface/http/doc.go": {
-      "hash": "9d2b6c8e70b79fa4",
+      "hash": "432f8673cc21d96e",
       "noteIds": [
         "perf-20260821-004"
       ]
@@ -3007,10 +3087,11 @@
       ]
     },
     "core/interface/http/register.go": {
-      "hash": "8b2d878ff9ffe014",
+      "hash": "01ffb7d451ec8137",
       "noteIds": [
         "blob-20261029-003",
-        "mem-20260821-003"
+        "mem-20260821-003",
+        "perf-20261129-003"
       ]
     },
     "core/interface/http/register_test.go": {
@@ -3224,7 +3305,10 @@
       "hash": "6be7f2021e6b70ac"
     },
     "core/runtime/dispatch/bind.go": {
-      "hash": "d1404bd1b12de085"
+      "hash": "2bfc007380aa7899",
+      "noteIds": [
+        "perf-20261129-004"
+      ]
     },
     "core/runtime/dispatch/dispatch.go": {
       "hash": "9c9832cf11af6dcd"
@@ -3236,7 +3320,10 @@
       "hash": "30a3a3bdae2070eb"
     },
     "core/runtime/dispatch/input.go": {
-      "hash": "b9fb888bfa0e2eb8"
+      "hash": "4572bdfef7ee0841",
+      "noteIds": [
+        "perf-20261129-001"
+      ]
     },
     "core/runtime/dispatch/link.go": {
       "hash": "50bf792081d2c1bd"
@@ -3391,7 +3478,10 @@
       "hash": "98933e4f6f3f145a"
     },
     "core/runtime/sanitization-dispatcher.go": {
-      "hash": "5eadf08ca4eaa6a0"
+      "hash": "24f08dc97f6ffc32",
+      "noteIds": [
+        "perf-20261129-002"
+      ]
     },
     "core/runtime/sanitization_stream_test.go": {
       "hash": "da4284f6c42ebb11"

@@ -136,6 +136,16 @@ func getDocValidator(s *definition.Schema) (*definition.DocumentValidator, error
 	return v, nil
 }
 
+// @note #perf-20261129-001 issue : Input validation materializes the whole document into a map
+// @see #perf-20260821-004
+// @see #perf-20261129-004
+//
+// ValidateInputDocument calls doc.ToMap() solely to feed ValidateLoose, which
+// deep-copies every parsed field out of the typed container on every request.
+// Current go-anansi exposes definition.ContainerValidator.ValidateLoose with
+// Document.AsContainer(), which validates container-backed documents without
+// building a map. Hestia still pins v8.10.3; upgrade before switching.
+
 func ValidateInputDocument(s *definition.Schema, doc data.Documenter) ([]common.Issue, bool) {
 	if s == nil {
 		return nil, true

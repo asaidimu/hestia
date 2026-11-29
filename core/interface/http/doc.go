@@ -48,6 +48,7 @@ func requestHeaderValue(headers map[string][]string, name string) (string, bool)
 // @status=open
 // @priority=P0
 // @tags=#performance,#correctness
+// @see #perf-20261129-004
 //
 // BuildInputDocument manually constructs a JSON string by marshaling each
 // field, concatenating into a JSON object, then parsing it back into a
@@ -84,6 +85,8 @@ func requestHeaderValue(headers map[string][]string, name string) (string, bool)
 //
 // Resolution: Rewrite BuildInputDocument to use pool.New() and doc.Set*()
 // methods directly, using DecodeJSONField only for JSON payload types.
+// Any fix must also replace both FromJSON call sites with the canonical codec
+// API; current go-anansi main removes pool.FromJSON entirely.
 // contextHeaderCandidates returns the deterministic candidate list for
 // lifting a declared context field from request headers, most specific
 // standard form first: "content_type" → ["Content-Type", "X-Content-Type"].

@@ -35,6 +35,20 @@ func Handle[TIn any](fn Handler[TIn]) abstract.MessageHandler {
         }
 }
 
+// @note #perf-20261129-004 observation : Persisted messages round-trip through a struct twice
+// @see #perf-20260821-004
+// @see #perf-20261129-001
+// @see #perf-20261129-002
+// @see #perf-20261129-003
+//
+// A request arrives as an envelope-shaped document, is bound into a DTO struct
+// here, transformed into a domain model struct, re-walked into a persisted
+// document by anansi's FromStruct, bound back into the model struct on read,
+// projected into another struct, then re-walked into a result document by
+// model.Document(). The domain and projection work is real (password hashing,
+// defaults, IDs, excluding secrets), but the repeated struct-to-document walks
+// and the envelope/validation copies are avoidable.
+
 // HandleDocument wraps a handler that returns a document model, binding and
 // releasing the input document exactly once. If fn returns a nil model (without
 // error), the result is nil — useful for write operations that produce no output.

@@ -87,6 +87,17 @@ func featureScope(msgName string) string {
         return ""
 }
 
+// @note #perf-20261129-002 issue : Result documents are sanitized and cloned twice
+// @see #perf-20261129-003
+// @see #perf-20261129-004
+//
+// This dispatcher replaces res.Document with a Sanitize() clone, then the
+// HTTP serializer calls Sanitize() again in serializeOutputField. In anansi
+// v8.10.3 Sanitize() deep-copies even when no sanitizer applies, and
+// Result.Release() only releases the clone currently stored in res.Document.
+// The original result document and the HTTP clone are never returned to the
+// pool. Sanitize once and transfer ownership explicitly.
+
 // sanitizeResult sanitizes all documents in a result using the context's scope.
 func sanitizeResult(res *abstract.Result, ctx context.Context) {
         if res.Document != nil {

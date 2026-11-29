@@ -516,12 +516,19 @@ func (s *UpdatesService) verifyApplyReady(ctx context.Context) error {
 	if s.updater == nil {
 		return fmt.Errorf("updater not configured")
 	}
-	if !s.systemd {
-		if !s.updater.HasPreparedUpdate() {
-			return fmt.Errorf("nothing staged to apply")
-		}
+	// Apply is a local operation: verify the binary that is already staged.
+	// Calling PrepareUpdate here would re-check the release provider on the
+	// apply path, so a GitHub timeout could block an update that was already
+	// downloaded and verified. Check/stage remains the only network phase.
+	if s.updater.HasPreparedUpdate() {
 		return s.verifyStagedBinary(ctx)
 	}
+	if !s.systemd {
+		return fmt.Errorf("nothing staged to apply")
+	}
+	// SystemdMode historically prepared a release on demand when apply was
+	// invoked with nothing staged. Keep that fallback, but only when there is
+	// no staged binary to verify.
 	if _, err := s.updater.PrepareUpdate(ctx); err != nil {
 		return err
 	}
