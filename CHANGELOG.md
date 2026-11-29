@@ -1,3 +1,10 @@
+## [1.17.2](https://github.com/asaidimu/hestia/compare/v1.17.1...v1.17.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **updates:** skip release check when applying a staged binary ([37f2d18](https://github.com/asaidimu/hestia/commit/37f2d18a33ed62d58dfb86278bba7c83d867e135))
+
 ## [1.17.1](https://github.com/asaidimu/hestia/compare/v1.17.0...v1.17.1) (2026-11-28)
 
 
