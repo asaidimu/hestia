@@ -1,24 +1,31 @@
 package main
 
 import (
+	"embed"
 	"log"
 
 	hestia "github.com/asaidimu/hestia/core"
 	hestiasqlite "github.com/asaidimu/hestia/core/persistence/sqlite"
+	"github.com/asaidimu/hestia/core/runtime"
 	"github.com/asaidimu/hestia/utils/wails"
-
-	wailsruntime "github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+//go:embed all:frontend/dist
+var assets embed.FS
+
 func main() {
+	// Boot Hestia before constructing the adapter: anansi's document factory and
+	// the dispatcher chain are configured during Setup.
 	app, err := hestia.Setup(hestia.SetupConfig{
-		ProjectName:        "wails-demo-app",
+		ProjectName:        "hestia-wails-test",
 		PersistenceFactory: hestiasqlite.Default(""),
-		ForceBootstrapped:  true,
-		AdminEmail:         "admin@test.local",
-		AdminPassword:      "password123",
+		// Desktop apps are single-user and loopback-only: opt out of the
+		// server-only authorization/rate-limit links explicitly.
+		Mode:              runtime.RunModeLocal,
+		ForceBootstrapped: true,
+		AdminEmail:        "admin@test.local",
+		AdminPassword:     "password123",
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -33,18 +40,30 @@ func main() {
 		Registrations: app.Registrations(),
 	})
 
-	err = wailsruntime.Run(&options.App{
-		Title:  "Hestia Wails Test",
-		Width:  1024,
-		Height: 768,
-		AssetServer: &assetserver.Options{
-			Handler: adapter.Handler(),
+	desktop := application.New(application.Options{
+		Name:        "Hestia Wails Test",
+		Description: "Hestia Wails v3 test application",
+		Services: []application.Service{
+			application.NewService(wails.NewV3Service(adapter)),
 		},
-		Bind: []any{
-			adapter,
+		Assets: application.AssetOptions{
+			Handler:    application.AssetFileServerFS(assets),
+			Middleware: wails.V3RouteMiddleware(adapter),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
-	if err != nil {
+
+	desktop.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "Hestia Wails Test",
+		Width:            1200,
+		Height:           800,
+		BackgroundColour: application.NewRGB(27, 38, 50),
+		URL:              "/",
+	})
+
+	if err := desktop.Run(); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -436,6 +436,7 @@ func (a *Application) Reset(cfg *runtime.Config, version string) {
 
 	mod := system.New(cfg, a.Dispatcher(), dispatch.SystemOptions{
 		Logger:            a.Loggers.File,
+		RunMode:           cfg.RunMode,
 		AdminEmail:        cfg.AdminEmail,
 		AdminPassword:     cfg.AdminPassword,
 		ForceBootstrapped: cfg.ForceBootstrapped,

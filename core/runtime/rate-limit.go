@@ -1,7 +1,7 @@
 // @note #arch-20260821-004 issue : Separate rate store instances per dispatcher
 // @status resolved
-// @priority=P2
-// @tags=#arch,#duplication
+// @priority medium
+// @tags #arch #duplication
 // @assignee opencode
 // @see #arch-20260821-003
 // Shared single ratestore.InMemoryStore between RateLimitDispatcher and ThrottleDispatcher via ProviderSet.RateStore. Created once in DispatcherChain, closed on Stop().

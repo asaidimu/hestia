@@ -31,11 +31,20 @@ import { HestiaClient, WailsTransport } from "@asaidimu/hestia"
 // HTTP mode (browser/node)
 const api = new HestiaClient({ baseUrl: "http://localhost:8070" })
 
-// Wails desktop mode — same API, different transport
+// Wails v3 desktop mode — pass the generated service binding and Events API.
+// Wails v3 has no window.go/window.runtime globals.
+import * as HestiaService from "./bindings/github.com/asaidimu/hestia/utils/wails/v3service.js"
+
 const desktop = new HestiaClient({
-  transport: new WailsTransport(),
+  baseUrl: "http://wails.local", // blob/stream HTTP paths
+  transport: new WailsTransport({
+    bindings: {
+      Dispatch: (req) => HestiaService.Dispatch(req as any) as any,
+    },
+    baseUrl: "http://wails.local",
+  }),
 })
-// Now api.auth.login(), api.users.find(), etc. call Go directly
+// Now desktop.auth.login(), desktop.users.find(), etc. call Go directly
 
 // Login as admin
 const { token, user } = await api.auth.login("admin@test.local", "password123")

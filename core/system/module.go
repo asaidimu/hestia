@@ -509,86 +509,95 @@ func (m *SystemModule) registerExistingDocumentHandlers(ctx context.Context) err
 	return nil
 }
 
-func (m *SystemModule) DispatcherChain(next abstract.Dispatcher) abstract.Dispatcher {
+// canonicalChainEntries builds the mode-specific, security-critical links.
+// Remote keeps the server chain; local replaces the server-only authorization
+// and limiter links with an explicit local identity link.
+func (m *SystemModule) canonicalChainEntries() []runtime.LinkEntry {
 	if m.providers.RateStore == nil {
 		m.providers.RateStore = ratestore.New()
 	}
-	sharedRateStore := m.providers.RateStore
-	rateLimitLookup := func(op string) *runtime.RateLimitPolicy {
-		if m.providers.LivePolicies == nil {
-			return nil
-		}
-		p, ok := m.providers.LivePolicies.Get(":" + op)
-		if !ok || p == nil {
-			return nil
-		}
-		return p.RateLimit
-	}
 
-	throttleLookup := func(op string) *runtime.ThrottlePolicy {
-		if m.providers.LivePolicies == nil {
-			return nil
-		}
-		p, ok := m.providers.LivePolicies.Get(":" + op)
-		if !ok || p == nil {
-			return nil
-		}
-		return p.Throttle
-	}
-
-	// Chain order: recovery (via LocalDispatcher) → sanitization → bootstrap → secure → ... → audit
-	// Recovery is outermost (built into LocalDispatcher). Sanitization sets the
-	// scope context and sanitizes outgoing documents for all downstream links.
-	// The composition order is validated data (runtime.DefaultChainOrder,
-	// audit A-2): embedder mutations via DispatcherChainFunc go through a
-	// GuardedChainEditor and the final chain is validated — an invalid
-	// chain is discarded and the canonical order is built instead
-	// (fail closed), with the violation logged.
-	// @note #err-20261103-3 issue : Authorization and limiter denials never reach the audit collection
-	// @status open
-	// @priority high
-	// @tags #audit #security #observability
-	// @created 2026-11-03
-	// @author ai-code-reviewer
-	// @see #err-20261103-7
-	//
-	// The audit link sits innermost, so secure/ratelimit/throttle rejections
-	// short-circuit before it and are recorded only as Warn lines in the zap
-	// log, not in the queryable audit store. SecureDispatcher has no logger of
-	// its own either. Moving audit above secure, or adding a dedicated denial
-	// audit path, would close the compliance gap the platform guide already
-	// flags (skills/references/platform-guide.md).
-	canonicalEntries := []runtime.LinkEntry{
+	entries := []runtime.LinkEntry{
 		{Name: "sanitization", Link: runtime.NewSanitizationDispatcher(nil)},
 		{Name: "bootstrap", Link: runtime.NewBootstrapDispatcher(nil, m.disp, func() bool { return m.bootstrapped })},
-		{Name: "secure", Link: runtime.NewSecureDispatcher(nil, m.providers.PermMgr, m.providers.AccessCtrl)},
-		{Name: "ratelimit", Link: runtime.NewRateLimitDispatcher(rateLimitLookup, sharedRateStore, m.opts.Logger)},
-		{Name: "throttle", Link: runtime.NewThrottleDispatcher(throttleLookup, m.disp, m.opts.Logger, sharedRateStore)},
-		{Name: "tenant", Link: runtime.NewTenantDispatcher(nil, func(ctx context.Context) string {
+	}
+
+	if m.opts.RunMode.IsLocal() {
+		localUserID := m.opts.LocalUserID
+		if localUserID == "" {
+			localUserID = m.adminUserID
+		}
+		entries = append(entries, runtime.LinkEntry{
+			Name: "localIdentity",
+			Link: runtime.NewLocalIdentityDispatcher(nil, localUserID, m.cfg.AdminEmail, ""),
+		})
+	} else {
+		sharedRateStore := m.providers.RateStore
+		rateLimitLookup := func(op string) *runtime.RateLimitPolicy {
+			if m.providers.LivePolicies == nil {
+				return nil
+			}
+			p, ok := m.providers.LivePolicies.Get(":" + op)
+			if !ok || p == nil {
+				return nil
+			}
+			return p.RateLimit
+		}
+		throttleLookup := func(op string) *runtime.ThrottlePolicy {
+			if m.providers.LivePolicies == nil {
+				return nil
+			}
+			p, ok := m.providers.LivePolicies.Get(":" + op)
+			if !ok || p == nil {
+				return nil
+			}
+			return p.Throttle
+		}
+		entries = append(entries,
+			runtime.LinkEntry{Name: "secure", Link: runtime.NewSecureDispatcher(nil, m.providers.PermMgr, m.providers.AccessCtrl)},
+			runtime.LinkEntry{Name: "ratelimit", Link: runtime.NewRateLimitDispatcher(rateLimitLookup, sharedRateStore, m.opts.Logger)},
+			runtime.LinkEntry{Name: "throttle", Link: runtime.NewThrottleDispatcher(throttleLookup, m.disp, m.opts.Logger, sharedRateStore)},
+		)
+	}
+
+	entries = append(entries,
+		runtime.LinkEntry{Name: "tenant", Link: runtime.NewTenantDispatcher(nil, func(ctx context.Context) string {
 			if claims, ok := runtimecontext.ClaimsFromContext(ctx); ok {
 				return claims.TenantID
 			}
 			return ""
 		})},
-		{Name: "blob", Link: blobutil.NewDispatcherLink(m.providers.BlobSvc)},
-		{Name: "audit", Link: runtime.NewAuditDispatcherWithLogger(nil, m.providers.Audit, m.opts.Logger, m.providers.AuditBuffer)},
-	}
+		runtime.LinkEntry{Name: "blob", Link: blobutil.NewDispatcherLink(m.providers.BlobSvc)},
+		runtime.LinkEntry{Name: "audit", Link: runtime.NewAuditDispatcherWithLogger(nil, m.providers.Audit, m.opts.Logger, m.providers.AuditBuffer)},
+	)
+	return entries
+}
+
+func (m *SystemModule) DispatcherChain(next abstract.Dispatcher) abstract.Dispatcher {
+	// Recovery is outermost (built into LocalDispatcher). Sanitization sets the
+	// scope context and sanitizes outgoing documents for all downstream links.
+	// The composition order is validated data (runtime.CanonicalChainOrder,
+	// audit A-2): embedder mutations via DispatcherChainFunc go through a
+	// mode-aware GuardedChainEditor and the final chain is validated — an
+	// invalid chain is discarded and the canonical order is built instead
+	// (fail closed), with the violation logged.
+	canonicalEntries := m.canonicalChainEntries()
 	chain := runtime.NewDispatcherChain(canonicalEntries...)
 	devMode := os.Getenv("HESTIA_DEV") != "" || os.Getenv("CI") != ""
 	if m.opts.DispatcherChainFunc != nil {
 		if devMode {
 			m.opts.DispatcherChainFunc(chain)
 		} else {
-			guarded := runtime.NewGuardedChainEditor(chain)
+			guarded := runtime.NewGuardedChainEditorForMode(chain, m.opts.RunMode)
 			m.opts.DispatcherChainFunc(guarded)
 			if violations := guarded.Violations(); len(violations) > 0 {
 				chain = m.failClosedChain(canonicalEntries, violations)
 			}
-			if err := chain.Validate(); err != nil {
+			if err := chain.ValidateForMode(m.opts.RunMode); err != nil {
 				chain = m.failClosedChain(canonicalEntries, []string{err.Error()})
 			}
 		}
-	} else if err := chain.Validate(); err != nil {
+	} else if err := chain.ValidateForMode(m.opts.RunMode); err != nil {
 		// Even the canonical construction must validate (defense in depth).
 		chain = m.failClosedChain(canonicalEntries, []string{err.Error()})
 	}

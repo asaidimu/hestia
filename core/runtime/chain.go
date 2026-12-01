@@ -7,9 +7,9 @@ import (
 	"github.com/asaidimu/hestia/core/abstract"
 )
 
-// DefaultChainOrder is the canonical, security-relevant composition order of
-// the dispatcher chain (audit A-2). One HTTP message crosses exactly these
-// links, outermost first:
+// DefaultChainOrder is the canonical, security-relevant composition order for
+// RunModeRemote (audit A-2). One HTTP message crosses exactly these links,
+// outermost first:
 //
 //	sanitization → bootstrap → secure → ratelimit → throttle → tenant → blob → audit → terminal
 //
@@ -25,12 +25,22 @@ import (
 //     executes; audit runs innermost so it records the post-tenant,
 //     post-blob picture of the request that the terminal actually sees.
 //
-// The order used to be encoded in exactly one function (and silently
-// mutable by embedders via DispatcherChainFunc). It is now validated data:
-// SystemModule.DispatcherChain runs Validate after embedder mutations and
-// fails closed — an invalid chain is discarded and the canonical order is
-// built instead (see GuardedChainEditor for the editor embedders receive,
-// which records violations instead of applying them silently).
+// LocalChainOrder is the canonical order for RunModeLocal. Desktop apps are
+// single-user and loopback-only, so server-only links (secure, ratelimit,
+// throttle) are absent. localIdentity injects the declared local user's claims
+// before tenant/blob/audit; the remaining links still protect data correctness
+// and per-user scoping.
+var LocalChainOrder = []string{
+	"sanitization",
+	"bootstrap",
+	"localIdentity",
+	"tenant",
+	"blob",
+	"audit",
+}
+
+// DefaultChainOrder is retained as the remote order for compatibility. New
+// code should use CanonicalChainOrder(mode) so the security posture is explicit.
 var DefaultChainOrder = []string{
 	"sanitization",
 	"bootstrap",
@@ -40,6 +50,14 @@ var DefaultChainOrder = []string{
 	"tenant",
 	"blob",
 	"audit",
+}
+
+// CanonicalChainOrder returns the security-critical link order for a run mode.
+func CanonicalChainOrder(mode RunMode) []string {
+	if mode.IsLocal() {
+		return LocalChainOrder
+	}
+	return DefaultChainOrder
 }
 
 // LinkEntry pairs a name with its DispatcherLink for position-based
@@ -124,17 +142,24 @@ func (c *DispatcherChain) has(name string) bool {
 	return false
 }
 
-// Validate checks the chain against the canonical composition order:
+// Validate checks the chain against the remote canonical composition order.
+func (c *DispatcherChain) Validate() error {
+	return c.ValidateForMode(RunModeRemote)
+}
+
+// ValidateForMode checks the chain against the canonical composition order for
+// the selected run mode:
 //
 //   - every name must be unique;
-//   - every security-critical canonical link must still be present
+//   - every security-critical canonical link for that mode must be present
 //     (removal is a violation, not a no-op);
 //   - the relative order of canonical links must be preserved — embedders
 //     may insert new links anywhere, but must not move secure behind
 //     ratelimit or audit out of its terminal-observer position.
 //
 // A nil return guarantees the chain is safe to Build.
-func (c *DispatcherChain) Validate() error {
+func (c *DispatcherChain) ValidateForMode(mode RunMode) error {
+	order := CanonicalChainOrder(mode)
 	seen := make(map[string]bool, len(c.links))
 	last := -1
 	for _, l := range c.links {
@@ -142,7 +167,7 @@ func (c *DispatcherChain) Validate() error {
 			return fmt.Errorf("dispatcher chain: duplicate link name %q", l.Name)
 		}
 		seen[l.Name] = true
-		if idx := slices.Index(DefaultChainOrder, l.Name); idx >= 0 {
+		if idx := slices.Index(order, l.Name); idx >= 0 {
 			if idx == last {
 				return fmt.Errorf("dispatcher chain: link %q appears twice", l.Name)
 			}
@@ -152,9 +177,9 @@ func (c *DispatcherChain) Validate() error {
 			last = idx
 		}
 	}
-	for _, name := range DefaultChainOrder {
+	for _, name := range order {
 		if !seen[name] {
-			return fmt.Errorf("dispatcher chain: missing security-critical link %q", name)
+			return fmt.Errorf("dispatcher chain: missing security-critical link %q in %s mode", name, mode.String())
 		}
 	}
 	return nil
@@ -164,18 +189,25 @@ func (c *DispatcherChain) Validate() error {
 // SystemOptions.DispatcherChainFunc (audit A-2). It enforces the extension
 // contract at mutation time instead of trusting the embedder:
 //
-//   - canonical links cannot be removed (Remove records a violation and
-//     leaves the chain untouched);
+//   - canonical links for the selected run mode cannot be removed (Remove
+//     records a violation and leaves the chain untouched);
 //   - new links must not shadow canonical names;
-//   - inserts at any position are allowed — Validate still re-checks the
-//     final composition.
+//   - inserts at any position are allowed — ValidateForMode still re-checks
+//     the final composition.
 type GuardedChainEditor struct {
 	chain      *DispatcherChain
+	order      []string
 	violations []string
 }
 
+// NewGuardedChainEditor returns an editor using the remote canonical order.
 func NewGuardedChainEditor(chain *DispatcherChain) *GuardedChainEditor {
-	return &GuardedChainEditor{chain: chain}
+	return NewGuardedChainEditorForMode(chain, RunModeRemote)
+}
+
+// NewGuardedChainEditorForMode returns an editor enforcing the mode's chain.
+func NewGuardedChainEditorForMode(chain *DispatcherChain, mode RunMode) *GuardedChainEditor {
+	return &GuardedChainEditor{chain: chain, order: CanonicalChainOrder(mode)}
 }
 
 // Violations returns the contract violations recorded so far.
@@ -184,7 +216,7 @@ func (g *GuardedChainEditor) Violations() []string {
 }
 
 func (g *GuardedChainEditor) InsertBefore(name string, newName string, link abstract.DispatcherLink) {
-	if slices.Contains(DefaultChainOrder, newName) {
+	if slices.Contains(g.order, newName) {
 		g.violations = append(g.violations, fmt.Sprintf("InsertBefore %q: name collides with a security-critical canonical link", newName))
 		return
 	}
@@ -192,17 +224,17 @@ func (g *GuardedChainEditor) InsertBefore(name string, newName string, link abst
 }
 
 func (g *GuardedChainEditor) InsertAfter(name string, newName string, link abstract.DispatcherLink) {
-	if slices.Contains(DefaultChainOrder, newName) {
+	if slices.Contains(g.order, newName) {
 		g.violations = append(g.violations, fmt.Sprintf("InsertAfter %q: name collides with a security-critical canonical link", newName))
 		return
 	}
 	g.chain.InsertAfter(name, newName, link)
 }
 
-// Remove of a canonical (security-critical) link is refused and recorded;
-// removal of embedder-added links is allowed.
+// Remove of a canonical (security-critical) link for the current run mode is
+// refused and recorded; removal of embedder-added links is allowed.
 func (g *GuardedChainEditor) Remove(name string) {
-	if slices.Contains(DefaultChainOrder, name) {
+	if slices.Contains(g.order, name) {
 		g.violations = append(g.violations, fmt.Sprintf("Remove %q: security-critical links cannot be removed", name))
 		return
 	}

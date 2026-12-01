@@ -555,7 +555,7 @@ No CVE database was consulted (no network in the audit sandbox); these are reaso
 | Go toolchain | `go 1.27rc1` (`go.mod:3`, CI pins `1.27.0-rc.1`) | a **release candidate** as the production/CI toolchain — no normal patch cadence, security fixes land in stable minors | pin a stable release the day it's out; until then accept explicitly |
 | `natefinch/lumberjack` | `v2.0.0+incompatible` | the 2019 pre-module line; misses years of rotation/cleanup fixes | bump to `v2.2.x` |
 | `wneessen/go-mail` | `v0.8.1` + `TLSOpportunistic` (S-21) | older minor + downgrade-to-plaintext posture | bump; `TLSRequired` default |
-| `wailsapp/wails/v2` | `v2.12.0` | desktop builds inherit WebView2/WebKit CVE surface | keep current; scope to `cmd/hestia-desktop` only |
+| `wailsapp/wails/v3` | `v3.1.0` | desktop builds inherit WebView2/WebKit CVE surface | upgraded from v2; scope to `examples/wails-test` only |
 | `mattn/go-sqlite3` | `v1.14.48` | cgo SQLite — generally fine; injection safety depends on go-anansi's compiler (S-17 note) | keep current; add parameterization test |
 | `valyala/fasthttp` | `v1.73.0` | current line, but all DoS knobs unset (S-8) and `RequestCtx`-as-context semantics underpin S-18/S-19 | configure; verify `Done()` |
 | Client `package.json` | `uuid ^14`, `typescript ^7` | ahead of widely-known stable majors — verify these are real, intentional pins | audit + lockfile review |

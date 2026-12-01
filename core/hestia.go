@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/asaidimu/go-anansi/v8/core/common"
 	"github.com/asaidimu/go-anansi/v8/core/persistence/base"
 	"github.com/asaidimu/go-anansi/v8/core/schema/definition"
 	"go.uber.org/zap"
@@ -143,18 +145,24 @@ func (a *Application) SeedPolicies() error {
 }
 
 type SetupConfig struct {
-	SessionSecret     string
-	DataDir           string
-	DBPath            string
-	LogPath           string
-	BlobsDir          string
-	ProjectName       string
-	Version           string
-	SelfUpdate        *runtime.SelfUpdateConfig
-	BcryptCost        int
-	SessionTTL        time.Duration
-	IdleTTL           time.Duration
-	RefreshTTL        time.Duration
+	SessionSecret string
+	DataDir       string
+	DBPath        string
+	LogPath       string
+	BlobsDir      string
+	ProjectName   string
+	Version       string
+	SelfUpdate    *runtime.SelfUpdateConfig
+	BcryptCost    int
+	SessionTTL    time.Duration
+	IdleTTL       time.Duration
+	RefreshTTL    time.Duration
+	// Mode selects the dispatcher-chain security posture. Empty means remote.
+	// Desktop/embedded apps must opt into runtime.RunModeLocal explicitly.
+	Mode runtime.RunMode
+	// LocalUserID overrides the identity used by local mode. Empty uses the
+	// seeded admin user.
+	LocalUserID       string
 	ForceBootstrapped bool
 	LogMaxSize        int
 	LogMaxAge         int
@@ -246,6 +254,9 @@ func (cfg SetupConfig) applyTo(conf *runtime.Config) {
 	if cfg.AppURL != "" {
 		conf.AppURL = cfg.AppURL
 	}
+	if cfg.Mode != "" {
+		conf.RunMode = cfg.Mode
+	}
 	if cfg.PersistenceFactory != nil {
 		conf.PersistenceFactory = cfg.PersistenceFactory
 	}
@@ -272,6 +283,9 @@ func Setup(cfg SetupConfig) (*Application, error) {
 	}
 	cfg.applyTo(conf)
 	if err := runtime.ApplyEnvOverrides(conf); err != nil {
+		return nil, err
+	}
+	if err := conf.RunMode.Validate(); err != nil {
 		return nil, err
 	}
 
@@ -314,6 +328,8 @@ func Setup(cfg SetupConfig) (*Application, error) {
 				cfg.OnReset()
 			}
 		},
+		RunMode:             conf.RunMode,
+		LocalUserID:         cfg.LocalUserID,
 		ForceBootstrapped:   forceBootstrapped,
 		Logger:              cfg.Logger,
 		DispatcherChainFunc: cfg.DispatcherChainFunc,
@@ -337,6 +353,21 @@ func Setup(cfg SetupConfig) (*Application, error) {
 		return nil, err
 	}
 
+	logger := cfg.Logger
+	if logger == nil {
+		logger = application.Loggers.File
+	}
+	logger.Info("Hestia run mode selected", zap.String("mode", conf.RunMode.String()))
+
+	if conf.RunMode.IsLocal() {
+		mod := application.SystemModule()
+		if mod == nil || (cfg.LocalUserID == "" && mod.AdminUserID() == "") {
+			application.Close()
+			return nil, common.NewSystemError("ERR_INVALID_CONFIG", "local mode requires a local user identity").
+				WithMessage("set SetupConfig.LocalUserID or bootstrap an admin user")
+		}
+	}
+
 	if cfg.Migrate != nil {
 		if err := cfg.Migrate(context.Background(), application.Persistence()); err != nil {
 			application.Close()
@@ -356,12 +387,57 @@ func Setup(cfg SetupConfig) (*Application, error) {
 			application.AddInterface(i)
 		}
 	} else {
-		application.AddInterface(appWrapper.NewHTTPInterface(http.ConfigFromRuntime(conf)))
+		httpCfg := http.ConfigFromRuntime(conf)
+		if conf.RunMode.IsLocal() {
+			// A local-mode app must never expose an unauthenticated API on the
+			// LAN by accident. Custom interfaces are checked below.
+			httpCfg.Host = "127.0.0.1"
+		}
+		application.AddInterface(appWrapper.NewHTTPInterface(httpCfg))
 		application.AddInterface(appWrapper.NewCLIInterface(cli.Config{Version: conf.Version}))
 		for _, fn := range cfg.Interfaces {
 			application.AddInterface(fn(application.Dispatcher()))
 		}
 	}
 
+	if conf.RunMode.IsLocal() {
+		if err := validateLocalInterfaces(application.Interfaces); err != nil {
+			application.Close()
+			return nil, err
+		}
+	}
+
 	return appWrapper, nil
+}
+
+// bindAddrProvider is implemented by network interfaces that expose their
+// listen address. Interfaces without it (CLI, in-process transports) are not
+// network surfaces and need no check.
+type bindAddrProvider interface {
+	BindAddr() string
+}
+
+func validateLocalInterfaces(interfaces []runtime.Interface) error {
+	for _, iface := range interfaces {
+		provider, ok := iface.(bindAddrProvider)
+		if !ok {
+			continue
+		}
+		addr := provider.BindAddr()
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return common.NewSystemError("ERR_INVALID_CONFIG", "invalid interface bind address in local mode").
+				WithMessagef("interface address %q: %v", addr, err)
+		}
+		if host == "" {
+			return common.NewSystemError("ERR_INVALID_CONFIG", "local mode cannot bind to all interfaces").
+				WithMessage("configure a loopback address such as 127.0.0.1")
+		}
+		ip := net.ParseIP(host)
+		if ip == nil || !ip.IsLoopback() {
+			return common.NewSystemError("ERR_INVALID_CONFIG", "local mode interfaces must bind to loopback").
+				WithMessagef("address %q is not loopback", addr)
+		}
+	}
+	return nil
 }

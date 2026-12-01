@@ -21,8 +21,7 @@ because flags are only parsed inside `cli.Interface.Start()`, which runs during
 - `core/setup/` — new package: `stage.go`, `command.go`, `router.go`.
 - `core/hestia.go` — `Setup` refactor to route before `application.Boot`.
 - `core/interface/cli/orchestrator.go` — strip version/help/bootstrap switch.
-- `cmd/test-server/main.go`, `cmd/auth-test/main.go`,
-  `cmd/hestia-desktop/main.go` — guard `if app == nil { return }`.
+- `cmd/test-server/main.go`, `cmd/auth-test/main.go` — guard `if app == nil { return }`.
 - `~/projects/updater/updater.go`, `process.go`, `updater_test.go` — flag rename.
 
 ## Task Status
@@ -49,8 +48,7 @@ because flags are only parsed inside `cli.Interface.Start()`, which runs during
     forward-args handling intact.
 - [ ] Update entry points to guard `app == nil`
   - **Details:** handled commands return `(nil, nil)` from `Setup`.
-  - **Files:** `cmd/test-server/main.go`, `cmd/auth-test/main.go`,
-    `cmd/hestia-desktop/main.go`.
+  - **Files:** `cmd/test-server/main.go`, `cmd/auth-test/main.go`.
 - [ ] Tests
   - **Details:** router unit tests (NoBoot short-circuits pre-boot, Boot runs
     without serving, Serve boots). Integration: `test-server --version` prints

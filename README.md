@@ -116,6 +116,7 @@ func main() {
 | Var | Default | Description |
 |---|---|---|
 | `SESSION_SECRET` | — | HMAC-SHA256 signing key (required, or set via `SetupConfig.SessionSecret`) |
+| `HESTIA_RUN_MODE` | `remote` | Dispatcher-chain security posture: `remote` (full server chain) or `local` (desktop/single-user, no `secure`/`ratelimit`/`throttle`) |
 | `PORT` | `8090` | HTTP port |
 | `API_PREFIX` | `/api` | URL prefix for the HTTP API |
 | `APP_DATA_DIR` | `~/.local/share/<project>` | All persistent state (DB, logs, blobs) |
@@ -164,19 +165,41 @@ defer app.Close()
 select {}
 ```
 
-### Basic Usage — Desktop App (Wails)
+### Basic Usage — Desktop App (Wails v3)
+
+Desktop apps opt into **local run mode** explicitly. Local mode omits the
+server-only `secure`, `ratelimit`, and `throttle` dispatcher links and injects
+the declared local admin identity instead — no login session is required.
 
 ```go
 app, err := hestia.Setup(hestia.SetupConfig{
-    ProjectName:   "myapp",
-    SessionSecret: "change-me",
-    BuildInterfaces: func(app *hestia.Application, cfg ...*runtime.Config) []runtime.Interface {
-        return []runtime.Interface{
-            app.NewWailsInterface(wails.Options{...}),
-        }
-    },
+    ProjectName:        "myapp",
+    PersistenceFactory: hestiasqlite.Default(""),
+    Mode:               runtime.RunModeLocal, // explicit opt-in
+    ForceBootstrapped:  true,
+    AdminEmail:         "admin@myapp.local",
+    AdminPassword:      "change-me",
 })
+if err != nil {
+    log.Fatal(err)
+}
+defer app.Close()
+
+mod := app.SystemModule()
+adapter := wails.New(wails.Options{
+    Dispatcher:    mod.DispatcherChain(app.Dispatcher()),
+    Internal:      app.Dispatcher(),
+    CredProvider:  mod.CredentialsProvider(),
+    Registrations: app.Registrations(),
+})
+
+// Register wails.NewV3Service(adapter) with application.New(...) and route
+// /api through wails.V3RouteMiddleware(adapter).
 ```
+
+`RunModeRemote` (the default) keeps the full server chain. Local mode also
+refuses non-loopback HTTP binds, so an unauthenticated API cannot be exposed on
+the LAN by accident.
 
 ### Basic Usage — With Custom Modules
 
@@ -517,6 +540,6 @@ Distributed under the MIT License. See `LICENSE.md` for more information.
 - **[cel-go](https://github.com/google/cel-go)** — CEL policy evaluation
 - **[go-cron](https://github.com/netresearch/go-cron)** — scheduler
 - **[go-mail](https://github.com/wneessen/go-mail)** — SMTP notifications
-- **[wails/v2](https://github.com/wailsapp/wails)** — desktop bindings
+- **[wails/v3](https://github.com/wailsapp/wails)** — desktop bindings
 - **[zap](https://github.com/uber-go/zap)** — structured logging
 - **[cobra](https://github.com/spf13/cobra)** — CLI framework

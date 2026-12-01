@@ -18,11 +18,11 @@ import (
 	"github.com/asaidimu/go-anansi/v8/core/schema/definition"
 	"github.com/asaidimu/hestia/core/abstract"
 	httpapi "github.com/asaidimu/hestia/core/interface/http"
-	"github.com/asaidimu/hestia/core/runtime/route"
 	"github.com/asaidimu/hestia/core/runtime"
 	"github.com/asaidimu/hestia/core/runtime/audit"
 	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
 	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
+	"github.com/asaidimu/hestia/core/runtime/route"
 )
 
 type Request struct {
@@ -47,7 +47,7 @@ type Options struct {
 	// Default: "wails".
 	SourceIP string
 	// UserAgent is the audit user-agent label for in-process Dispatch calls.
-	// Default: "hestia-desktop".
+	// Default: "hestia-wails".
 	UserAgent string
 	// APIPrefix is the URL prefix for the HTTP handler.
 	// Default: "/api".
@@ -85,7 +85,7 @@ func New(opts Options) *Adapter {
 	}
 	a.agent = opts.UserAgent
 	if a.agent == "" {
-		a.agent = "hestia-desktop"
+		a.agent = "hestia-wails"
 	}
 	a.prefix = opts.APIPrefix
 	if a.prefix == "" {

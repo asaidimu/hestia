@@ -1,14 +1,18 @@
 package http
 
 import (
-	"fmt"
 	"io/fs"
+	"net"
+	"strconv"
 	"time"
 
 	"github.com/asaidimu/hestia/core/runtime"
 )
 
 type Config struct {
+	// Host is the optional bind host. Empty binds all interfaces (the
+	// historical default). Local run mode sets it to a loopback address.
+	Host              string
 	Port              int
 	APIPrefix         string
 	StaticFS          fs.FS
@@ -27,7 +31,7 @@ func (c Config) Addr() string {
 	if port <= 0 {
 		port = runtime.DefaultPort
 	}
-	return fmt.Sprintf(":%d", port)
+	return net.JoinHostPort(c.Host, strconv.Itoa(port))
 }
 
 func ConfigFromRuntime(cfg *runtime.Config) Config {

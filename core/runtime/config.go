@@ -1,7 +1,7 @@
 // @note #org-20260821-003 todo : Split config.go into types.go, defaults.go, and env.go
-// @status=open
-// @priority=P2
-// @tags=#organization,#refactor
+// @status open
+// @priority medium
+// @tags #organization #refactor
 //
 // config.go currently contains 3 unrelated concerns in 321 lines:
 // - Config, SelfUpdateConfig, CookieConfig types (data structures)
@@ -97,6 +97,10 @@ type Config struct {
 	Version    string
 	SelfUpdate *SelfUpdateConfig
 
+	// RunMode selects the dispatcher-chain security posture. Empty means
+	// RunModeRemote; local/desktop hosts must opt in explicitly.
+	RunMode RunMode
+
 	PersistenceFactory PersistenceFactory
 
 	AdminEmail        string
@@ -165,6 +169,7 @@ func DefaultConfig() *Config {
 		LogMaxAge:      DefaultLogMaxAge,
 		LogMaxBackups:  DefaultLogMaxBackups,
 		APIPrefix:      DefaultAPIPrefix,
+		RunMode:        RunModeRemote,
 		AllowedOrigins: []string{},
 		CookieConfig: CookieConfig{
 			Secure:      true,
@@ -283,6 +288,11 @@ func applyCommonEnvOverrides(cfg *Config) {
 	}
 	if v := os.Getenv("API_PREFIX"); v != "" {
 		cfg.APIPrefix = v
+	}
+	if v := os.Getenv("HESTIA_RUN_MODE"); v != "" {
+		// Keep invalid values intact so Setup's Validate reports them instead
+		// of silently falling back to the insecure-by-default remote mode.
+		cfg.RunMode = RunMode(strings.ToLower(strings.TrimSpace(v)))
 	}
 	if v := os.Getenv("COOKIE_DOMAIN"); v != "" {
 		cfg.CookieConfig.Domain = v

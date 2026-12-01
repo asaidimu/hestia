@@ -45,9 +45,9 @@ func requestHeaderValue(headers map[string][]string, name string) (string, bool)
 }
 
 // @note #perf-20260821-004 issue : BuildInputDocument uses unnecessary JSON round-trip
-// @status=open
-// @priority=P0
-// @tags=#performance,#correctness
+// @status open
+// @priority critical
+// @tags #performance #correctness
 // @see #perf-20261129-004
 //
 // BuildInputDocument manually constructs a JSON string by marshaling each

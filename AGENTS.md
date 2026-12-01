@@ -120,6 +120,5 @@ Move a file between folders as its state changes, and update
   - **Context:** Required for protecting `/api/v1/dashboard` routes.
   - **Details:** Use JWT validation based on existing spec in `docs/auth.md`.
   - **Files:** Modify `src/middleware/auth.js` and add unit tests to `tests/auth.test.js`.
-
 ```
 

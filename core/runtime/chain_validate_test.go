@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,9 +35,69 @@ func canonicalTestChain() *DispatcherChain {
 	)
 }
 
+func localTestChain() *DispatcherChain {
+	return NewDispatcherChain(
+		LinkEntry{Name: "sanitization", Link: &stubLink{name: "sanitization"}},
+		LinkEntry{Name: "bootstrap", Link: &stubLink{name: "bootstrap"}},
+		LinkEntry{Name: "localIdentity", Link: &stubLink{name: "localIdentity"}},
+		LinkEntry{Name: "tenant", Link: &stubLink{name: "tenant"}},
+		LinkEntry{Name: "blob", Link: &stubLink{name: "blob"}},
+		LinkEntry{Name: "audit", Link: &stubLink{name: "audit"}},
+	)
+}
+
 func TestCanonicalChainValidates(t *testing.T) {
 	if err := canonicalTestChain().Validate(); err != nil {
 		t.Fatalf("canonical chain must validate, got: %v", err)
+	}
+}
+
+func TestLocalChainValidates(t *testing.T) {
+	if err := localTestChain().ValidateForMode(RunModeLocal); err != nil {
+		t.Fatalf("local canonical chain must validate, got: %v", err)
+	}
+}
+
+func TestLocalChainOmitsServerOnlyLinks(t *testing.T) {
+	c := localTestChain()
+	for _, name := range []string{"secure", "ratelimit", "throttle"} {
+		if c.has(name) {
+			t.Fatalf("local chain must not contain %q", name)
+		}
+	}
+	if !c.has("localIdentity") {
+		t.Fatal("local chain must contain localIdentity")
+	}
+}
+
+func TestRemoteChainOrderAndLocalChainOrderDiffer(t *testing.T) {
+	remote := CanonicalChainOrder(RunModeRemote)
+	local := CanonicalChainOrder(RunModeLocal)
+	if slices.Equal(remote, local) {
+		t.Fatal("remote and local canonical orders must differ")
+	}
+	if !slices.Contains(local, "localIdentity") {
+		t.Fatal("local canonical order must include localIdentity")
+	}
+	for _, name := range []string{"secure", "ratelimit", "throttle"} {
+		if slices.Contains(local, name) {
+			t.Fatalf("local canonical order must not include %q", name)
+		}
+	}
+}
+
+func TestLocalValidateRejectsRemovedIdentity(t *testing.T) {
+	c := localTestChain()
+	c.Remove("localIdentity")
+	err := c.ValidateForMode(RunModeLocal)
+	if err == nil || !strings.Contains(err.Error(), "localIdentity") {
+		t.Fatalf("removing localIdentity must fail local validation, got: %v", err)
+	}
+}
+
+func TestRemoteValidateRejectsLocalChain(t *testing.T) {
+	if err := localTestChain().ValidateForMode(RunModeRemote); err == nil {
+		t.Fatal("remote validation must reject a chain missing secure/ratelimit/throttle")
 	}
 }
 
@@ -124,5 +185,32 @@ func TestGuardedEditorAllowsNewLinks(t *testing.T) {
 	// the guarded editor edits the wrapped chain in place
 	if !c.has("idempotency") {
 		t.Fatal("inserted link missing from chain")
+	}
+}
+
+func TestGuardedEditorLocalRefusesIdentityRemoval(t *testing.T) {
+	c := localTestChain()
+	g := NewGuardedChainEditorForMode(c, RunModeLocal)
+	g.Remove("localIdentity")
+	if len(g.Violations()) == 0 {
+		t.Fatal("local Remove(localIdentity) must record a violation")
+	}
+	if !c.has("localIdentity") {
+		t.Fatal("guarded Remove must not mutate the local chain")
+	}
+	if err := c.ValidateForMode(RunModeLocal); err != nil {
+		t.Fatalf("local chain must still validate: %v", err)
+	}
+}
+
+func TestGuardedEditorLocalAllowsCustomLinks(t *testing.T) {
+	c := localTestChain()
+	g := NewGuardedChainEditorForMode(c, RunModeLocal)
+	g.InsertBefore("audit", "idempotency", &stubLink{})
+	if len(g.Violations()) != 0 {
+		t.Fatalf("custom links must be allowed in local mode, violations: %v", g.Violations())
+	}
+	if !c.has("idempotency") {
+		t.Fatal("inserted local link missing from chain")
 	}
 }

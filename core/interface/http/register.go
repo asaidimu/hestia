@@ -441,8 +441,8 @@ func serializeResponse(ctx context.Context, result *abstract.Result, output *def
 
 // @note #mem-20260821-003 issue : Stream channel buffer size causes goroutine leaks
 // @status resolved
-// @priority=P1
-// @tags=#memory,#goroutine
+// @priority high
+// @tags #memory #goroutine
 // Resolved (S-10, security batch 1; S-19, security batch 2): streamChannel
 // selects on the request context while draining the source channel and while
 // forwarding to the response stream, so on client disconnect the producer

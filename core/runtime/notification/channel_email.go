@@ -1,7 +1,7 @@
 // @note #arch-20260821-008 issue : Subpackage imports parent runtime package
 // @status resolved
-// @priority=P1
-// @tags=#arch,#dependency
+// @priority high
+// @tags #arch #dependency
 //
 // notification/channel_email.go imports its own parent runtime package (for *runtime.Mailer).
 // This violates expected hierarchical dependency direction — subpackages should not import

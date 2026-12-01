@@ -8,6 +8,19 @@ Working documents for Hestia. Files are grouped by state:
 
 ## Current focus
 
+The Wails v2 → v3 migration is complete; the Go dependency, demo app, CLI config,
+generated frontend bindings, and TS transport are now v3-only — see
+[`done/wails-v3-upgrade.md`](done/wails-v3-upgrade.md). Desktop apps now start
+in explicit `local` run mode (server-only chain links omitted, local identity
+injected) — see [`done/desktop-run-mode.md`](done/desktop-run-mode.md).
+
+Blob transfer is the next desktop follow-up: the demo's blob buttons cannot
+work today (bogus `http://wails.local` origin, `File` payloads cannot cross
+Wails v3 bindings, and `buildResponse` drops `Result.Blob`). The plan is to
+stream bytes only in remote mode and hand Go a native file handle in local mode
+— see
+[`pending/blob-transfer-local-vs-remote.md`](pending/blob-transfer-local-vs-remote.md).
+
 Both devnotes from `f7099cab` are resolved: `HestiaClient.close()` gives Node a
 clean shutdown path (`o43rr0`), and the duplicate notification `created_at`
 property is gone with a v2.0.0 migration (`w1k50b`) — see
@@ -50,6 +63,7 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
+| [`pending/blob-transfer-local-vs-remote.md`](pending/blob-transfer-local-vs-remote.md) | Remote streams bytes HTTP → `store.Put`; local hands Go a dialog-validated file handle. Fixes the broken `wails.local` blob path and the 16 MiB buffered upload. |
 | [`pending/blobs_refactor.md`](pending/blobs_refactor.md) | Deduplicate `core/system/blobs/inputs.go` vs `model/inputs.go`; pick `model/` as canonical, update consumers, delete the copy. |
 | [`pending/cache-audit.md`](pending/cache-audit.md) | P1: replace unbounded `sync.Map` caches (`docValidators`, `fieldsCache`, `inputPoolCache`, `envelopeSchemas`) with the anansi cache. |
 | [`pending/command_hooks.md`](pending/command_hooks.md) | Pre/post command hooks. Captured, open questions unresolved — do not implement until they are settled. |
@@ -73,6 +87,8 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
+| [`done/desktop-run-mode.md`](done/desktop-run-mode.md) | Explicit `remote`/`local` run modes with mode-specific dispatcher chains; local drops `secure`/`ratelimit`/`throttle` and injects a declared local identity. |
+| [`done/wails-v3-upgrade.md`](done/wails-v3-upgrade.md) | Full Wails v2 → v3 migration: Go v3.1.0, v3 service/middleware, `wails3` CLI/config, generated bindings, v3-only TS transport. |
 | [`done/blob-range-support.md`](done/blob-range-support.md) | HTTP Range support for blob downloads: 206/416 + `Content-Range`, `Accept-Ranges`, 4 MiB slice window. |
 | [`done/devnotes-o43rr0-w1k50b.md`](done/devnotes-o43rr0-w1k50b.md) | `HestiaClient.close()` for clean Node shutdown; removed duplicate notification `created_at` with a v2.0.0 migration. |
 | [`done/auth-session-iam-integration.md`](done/auth-session-iam-integration.md) | Server session restore + `@asaidimu/iam` client integration (multi-tab, heartbeat, `session()`). |

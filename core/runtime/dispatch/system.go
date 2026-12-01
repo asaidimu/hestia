@@ -9,6 +9,13 @@ type SystemOptions struct {
 	OnBootstrapped func()
 	OnReset        func()
 
+	// RunMode selects the canonical dispatcher chain. Empty means remote.
+	RunMode abstract.RunMode
+
+	// LocalUserID is the declared identity for local/desktop mode. The system
+	// module falls back to the seeded admin ID when this is empty.
+	LocalUserID string
+
 	// OnRestartRequired interprets runtime.ErrRestartRequired outcomes from
 	// the dispatch chain and the update apply path (audit A-15). The stock
 	// host exits cleanly so its supervisor restarts the process; embedded

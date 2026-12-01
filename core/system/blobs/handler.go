@@ -1,7 +1,7 @@
 // @note #cruft-20260821-020 observation : Old-style handler functions in blobs/handler.go
 // @status resolved
-// @priority=P2
-// @tags=#cruft,#note
+// @priority medium
+// @tags #cruft #note
 // @see #8uuufn
 // No action needed — dynamically registered via RegisterBlobHandlers, cannot use static codegen.
 //

@@ -73,6 +73,9 @@ type Interface struct {
 	authRateLimiter *ratestore.InMemoryStore
 }
 
+// BindAddr exposes the listen address for local-mode safety checks.
+func (i *Interface) BindAddr() string { return i.opts.Addr }
+
 func New(opts Options) *Interface {
 	cfg := opts.CookieConfig
 	if cfg.SessionName == "" {

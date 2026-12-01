@@ -6,9 +6,9 @@ import (
 )
 
 // @note #perf-20260821-003 issue : trieNode uses slice for children
-// @status=open
-// @priority=P3
-// @tags=#performance,#struct-packing
+// @status open
+// @priority low
+// @tags #performance #struct-packing
 //
 // trieNode struct (line 8) uses a slice for children:
 //

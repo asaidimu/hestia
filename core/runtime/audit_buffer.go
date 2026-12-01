@@ -1,7 +1,7 @@
 // @note #arch-20260821-010 issue : Race condition in AuditBuffer circuit breaker
 // @status resolved
-// @priority=P1
-// @tags=#arch,#concurrency
+// @priority high
+// @tags #arch #concurrency
 //
 // The Write method (line 63) reads b.failed under mutex, then calls wg.Add(1)
 // outside the lock. A concurrent Close() could interleave between the check
@@ -20,9 +20,9 @@
 // or use an atomic flag. Ensure wg.Done() is only called when wg.Add(1)
 // was successfully called for the same entry.
 // @note #bench-20260821-002 todo : Audit buffer needs throughput benchmarks
-// @status=open
-// @priority=P1
-// @tags=#benchmark,#performance
+// @status open
+// @priority high
+// @tags #benchmark #performance
 //
 // Audit logging is critical for compliance and security monitoring.
 // Current implementation lacks benchmarks for:
@@ -94,8 +94,8 @@ func NewAuditBufferSize(persister audit.AuditPersister, logger *zap.Logger, size
 
 // @note #review-20260821-009 issue : Race condition in AuditBuffer circuit breaker
 // @status resolved
-// @priority=P1
-// @tags=#review,#concurrency
+// @priority high
+// @tags #review #concurrency
 // The Write method reads b.failed under mutex, but the circuit breaker is set
 // to true in the default branch without holding the mutex consistently. While
 // the current code does acquire the mutex before setting b.failed, the check

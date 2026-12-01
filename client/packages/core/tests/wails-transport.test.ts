@@ -1,6 +1,6 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest"
+import { describe, expect, it, vi, afterEach } from "vitest"
 import { WailsTransport } from "../core/wails-transport"
-import { HttpTransport, type IdentityProvider } from "../core/client"
+import type { IdentityProvider } from "../core/client"
 import { SystemError } from "@asaidimu/utils-error"
 
 function makeProvider(): IdentityProvider {
@@ -12,37 +12,59 @@ function makeProvider(): IdentityProvider {
 }
 
 function mockDispatch(result: { status: number; data?: unknown }) {
-  const dispatch = vi.fn().mockResolvedValue(result)
-  ;(globalThis as any).window = {
-    go: {
-      hestia: {
-        Api: { Dispatch: dispatch },
-      },
-    },
-  }
-  return dispatch
+  return vi.fn().mockResolvedValue(result)
 }
 
-function mockNoGo() {
-  ;(globalThis as any).window = {}
-}
-
-describe("WailsTransport notifyAuthStateChange", () => {
-  beforeEach(() => {
-    mockNoGo()
+describe("WailsTransport v3 bindings", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    delete (globalThis as any).window
   })
 
+  it("uses injected v3 dispatch bindings", async () => {
+    const dispatch = mockDispatch({ status: 200, data: { data: { ok: true } } })
+    const t = new WailsTransport({
+      bindings: { Dispatch: dispatch },
+    })
+    await t.ready()
+
+    const result = await t.dispatch("system:core:heartbeat")
+
+    expect(dispatch).toHaveBeenCalledWith({
+      name: "system:core:heartbeat",
+      arguments: {},
+      modifiers: {},
+      payload: null,
+    })
+    expect(result.status).toBe(200)
+  })
+
+  it("discovers bindings from window.hestiaBindings", async () => {
+    const dispatch = mockDispatch({ status: 200, data: {} })
+    ;(globalThis as any).window = { hestiaBindings: { Dispatch: dispatch } }
+    const t = new WailsTransport()
+    await t.ready()
+    await t.dispatch("system:core:heartbeat")
+    expect(dispatch).toHaveBeenCalledOnce()
+  })
+
+  it("times out when no v3 binding is available", async () => {
+    const t = new WailsTransport()
+    await expect(t.ready(50)).rejects.toThrow(SystemError)
+  })
+})
+
+describe("WailsTransport notifyAuthStateChange", () => {
   afterEach(() => {
     vi.restoreAllMocks()
     delete (globalThis as any).window
   })
 
   it("calls onUnauthorized on 401 by default", async () => {
-    mockDispatch({ status: 401 })
+    const dispatch = mockDispatch({ status: 401 })
     const onUnauthorized = vi.fn()
     const t = new WailsTransport({
-      pkg: "hestia",
-      struct: "Api",
+      bindings: { Dispatch: dispatch },
       baseUrl: "http://test.local",
       apiPrefix: "/api",
       identityProvider: makeProvider(),
@@ -56,11 +78,10 @@ describe("WailsTransport notifyAuthStateChange", () => {
   })
 
   it("suppresses onUnauthorized when notifyAuthStateChange is false", async () => {
-    mockDispatch({ status: 401 })
+    const dispatch = mockDispatch({ status: 401 })
     const onUnauthorized = vi.fn()
     const t = new WailsTransport({
-      pkg: "hestia",
-      struct: "Api",
+      bindings: { Dispatch: dispatch },
       baseUrl: "http://test.local",
       apiPrefix: "/api",
       identityProvider: makeProvider(),
@@ -75,12 +96,14 @@ describe("WailsTransport notifyAuthStateChange", () => {
     expect(onUnauthorized).not.toHaveBeenCalled()
   })
 
-  it("still calls onUnauthorized on non-401 errors (default)", async () => {
-    mockDispatch({ status: 500, data: { error: { code: "INTERNAL", message: "fail" } } })
+  it("does not call onUnauthorized on non-401 errors", async () => {
+    const dispatch = mockDispatch({
+      status: 500,
+      data: { error: { code: "INTERNAL", message: "fail" } },
+    })
     const onUnauthorized = vi.fn()
     const t = new WailsTransport({
-      pkg: "hestia",
-      struct: "Api",
+      bindings: { Dispatch: dispatch },
       identityProvider: makeProvider(),
       onUnauthorized,
     })
