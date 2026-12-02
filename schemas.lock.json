@@ -154,67 +154,8 @@
         },
         "metadata": {
           "projections": {
-            "APIKeyCreate": {
-              "fields": {
-                "include": [
-                  "name",
-                  "environment",
-                  "operations",
-                  "expiry",
-                  "limits",
-                  "ip"
-                ],
-                "optional": [
-                  "environment",
-                  "operations",
-                  "expiry",
-                  "limits",
-                  "ip"
-                ],
-                "required": [
-                  "name"
-                ],
-                "tags": {
-                  "name": {
-                    "input": "payload.{name}"
-                  },
-                  "operations": {
-                    "input": "payload.{name}"
-                  },
-                  "environment": {
-                    "input": "payload.{name}"
-                  },
-                  "expiry": {
-                    "input": "payload.{name}"
-                  },
-                  "ip": {
-                    "input": "payload.{name}"
-                  },
-                  "limits": {
-                    "input": "payload.{name}"
-                  }
-                }
-              }
-            },
-            "APIKeyPublic": {
-              "fields": {
-                "exclude": [
-                  "hash"
-                ]
-              }
-            },
             "APIKeyUpdate": {
               "fields": {
-                "include": [
-                  "_id_",
-                  "name",
-                  "status",
-                  "environment",
-                  "operations",
-                  "expiry",
-                  "limits",
-                  "ip"
-                ],
                 "optional": [
                   "name",
                   "status",
@@ -225,18 +166,6 @@
                   "ip"
                 ],
                 "tags": {
-                  "expiry": {
-                    "input": "payload.{name}"
-                  },
-                  "ip": {
-                    "input": "payload.{name}"
-                  },
-                  "limits": {
-                    "input": "payload.{name}"
-                  },
-                  "name": {
-                    "input": "payload.{name}"
-                  },
                   "operations": {
                     "input": "payload.{name}"
                   },
@@ -248,8 +177,79 @@
                   },
                   "environment": {
                     "input": "payload.{name}"
+                  },
+                  "expiry": {
+                    "input": "payload.{name}"
+                  },
+                  "ip": {
+                    "input": "payload.{name}"
+                  },
+                  "limits": {
+                    "input": "payload.{name}"
+                  },
+                  "name": {
+                    "input": "payload.{name}"
                   }
-                }
+                },
+                "include": [
+                  "_id_",
+                  "name",
+                  "status",
+                  "environment",
+                  "operations",
+                  "expiry",
+                  "limits",
+                  "ip"
+                ]
+              }
+            },
+            "APIKeyCreate": {
+              "fields": {
+                "required": [
+                  "name"
+                ],
+                "tags": {
+                  "operations": {
+                    "input": "payload.{name}"
+                  },
+                  "environment": {
+                    "input": "payload.{name}"
+                  },
+                  "expiry": {
+                    "input": "payload.{name}"
+                  },
+                  "ip": {
+                    "input": "payload.{name}"
+                  },
+                  "limits": {
+                    "input": "payload.{name}"
+                  },
+                  "name": {
+                    "input": "payload.{name}"
+                  }
+                },
+                "include": [
+                  "name",
+                  "environment",
+                  "operations",
+                  "expiry",
+                  "limits",
+                  "ip"
+                ],
+                "optional": [
+                  "environment",
+                  "operations",
+                  "expiry",
+                  "limits",
+                  "ip"
+                ]
+              }
+            },
+            "APIKeyPublic": {
+              "fields": {
+                "exclude": [
+                  "hash"
+                ]
               }
             }
           }
@@ -814,6 +814,13 @@
           "projections": {
             "NotificationCreate": {
               "fields": {
+                "optional": [
+                  "type",
+                  "body",
+                  "data",
+                  "actions",
+                  "expires_at"
+                ],
                 "required": [
                   "user_id",
                   "subject"
@@ -844,13 +851,6 @@
                 "include": [
                   "user_id",
                   "subject",
-                  "type",
-                  "body",
-                  "data",
-                  "actions",
-                  "expires_at"
-                ],
-                "optional": [
                   "type",
                   "body",
                   "data",
@@ -1010,27 +1010,11 @@
               "projections": {
                 "NotificationCreate": {
                   "fields": {
-                    "optional": [
-                      "type",
-                      "body",
-                      "data",
-                      "actions",
-                      "expires_at"
-                    ],
                     "required": [
                       "user_id",
                       "subject"
                     ],
                     "tags": {
-                      "subject": {
-                        "input": "payload.{name}"
-                      },
-                      "type": {
-                        "input": "payload.{name}"
-                      },
-                      "user_id": {
-                        "input": "payload.{name}"
-                      },
                       "actions": {
                         "input": "payload.{name}"
                       },
@@ -1042,11 +1026,27 @@
                       },
                       "expires_at": {
                         "input": "payload.{name}"
+                      },
+                      "subject": {
+                        "input": "payload.{name}"
+                      },
+                      "type": {
+                        "input": "payload.{name}"
+                      },
+                      "user_id": {
+                        "input": "payload.{name}"
                       }
                     },
                     "include": [
                       "user_id",
                       "subject",
+                      "type",
+                      "body",
+                      "data",
+                      "actions",
+                      "expires_at"
+                    ],
+                    "optional": [
                       "type",
                       "body",
                       "data",
@@ -1458,6 +1458,157 @@
       },
       "migration_file": "01a0476f-a2fc-7062-829e-9fbec3bbf6a2__seed__major.go"
     },
+    "_sessions_": {
+      "path": "core/system/auth/model/sessions.schema.json",
+      "hash": "sha256:1dbec65cfac79ce52d5f757ba0d98e8d6c6ec76ca1a3f50b7cbdb4b2ba3a29af",
+      "version": "1.0.0",
+      "schema": {
+        "version": "1.0.0",
+        "name": "_sessions_",
+        "description": "Active (and recently revoked) user sessions for concurrent-session control, listing, and selective revocation.",
+        "fields": {
+          "019f4065-0a3d-7ea1-bc46-bbaeed4bfd6d": {
+            "name": "_id_",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "019f4065-0a3d-7ecf-a2eb-7af6e1fdd6f0": {
+            "name": "_metadata_",
+            "type": "object",
+            "schema": {
+              "id": "019f4065-0a3d-7ed7-8ab1-417acc881135"
+            }
+          },
+          "01a23754-3790-7e08-8932-3a3e6c8ce6ad": {
+            "name": "device_label",
+            "description": "Optional human-readable device label.",
+            "type": "string"
+          },
+          "01a23754-3790-7e09-be76-e49b4d7753e1": {
+            "name": "revoked",
+            "description": "True after logout, selective revoke, or concurrent-limit eviction.",
+            "required": true,
+            "type": "boolean",
+            "default": false
+          },
+          "01a23754-3790-7e0a-b162-dd4c50c1149d": {
+            "name": "user_id",
+            "description": "Owner of the session.",
+            "required": true,
+            "type": "string"
+          },
+          "01a23754-3790-7e0b-a2d6-630ed26b7f25": {
+            "name": "last_seen_at",
+            "description": "Unix seconds of the most recent successful validation.",
+            "required": true,
+            "type": "integer"
+          },
+          "01a23754-3790-7e0c-bf24-aec9cc948104": {
+            "name": "session_id",
+            "description": "Opaque session identifier embedded in the signed session token.",
+            "required": true,
+            "unique": true,
+            "type": "string"
+          },
+          "01a23754-3790-7e0d-aeb7-61e9533c7950": {
+            "name": "token_version",
+            "description": "User token_version snapshot at issue time; mismatched tokens are rejected.",
+            "required": true,
+            "type": "integer"
+          },
+          "01a23754-3790-7e0e-b38c-c7056fcce681": {
+            "name": "issued_at",
+            "description": "Unix seconds when the session was created.",
+            "required": true,
+            "type": "integer"
+          },
+          "01a23754-3790-7e0f-ada6-26d03642df8b": {
+            "name": "expires_at",
+            "description": "Unix seconds absolute expiry of the session token.",
+            "required": true,
+            "type": "integer"
+          },
+          "01a23754-3790-7e10-813d-b800e11ba82a": {
+            "name": "ip",
+            "description": "Client IP observed at session creation, if available.",
+            "type": "string"
+          },
+          "01a23754-3790-7e11-be65-e38e00d2ce38": {
+            "name": "user_agent",
+            "description": "User-Agent observed at session creation, if available.",
+            "type": "string"
+          }
+        },
+        "schemas": {
+          "019f4065-0a3d-7ed7-8ab1-417acc881135": {
+            "name": "_metadata_",
+            "fields": {
+              "019f32a2-1eb3-7c39-885e-c3d545f981ac": {
+                "name": "version",
+                "required": true,
+                "type": "number"
+              },
+              "019f32a2-1eb5-72a9-a0d6-086140f78a85": {
+                "name": "updated",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-7440-b104-8d774438853a": {
+                "name": "checksum",
+                "required": true,
+                "type": "string"
+              },
+              "019f32a2-1eb5-774f-abf3-09d64b4dbdd7": {
+                "name": "signature",
+                "type": "string"
+              },
+              "019f32a2-1eb5-78b8-971d-ac164c938f2f": {
+                "name": "created",
+                "required": true,
+                "type": "string"
+              },
+              "019fdc3a-fce9-7d1c-acec-ed552a5254b4": {
+                "name": "trace_id",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "indexes": {
+          "01a23754-3790-7e12-80ce-49ae8909ab25": {
+            "name": "idx_session_id",
+            "type": "unique",
+            "fields": [
+              "session_id"
+            ]
+          },
+          "01a23754-3790-7e13-86ce-a6cc147ee7d3": {
+            "name": "idx_user_id",
+            "type": "normal",
+            "fields": [
+              "user_id"
+            ]
+          },
+          "01a23754-3790-7e14-bb63-62538da19e94": {
+            "name": "idx_expires_at",
+            "type": "normal",
+            "fields": [
+              "expires_at"
+            ]
+          },
+          "01a23754-3790-7e15-8767-e2f0b7f40f3e": {
+            "name": "idx_user_revoked",
+            "type": "normal",
+            "fields": [
+              "user_id",
+              "revoked"
+            ]
+          }
+        }
+      },
+      "migration_file": "01a23754-3794-7023-ad5e-b03e4afecea7__sessions__major.go"
+    },
     "_settings_": {
       "path": "core/system/settings/model/settings.schema.json",
       "hash": "sha256:44093dd4f6ae8f313084400e09bf0e30fd9c2a17408b9e5898c9a9e825996b8d",
@@ -1824,6 +1975,55 @@
         },
         "metadata": {
           "projections": {
+            "UserUpdate": {
+              "fields": {
+                "tags": {
+                  "permissions": {
+                    "input": "payload.{name}"
+                  },
+                  "settings": {
+                    "input": "payload.{name}"
+                  },
+                  "verified": {
+                    "input": "payload.{name}"
+                  },
+                  "_id_": {
+                    "input": "arguments.user_id"
+                  },
+                  "data": {
+                    "input": "payload.{name}"
+                  },
+                  "disabled": {
+                    "input": "payload.{name}"
+                  },
+                  "email": {
+                    "input": "payload.{name}"
+                  },
+                  "name": {
+                    "input": "payload.{name}"
+                  }
+                },
+                "include": [
+                  "_id_",
+                  "name",
+                  "email",
+                  "permissions",
+                  "verified",
+                  "data",
+                  "settings",
+                  "disabled"
+                ],
+                "optional": [
+                  "name",
+                  "email",
+                  "permissions",
+                  "verified",
+                  "data",
+                  "settings",
+                  "disabled"
+                ]
+              }
+            },
             "UserPublic": {
               "fields": {
                 "exclude": [
@@ -1870,55 +2070,6 @@
                     "input": "payload.{name}"
                   }
                 }
-              }
-            },
-            "UserUpdate": {
-              "fields": {
-                "optional": [
-                  "name",
-                  "email",
-                  "permissions",
-                  "verified",
-                  "data",
-                  "settings",
-                  "disabled"
-                ],
-                "tags": {
-                  "settings": {
-                    "input": "payload.{name}"
-                  },
-                  "verified": {
-                    "input": "payload.{name}"
-                  },
-                  "_id_": {
-                    "input": "arguments.user_id"
-                  },
-                  "data": {
-                    "input": "payload.{name}"
-                  },
-                  "disabled": {
-                    "input": "payload.{name}"
-                  },
-                  "email": {
-                    "input": "payload.{name}"
-                  },
-                  "name": {
-                    "input": "payload.{name}"
-                  },
-                  "permissions": {
-                    "input": "payload.{name}"
-                  }
-                },
-                "include": [
-                  "_id_",
-                  "name",
-                  "email",
-                  "permissions",
-                  "verified",
-                  "data",
-                  "settings",
-                  "disabled"
-                ]
               }
             }
           }

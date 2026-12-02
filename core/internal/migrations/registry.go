@@ -38,6 +38,7 @@ var Plain = []Migration{
 	{UUID: "01a0623b-59bb-7dd1-b491-a7fb23cbf9d1", Collection: "_scheduled_messages_", From: "1.0.0", To: "1.1.0", File: "01a0623b-59bb-7dd1-b491-a7fb23cbf9d1__scheduled_messages__minor.go", Plan: _scheduled_messages__1_0_0_to_1_1_0},
 	{UUID: "01a1d4d9-d2dc-7d20-adcd-89316708932f", Collection: "_workflow_definition_", From: "1.0.0", To: "2.0.0", File: "01a1d4d9-d2dc-7d20-adcd-89316708932f__workflow_definition__major.go", Plan: _workflow_definition__1_0_0_to_2_0_0},
 	{UUID: "01a22387-6c7d-75cf-85ed-772b319c3a57", Collection: "_notifications_", From: "1.0.0", To: "2.0.0", File: "01a22387-6c7d-75cf-85ed-772b319c3a57__notifications__major.go", Plan: _notifications__1_0_0_to_2_0_0},
+	{UUID: "01a23754-3794-7023-ad5e-b03e4afecea7", Collection: "_sessions_", From: "0.0.0", To: "1.0.0", File: "01a23754-3794-7023-ad5e-b03e4afecea7__sessions__major.go", Plan: _sessions__0_0_0_to_1_0_0},
 }
 
 // Squash holds all squash migrations sorted by UUID.

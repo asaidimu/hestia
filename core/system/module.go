@@ -125,13 +125,24 @@ func (m *SystemModule) Setup(ctx context.Context, rt abstract.Container) error {
 	}
 
 	sessionSvc := auth.NewSessionService(sessionKey)
+	// Positive session store: tracks concurrent sessions for list/revoke/limits.
+	// Memory-backed until _sessions_ is codegen'd and a persistence store lands.
+	sessionStore := auth.NewMemorySessionStore(m.opts.Logger)
+	m.providers.SessionStore = sessionStore
+	maxConcurrent := 0 // unlimited by default; set via config when exposed
+	if m.cfg.MaxConcurrentSessions > 0 {
+		maxConcurrent = m.cfg.MaxConcurrentSessions
+	}
 	m.providers.CredProv = auth.NewCredentialsProviderWithVersion(sessionSvc, resetKey, func(ctx context.Context, userID string) (int, error) {
 		user, err := m.providers.Users.GetByID(ctx, userID)
 		if err != nil {
 			return 0, nil
 		}
 		return user.GetTokenVersion(), nil
-	}, blocklist)
+	}, blocklist,
+		auth.WithSessionStore(sessionStore),
+		auth.WithMaxConcurrentSessions(maxConcurrent),
+	)
 
 	svc, err := blobutil.NewService(m.cfg.BlobsDir, m.opts.Logger)
 	if err != nil {
@@ -221,6 +232,11 @@ func (m *SystemModule) seedProviders(rt abstract.Container, apiKeyAuth *auth.API
 	}
 	if err := abstract.RegisterInstance[abstract.CredentialsProvider](rt, m.providers.CredProv); err != nil {
 		return err
+	}
+	if store, ok := m.providers.SessionStore.(auth.SessionStore); ok && store != nil {
+		if err := abstract.RegisterInstance[auth.SessionStore](rt, store); err != nil {
+			return err
+		}
 	}
 	if err := abstract.RegisterInstance[*auth.APIKeyAuthenticator](rt, apiKeyAuth); err != nil {
 		return err

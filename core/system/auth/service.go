@@ -33,15 +33,16 @@ import (
 // validation, bootstrap password setup, and privilege elevation. The persisted
 // models are initialized in the constructor from the runtime DI container.
 type AuthService struct {
-	users       *usersmodel.SystemUsers
-	apiKeys     *apikeysmodel.SystemAPIKeys
-	credProv    abstract.CredentialsProvider
-	blocklist   *TokenBlocklist
-	apiKeyAuth  *APIKeyAuthenticator
-	adminUserID string
-	sessionTTL  time.Duration
-	notifier    abstract.Notifier
-	appURL      string
+	users        *usersmodel.SystemUsers
+	apiKeys      *apikeysmodel.SystemAPIKeys
+	credProv     abstract.CredentialsProvider
+	blocklist    *TokenBlocklist
+	sessionStore SessionStore
+	apiKeyAuth   *APIKeyAuthenticator
+	adminUserID  string
+	sessionTTL   time.Duration
+	notifier     abstract.Notifier
+	appURL       string
 }
 
 // AdminUserID is the DI key for the seeded admin user ID.
@@ -71,16 +72,24 @@ func NewAuthService(rt abstract.Container) (*AuthService, error) {
 		return nil, err
 	}
 
+	// SessionStore is optional at the DI level for backward compatibility.
+	// When present it enables concurrent limits, listing and selective revoke.
+	var store SessionStore
+	if s, err := abstract.Resolve[SessionStore](rt); err == nil {
+		store = s
+	}
+
 	return &AuthService{
-		users:       users,
-		apiKeys:     apiKeys,
-		credProv:    abstract.MustResolve[abstract.CredentialsProvider](rt),
-		blocklist:   blocklist,
-		apiKeyAuth:  abstract.MustResolve[*APIKeyAuthenticator](rt),
-		adminUserID: string(abstract.MustResolve[AdminUserID](rt)),
-		sessionTTL:  time.Duration(abstract.MustResolve[SessionTTL](rt)),
-		notifier:    abstract.MustResolve[abstract.Notifier](rt),
-		appURL:      string(abstract.MustResolve[AppURL](rt)),
+		users:        users,
+		apiKeys:      apiKeys,
+		credProv:     abstract.MustResolve[abstract.CredentialsProvider](rt),
+		blocklist:    blocklist,
+		sessionStore: store,
+		apiKeyAuth:   abstract.MustResolve[*APIKeyAuthenticator](rt),
+		adminUserID:  string(abstract.MustResolve[AdminUserID](rt)),
+		sessionTTL:   time.Duration(abstract.MustResolve[SessionTTL](rt)),
+		notifier:     abstract.MustResolve[abstract.Notifier](rt),
+		appURL:       string(abstract.MustResolve[AppURL](rt)),
 	}, nil
 }
 
@@ -211,8 +220,8 @@ func (s *AuthService) GetSession(ctx context.Context, msg abstract.Message) (*mo
 //
 // )
 // DeleteSession logs out. The handler records the current session ID in
-// the token blocklist; enforcement happens in
-// credentialProvider.ValidateSession, so every transport rejects the
+// the token blocklist and the positive session store; enforcement happens
+// in credentialProvider.ValidateSession, so every transport rejects the
 // revoked session from its next validation onwards. Clearing the
 // browser cookie itself remains the HTTP layer's job.
 func (s *AuthService) DeleteSession(ctx context.Context, msg abstract.Message, input *model.DeleteSessionInput) error {
@@ -232,7 +241,142 @@ func (s *AuthService) DeleteSession(ctx context.Context, msg abstract.Message, i
 	if err := s.blocklist.Revoke(ctx, sid, runtime.GetUserID(ctx), exp); err != nil {
 		return err
 	}
+	if s.sessionStore != nil {
+		_ = s.sessionStore.Revoke(ctx, sid)
+		_, _ = s.sessionStore.Prune(ctx, 100)
+	}
 	_, _ = s.blocklist.Prune(ctx) // opportunistic cleanup; best effort
+	return nil
+}
+
+// ListSessions returns the caller's active sessions. Used by "manage my
+// devices / sessions" UIs.
+//
+// @hestia.register(
+//
+//	name="system:auth:session:list",
+//	intent="read",
+//	rule="authenticated",
+//	bootstrap_safe="true",
+//	description="List the current user's active sessions",
+//
+// )
+func (s *AuthService) ListSessions(ctx context.Context, msg abstract.Message) (*model.SessionListDocumentView, error) {
+	userID := runtime.GetUserID(ctx)
+	if userID == "" {
+		return nil, runtime.ErrUnauthorized.WithMessage("no active session")
+	}
+	if s.sessionStore == nil {
+		// Store not configured — return empty list rather than error so
+		// clients can feature-detect.
+		return document.New(&model.SessionListDocumentView{Sessions: []model.SessionSummary{}}), nil
+	}
+
+	recs, err := s.sessionStore.ListByUser(ctx, userID, false)
+	if err != nil {
+		return nil, err
+	}
+
+	currentSID := runtime.GetTokenID(ctx)
+	out := make([]model.SessionSummary, 0, len(recs))
+	for _, r := range recs {
+		out = append(out, model.SessionSummary{
+			SessionID:   r.SessionID,
+			IssuedAt:    r.IssuedAt,
+			ExpiresAt:   r.ExpiresAt,
+			LastSeenAt:  r.LastSeenAt,
+			IP:          r.IP,
+			UserAgent:   r.UserAgent,
+			DeviceLabel: r.DeviceLabel,
+			Current:     r.SessionID == currentSID,
+		})
+	}
+	return document.New(&model.SessionListDocumentView{Sessions: out}), nil
+}
+
+// RevokeSession revokes a specific session belonging to the caller.
+//
+// @hestia.register(
+//
+//	name="system:auth:session:revoke",
+//	intent="delete",
+//	rule="authenticated",
+//	bootstrap_safe="true",
+//	description="Revoke a specific session by ID",
+//
+// )
+func (s *AuthService) RevokeSession(ctx context.Context, msg abstract.Message, input *model.RevokeSessionInput) error {
+	userID := runtime.GetUserID(ctx)
+	if userID == "" {
+		return runtime.ErrUnauthorized.WithMessage("no active session")
+	}
+	if input == nil || input.SessionID == "" {
+		return common.NewSystemError("INVALID_INPUT", "session_id is required")
+	}
+
+	if s.sessionStore == nil {
+		// Fall back to blocklist-only for the current session.
+		if input.SessionID == runtime.GetTokenID(ctx) {
+			return s.DeleteSession(ctx, msg, &model.DeleteSessionInput{})
+		}
+		return common.NewSystemError("NOT_SUPPORTED", "session store is not configured")
+	}
+
+	rec, err := s.sessionStore.Get(ctx, input.SessionID)
+	if err != nil {
+		return err
+	}
+	if rec == nil || rec.UserID != userID {
+		return common.NewSystemError("NOT_FOUND", "session not found")
+	}
+
+	if err := s.sessionStore.Revoke(ctx, input.SessionID); err != nil {
+		return err
+	}
+	// Also blocklist so ValidateSession rejects immediately.
+	_ = s.blocklist.Revoke(ctx, input.SessionID, userID, rec.ExpiresAt)
+	return nil
+}
+
+// RevokeOtherSessions revokes every active session for the caller except
+// the current one. Typical use: "sign out everywhere else" after a
+// password change or from a settings page.
+//
+// @hestia.register(
+//
+//	name="system:auth:session:revoke_others",
+//	intent="delete",
+//	rule="authenticated",
+//	bootstrap_safe="true",
+//	description="Revoke all sessions except the current one",
+//
+// )
+func (s *AuthService) RevokeOtherSessions(ctx context.Context, msg abstract.Message) error {
+	userID := runtime.GetUserID(ctx)
+	if userID == "" {
+		return runtime.ErrUnauthorized.WithMessage("no active session")
+	}
+	currentSID := runtime.GetTokenID(ctx)
+	if s.sessionStore == nil {
+		return common.NewSystemError("NOT_SUPPORTED", "session store is not configured")
+	}
+
+	n, err := s.sessionStore.RevokeAllForUser(ctx, userID, currentSID)
+	if err != nil {
+		return err
+	}
+	// Best-effort: also put the revoked SIDs on the blocklist so any
+	// in-flight tokens die on next validation. We re-list to obtain the
+	// SIDs we just marked.
+	if n > 0 {
+		all, _ := s.sessionStore.ListByUser(ctx, userID, true)
+		for _, r := range all {
+			if r.SessionID == currentSID || !r.Revoked {
+				continue
+			}
+			_ = s.blocklist.Revoke(ctx, r.SessionID, userID, r.ExpiresAt)
+		}
+	}
 	return nil
 }
 

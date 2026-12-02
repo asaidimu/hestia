@@ -154,7 +154,8 @@ type SetupConfig struct {
 	Version       string
 	SelfUpdate    *runtime.SelfUpdateConfig
 	BcryptCost    int
-	SessionTTL    time.Duration
+	SessionTTL            time.Duration
+	MaxConcurrentSessions int // 0 = unlimited
 	IdleTTL       time.Duration
 	RefreshTTL    time.Duration
 	// Mode selects the dispatcher-chain security posture. Empty means remote.
@@ -226,6 +227,9 @@ func (cfg SetupConfig) applyTo(conf *runtime.Config) {
 	}
 	if cfg.SessionTTL > 0 {
 		conf.SessionTTL = cfg.SessionTTL
+	}
+	if cfg.MaxConcurrentSessions > 0 {
+		conf.MaxConcurrentSessions = cfg.MaxConcurrentSessions
 	}
 	if cfg.IdleTTL > 0 {
 		conf.IdleTTL = cfg.IdleTTL

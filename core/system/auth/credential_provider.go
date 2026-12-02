@@ -23,38 +23,133 @@ type credentialProvider struct {
 	secret         []byte
 	getUserVersion func(ctx context.Context, userID string) (int, error)
 	blocklist      *TokenBlocklist
+	sessionStore   SessionStore
+	maxConcurrent  int // 0 = unlimited
 }
 
-func NewCredentialsProvider(sessionSvc *SessionService, resetSecret string) abstract.CredentialsProvider {
-	return NewCredentialsProviderWithVersion(sessionSvc, resetSecret, nil, nil)
+// CredentialsProviderOption configures optional behaviour of the provider.
+type CredentialsProviderOption func(*credentialProvider)
+
+// WithSessionStore attaches a positive session store. Required for concurrent
+// limits, list, and selective revoke.
+func WithSessionStore(store SessionStore) CredentialsProviderOption {
+	return func(p *credentialProvider) { p.sessionStore = store }
 }
 
-func NewCredentialsProviderWithVersion(sessionSvc *SessionService, resetSecret string, getUserVersion func(ctx context.Context, userID string) (int, error), blocklist *TokenBlocklist) abstract.CredentialsProvider {
+// WithMaxConcurrentSessions sets the maximum number of simultaneous active
+// sessions per user. 0 (default) means unlimited. When the limit is reached
+// the oldest active session is revoked to make room (FIFO eviction).
+func WithMaxConcurrentSessions(n int) CredentialsProviderOption {
+	return func(p *credentialProvider) {
+		if n < 0 {
+			n = 0
+		}
+		p.maxConcurrent = n
+	}
+}
+
+func NewCredentialsProvider(sessionSvc *SessionService, resetSecret string, opts ...CredentialsProviderOption) abstract.CredentialsProvider {
+	return NewCredentialsProviderWithVersion(sessionSvc, resetSecret, nil, nil, opts...)
+}
+
+func NewCredentialsProviderWithVersion(
+	sessionSvc *SessionService,
+	resetSecret string,
+	getUserVersion func(ctx context.Context, userID string) (int, error),
+	blocklist *TokenBlocklist,
+	opts ...CredentialsProviderOption,
+) abstract.CredentialsProvider {
 	if getUserVersion == nil {
 		getUserVersion = func(_ context.Context, _ string) (int, error) { return 0, nil }
 	}
-	return &credentialProvider{
+	p := &credentialProvider{
 		sessionSvc:     sessionSvc,
 		secret:         []byte(resetSecret),
 		getUserVersion: getUserVersion,
 		blocklist:      blocklist,
 	}
+	for _, opt := range opts {
+		opt(p)
+	}
+	return p
 }
 
 func (p *credentialProvider) CreateSession(userID string, ttl time.Duration) (string, *abstract.SessionInfo, error) {
-	tokenVersion, _ := p.getUserVersion(context.Background(), userID)
+	ctx := context.Background()
+	tokenVersion, _ := p.getUserVersion(ctx, userID)
+
+	// Enforce concurrent session limit before minting a new token.
+	if p.sessionStore != nil && p.maxConcurrent > 0 {
+		if err := p.enforceConcurrentLimit(ctx, userID); err != nil {
+			return "", nil, err
+		}
+	}
+
 	token, st, err := p.sessionSvc.Create(userID, ttl, tokenVersion)
 	if err != nil {
 		return "", nil, err
 	}
-	return token, &abstract.SessionInfo{
+
+	info := &abstract.SessionInfo{
 		SessionID:    st.SessionID,
 		UserID:       st.UserID,
 		IssuedAt:     st.IssuedAt,
 		ExpiresAt:    st.ExpiresAt,
 		CreatedAt:    st.CreatedAt,
 		TokenVersion: st.TokenVersion,
-	}, nil
+	}
+
+	// Positive session tracking.
+	if p.sessionStore != nil {
+		rec := &SessionRecord{
+			SessionID:    st.SessionID,
+			UserID:       st.UserID,
+			TokenVersion: st.TokenVersion,
+			IssuedAt:     st.IssuedAt,
+			ExpiresAt:    st.ExpiresAt,
+			LastSeenAt:   st.IssuedAt,
+			Revoked:      false,
+		}
+		if err := p.sessionStore.Create(ctx, rec); err != nil {
+			// Fail closed: if we cannot track the session we must not issue it.
+			return "", nil, common.SystemErrorFrom(err).
+				WithOperation("CreateSession").
+				WithMessage("persist active session")
+		}
+	}
+
+	return token, info, nil
+}
+
+// enforceConcurrentLimit revokes the oldest active sessions until the user
+// is under the configured maximum. Called under the create path.
+func (p *credentialProvider) enforceConcurrentLimit(ctx context.Context, userID string) error {
+	active, err := p.sessionStore.ListByUser(ctx, userID, false)
+	if err != nil {
+		return common.SystemErrorFrom(err).WithOperation("enforceConcurrentLimit")
+	}
+	if len(active) < p.maxConcurrent {
+		return nil
+	}
+
+	// Sort by IssuedAt ascending (oldest first) and revoke excess.
+	// Simple insertion sort is fine for the small N we expect per user.
+	for i := 1; i < len(active); i++ {
+		j := i
+		for j > 0 && active[j-1].IssuedAt > active[j].IssuedAt {
+			active[j-1], active[j] = active[j], active[j-1]
+			j--
+		}
+	}
+	toRevoke := len(active) - p.maxConcurrent + 1 // make room for the new one
+	for i := 0; i < toRevoke && i < len(active); i++ {
+		sid := active[i].SessionID
+		_ = p.sessionStore.Revoke(ctx, sid)
+		if p.blocklist != nil {
+			_ = p.blocklist.Revoke(ctx, sid, userID, active[i].ExpiresAt)
+		}
+	}
+	return nil
 }
 
 func (p *credentialProvider) ValidateSession(tokenString string) (*abstract.SessionInfo, error) {
@@ -66,9 +161,21 @@ func (p *credentialProvider) ValidateSession(tokenString string) (*abstract.Sess
 	// fails validation on every transport, because they all funnel through
 	// this choke point. Query errors fail open (a blocklist outage must
 	// not lock out every session) but are logged by the blocklist.
-	if p.blocklist.RevokedSafe(context.Background(), st.SessionID) {
+	if p.blocklist != nil && p.blocklist.RevokedSafe(context.Background(), st.SessionID) {
 		return nil, common.NewSystemError("TOKEN_REVOKED", "session has been revoked")
 	}
+
+	// Positive store check: if the store is present and the session is
+	// marked revoked there, reject even if the blocklist was missed.
+	if p.sessionStore != nil {
+		rec, err := p.sessionStore.Get(context.Background(), st.SessionID)
+		if err == nil && rec != nil && rec.Revoked {
+			return nil, common.NewSystemError("TOKEN_REVOKED", "session has been revoked")
+		}
+		// Best-effort last-seen update.
+		_ = p.sessionStore.Touch(context.Background(), st.SessionID, time.Now().Unix())
+	}
+
 	return &abstract.SessionInfo{
 		SessionID:    st.SessionID,
 		UserID:       st.UserID,
@@ -96,14 +203,32 @@ func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string,
 	if err != nil {
 		return "", err
 	}
+
+	ctx := context.Background()
 	if p.blocklist != nil && previous != "" && previous != st.SessionID {
-		if err := p.blocklist.Revoke(context.Background(), previous, info.UserID, info.ExpiresAt); err != nil {
+		if err := p.blocklist.Revoke(ctx, previous, info.UserID, info.ExpiresAt); err != nil {
 			// Losing this revocation keeps the old token valid until its
 			// absolute expiry — make that loud.
 			p.blocklist.logger.Error("session rotation: failed to revoke previous sid",
 				zap.String("previous_sid", previous), zap.Error(err))
 		}
 	}
+
+	// Keep the positive store in sync: revoke the old record and create a
+	// new one under the rotated session ID.
+	if p.sessionStore != nil {
+		_ = p.sessionStore.Revoke(ctx, previous)
+		_ = p.sessionStore.Create(ctx, &SessionRecord{
+			SessionID:    st.SessionID,
+			UserID:       st.UserID,
+			TokenVersion: st.TokenVersion,
+			IssuedAt:     st.IssuedAt,
+			ExpiresAt:    st.ExpiresAt,
+			LastSeenAt:   time.Now().Unix(),
+			Revoked:      false,
+		})
+	}
+
 	return token, nil
 }
 

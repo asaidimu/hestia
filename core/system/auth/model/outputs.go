@@ -43,6 +43,29 @@ type SessionOutput struct {
 	Document SessionDocumentView `anansi:"document"`
 }
 
+// SessionSummary is one entry in a session list response.
+type SessionSummary struct {
+	SessionID   string `anansi:"session_id"`
+	IssuedAt    int64  `anansi:"issued_at"`
+	ExpiresAt   int64  `anansi:"expires_at"`
+	LastSeenAt  int64  `anansi:"last_seen_at"`
+	IP          string `anansi:"ip,omitempty"`
+	UserAgent   string `anansi:"user_agent,omitempty"`
+	DeviceLabel string `anansi:"device_label,omitempty"`
+	Current     bool   `anansi:"current"`
+}
+
+// SessionListDocumentView is the wire shape of the list-sessions response.
+type SessionListDocumentView struct {
+	document.DocumentModel `json:"-" anansi:"-"`
+	Sessions               []SessionSummary `anansi:"sessions"`
+}
+
+// SessionListOutput declares the list-sessions response schema.
+type SessionListOutput struct {
+	Document SessionListDocumentView `anansi:"document"`
+}
+
 // MessageOutput declares a simple status message response.
 type MessageOutput struct {
 	Message string `anansi:"message"`

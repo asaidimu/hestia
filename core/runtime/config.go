@@ -86,9 +86,10 @@ type Config struct {
 	LogMaxBackups int
 	BlobsDir      string
 	BcryptCost    int
-	SessionTTL    time.Duration
-	IdleTTL       time.Duration
-	RefreshTTL    time.Duration
+	SessionTTL            time.Duration
+	IdleTTL               time.Duration
+	RefreshTTL            time.Duration
+	MaxConcurrentSessions int // 0 = unlimited concurrent sessions per user
 	// TrustedProxyHops is the number of reverse proxies in front of the
 	// HTTP server (S-7). Zero (default) means proxy headers are ignored
 	// and RemoteAddr is authoritative.
@@ -285,6 +286,9 @@ func applyCommonEnvOverrides(cfg *Config) {
 	}
 	if d, ok := envDuration("SESSION_REFRESH_TTL"); ok {
 		cfg.RefreshTTL = d
+	}
+	if n, err := strconv.Atoi(os.Getenv("MAX_CONCURRENT_SESSIONS")); err == nil && n >= 0 {
+		cfg.MaxConcurrentSessions = n
 	}
 	if v := os.Getenv("API_PREFIX"); v != "" {
 		cfg.APIPrefix = v

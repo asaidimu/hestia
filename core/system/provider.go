@@ -72,6 +72,7 @@ type ProviderSet struct {
 	LiveSchedule *schedules.LiveSchedule
 	AppURL       string
 	CredProv     abstract.CredentialsProvider
+	SessionStore any // auth.SessionStore (any avoids import cycle in this package)
 	PolicyBridge *policies.PolicyStoreAdapter
 	PermMgr      runtime.ReloadablePermissionManager
 	AccessCtrl   iam.AccessController

@@ -17,6 +17,11 @@ type LoginInput struct {
 
 type DeleteSessionInput struct{}
 
+// RevokeSessionInput identifies a single session to revoke.
+type RevokeSessionInput struct {
+	SessionID string `input:"payload.session_id"`
+}
+
 type PasswordResetInput struct {
 	Email string `input:"payload.email"`
 }

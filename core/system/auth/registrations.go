@@ -64,6 +64,49 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Handler: dispatch.HandleEmpty[model.DeleteSessionInput](s.DeleteSession),
 		},
 		{
+			Name:          "system:auth:session:list",
+			Description:   "List the current user's active sessions",
+			Intent:        abstract.Read,
+			Enabled:       true,
+			BootstrapSafe: true,
+			Output:        dispatch.SchemaFromType[model.SessionListDocumentView](),
+			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
+				model, err := s.ListSessions(ctx, msg)
+				if err != nil {
+					return nil, err
+				}
+				doc, err := model.Document()
+				if err != nil {
+					return nil, err
+				}
+				return dispatch.NewDocumentResult(doc), nil
+			},
+		},
+		{
+			Name:          "system:auth:session:revoke",
+			Description:   "Revoke a specific session by ID",
+			Intent:        abstract.Delete,
+			Enabled:       true,
+			BootstrapSafe: true,
+			Input: abstract.Input{
+				Schema: dispatch.SchemaFromTypeWithTag[model.RevokeSessionInput]("input"),
+			},
+			Handler: dispatch.HandleEmpty[model.RevokeSessionInput](s.RevokeSession),
+		},
+		{
+			Name:          "system:auth:session:revoke_others",
+			Description:   "Revoke all sessions except the current one",
+			Intent:        abstract.Delete,
+			Enabled:       true,
+			BootstrapSafe: true,
+			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
+				if err := s.RevokeOtherSessions(ctx, msg); err != nil {
+					return nil, err
+				}
+				return &abstract.Result{}, nil
+			},
+		},
+		{
 			Name:        "system:auth:password:reset",
 			Description: "Request password reset email",
 			Intent:      abstract.Create,
