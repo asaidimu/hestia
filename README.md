@@ -172,30 +172,40 @@ server-only `secure`, `ratelimit`, and `throttle` dispatcher links and injects
 the declared local admin identity instead — no login session is required.
 
 ```go
-app, err := hestia.Setup(hestia.SetupConfig{
-    ProjectName:        "myapp",
-    PersistenceFactory: hestiasqlite.Default(""),
-    Mode:               runtime.RunModeLocal, // explicit opt-in
-    ForceBootstrapped:  true,
-    AdminEmail:         "admin@myapp.local",
-    AdminPassword:      "change-me",
+app, err := wails.Setup(wails.SetupConfig{
+    Hestia: hestia.SetupConfig{
+        ProjectName:       "myapp",
+        ForceBootstrapped: true,
+        AdminEmail:        "admin@myapp.local",
+        AdminPassword:     "change-me",
+        // Modules: mymodules,
+    },
+    Desktop: application.Options{Name: "My App"},
+    Assets:  assets, // embedded frontend/dist
+    Window: &application.WebviewWindowOptions{
+        Title:  "My App",
+        Width:  1200,
+        Height: 800,
+    },
 })
 if err != nil {
     log.Fatal(err)
 }
 defer app.Close()
 
-mod := app.SystemModule()
-adapter := wails.New(wails.Options{
-    Dispatcher:    mod.DispatcherChain(app.Dispatcher()),
-    Internal:      app.Dispatcher(),
-    CredProvider:  mod.CredentialsProvider(),
-    Registrations: app.Registrations(),
-})
-
-// Register wails.NewV3Service(adapter) with application.New(...) and route
-// /api through wails.V3RouteMiddleware(adapter).
+if err := app.Run(); err != nil {
+    log.Fatal(err)
+}
 ```
+
+`wails.Setup` boots Hestia in local mode with embedded SQLite, replaces the
+default HTTP/CLI interfaces with Wails' asset server, installs the `/api`
+middleware, service bindings, native blob stream and token file route, then
+starts module lifecycle hooks in `Run` and stops them on app shutdown.
+
+Advanced wiring can use `wails.NewForApp(app, wails.Options{})` to derive an
+adapter, then `wails.Attach(desktop, adapter)` with a hand-built
+`application.New`.
 
 `RunModeRemote` (the default) keeps the full server chain. Local mode also
 refuses non-loopback HTTP binds, so an unauthenticated API cannot be exposed on

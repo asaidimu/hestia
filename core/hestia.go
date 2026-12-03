@@ -82,6 +82,10 @@ func (a *Application) SystemModule() SystemModule {
 func (a *Application) Registrations() []abstract.MessageRegistration { return a.inner.Registrations }
 func (a *Application) RegisterModules(m ...Module) error             { return a.inner.RegisterModules(m...) }
 
+// RunMode returns the effective dispatcher-chain mode after env and
+// SetupConfig overrides have been applied.
+func (a *Application) RunMode() runtime.RunMode { return a.inner.RunMode() }
+
 func (a *Application) NewHTTPInterface(cfg http.Config) runtime.Interface {
 	mod := a.inner.SystemModule()
 	chain := mod.DispatcherChain(a.inner.Dispatcher())
@@ -145,19 +149,19 @@ func (a *Application) SeedPolicies() error {
 }
 
 type SetupConfig struct {
-	SessionSecret string
-	DataDir       string
-	DBPath        string
-	LogPath       string
-	BlobsDir      string
-	ProjectName   string
-	Version       string
-	SelfUpdate    *runtime.SelfUpdateConfig
-	BcryptCost    int
+	SessionSecret         string
+	DataDir               string
+	DBPath                string
+	LogPath               string
+	BlobsDir              string
+	ProjectName           string
+	Version               string
+	SelfUpdate            *runtime.SelfUpdateConfig
+	BcryptCost            int
 	SessionTTL            time.Duration
 	MaxConcurrentSessions int // 0 = unlimited
-	IdleTTL       time.Duration
-	RefreshTTL    time.Duration
+	IdleTTL               time.Duration
+	RefreshTTL            time.Duration
 	// Mode selects the dispatcher-chain security posture. Empty means remote.
 	// Desktop/embedded apps must opt into runtime.RunModeLocal explicitly.
 	Mode runtime.RunMode

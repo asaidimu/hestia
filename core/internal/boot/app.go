@@ -55,6 +55,15 @@ func (a *Application) SystemModule() *system.SystemModule { return a.systemMod }
 
 func (a *Application) SetSystemModule(m *system.SystemModule) { a.systemMod = m }
 
+// RunMode returns the effective dispatcher-chain mode after env and
+// SetupConfig overrides have been applied.
+func (a *Application) RunMode() runtime.RunMode {
+	if a.Config == nil {
+		return runtime.RunModeRemote
+	}
+	return a.Config.RunMode
+}
+
 // printFirstRunKey surfaces the ephemeral API key on the console whenever the
 // system starts without having been bootstrapped. The key is generated fresh
 // on every boot and grants admin access, so it must be printed each time it is

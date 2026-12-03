@@ -16,6 +16,7 @@ import (
 	"github.com/asaidimu/go-anansi/v8/core/data"
 	"github.com/asaidimu/go-anansi/v8/core/document"
 	"github.com/asaidimu/go-anansi/v8/core/schema/definition"
+	hestia "github.com/asaidimu/hestia/core"
 	"github.com/asaidimu/hestia/core/abstract"
 	httpapi "github.com/asaidimu/hestia/core/interface/http"
 	"github.com/asaidimu/hestia/core/runtime"
@@ -101,6 +102,29 @@ func New(opts Options) *Adapter {
 	}
 	a.buildRoutes()
 	return a
+}
+
+// NewForApp builds an adapter from a booted Hestia application. The
+// dispatcher chain, internal dispatcher, credentials provider, registrations
+// and effective run mode are derived from the app, so callers only supply the
+// optional transport knobs (API prefix, audit labels).
+func NewForApp(app *hestia.Application, opts Options) (*Adapter, error) {
+	if app == nil {
+		return nil, common.NewSystemError("INVALID_ARGUMENT", "NewForApp requires a Hestia application")
+	}
+	mod := app.SystemModule()
+	if mod == nil {
+		return nil, common.NewSystemError("APP_NOT_BOOTED", "the Hestia application has no system module; boot it before creating a Wails adapter")
+	}
+
+	opts.Dispatcher = mod.DispatcherChain(app.Dispatcher())
+	opts.Internal = app.Dispatcher()
+	opts.CredProvider = mod.CredentialsProvider()
+	opts.Registrations = app.Registrations()
+	if opts.Mode == "" {
+		opts.Mode = app.RunMode()
+	}
+	return New(opts), nil
 }
 
 // localMode reports whether native-dialog blob transfer is allowed.
