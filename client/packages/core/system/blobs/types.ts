@@ -104,25 +104,89 @@ export type UploadStatus =
   | "error"
   | "cancelled"
 
-/** Progress reported by a local (native-host) blob transfer. */
+/**
+ * Progress reported by one blob transfer, whether the bytes move through the
+ * host's native stream or through the HTTP chunked protocol.
+ *
+ * Batch callers receive a `BatchProgress` separately; this type deliberately
+ * carries no file identity so single transfers stay simple.
+ */
 export interface LocalBlobProgress {
   /** Bytes transferred so far. */
   sent: number
-  /** Total bytes, or 0 when the host cannot know it up front. */
+  /** Total bytes, or 0 when the total is unknown. */
   total: number
   /** `sent / total` in [0, 1]; 0 when the total is unknown. */
   percent: number
-  /** File this frame belongs to (multi-file transfers). */
-  name?: string
-  /** 0-based index within a multi-file transfer. */
-  index?: number
-  /** Number of files in the transfer, when more than one. */
-  count?: number
+}
+
+/** Alias for the unified transfer progress type. */
+export type BlobProgress = LocalBlobProgress
+
+/** The part of a source a chunked HTTP upload needs. */
+export interface BlobSlice {
+  readonly size: number
+  readonly type: string
+  arrayBuffer(): Promise<ArrayBuffer>
+  stream(): ReadableStream<Uint8Array>
+}
+
+/**
+ * Structural file surface accepted by the HTTP uploader. A browser `File`
+ * already satisfies it; `LocalBlobReference` satisfies it lazily.
+ */
+export interface UploadFile {
+  readonly name: string
+  readonly size: number
+  readonly type: string
   /**
-   * Aggregate progress across every file in a multi-file transfer, in [0, 1].
-   * Equals `percent` for a single file.
+   * Optional because some runtimes type `File` without `slice` even though it
+   * exists at runtime. The uploader checks it before staging a chunk.
    */
-  overallPercent?: number
+  slice?(start?: number, end?: number, contentType?: string): BlobSlice
+  arrayBuffer(): Promise<ArrayBuffer>
+}
+
+/**
+ * A readable blob source. A browser `File` can be wrapped with
+ * `toBlobSource()`; native picks return `LocalBlobReference`, which reads from
+ * the host only when the developer asks for bytes.
+ *
+ * App code can therefore inspect, hash, preview, slice and transform a pick
+ * before uploading it, on both web and desktop.
+ */
+export interface BlobSource extends UploadFile {
+  readonly name: string
+  readonly size: number
+  readonly type: string
+  readonly lastModified: number
+  slice(start?: number, end?: number, contentType?: string): BlobSource
+  stream(): ReadableStream<Uint8Array>
+  arrayBuffer(): Promise<ArrayBuffer>
+  blob(): Promise<Blob>
+}
+
+/** The file an upload progress frame describes. */
+export interface BlobProgressContext {
+  source: BlobSource
+  /** 0-based index within the call; always 0 for a single source. */
+  index: number
+  /** Number of sources in the call; always 1 for a single source. */
+  count: number
+}
+
+/** Aggregate progress for a multi-source upload. */
+export interface BatchProgress {
+  /** Completed bytes / total bytes across the batch, in [0, 1]. */
+  overall: number
+  files: BatchFileProgress[]
+}
+
+export interface BatchFileProgress extends LocalBlobProgress {
+  source: BlobSource
+  index: number
+  done: boolean
+  error?: { code: string; message: string }
 }
 
 /** A native-dialog filter, e.g. displayName "Images", pattern "*.png;*.jpg". */
@@ -131,24 +195,65 @@ export interface LocalBlobFilter {
   pattern: string
 }
 
-export interface LocalBlobPickOptions {
+export interface BlobPickOptions {
   /** Native dialog title. */
   title?: string
-  /** Native dialog filters. */
+  /** Native dialog filters (ignored by the browser picker). */
   filters?: LocalBlobFilter[]
+  /** Allow several files. `pickAndUpload` returns an array when true. */
+  multiple?: boolean
+  /** Browser `input.accept` value, e.g. "image/*,.pdf". */
+  accept?: string
 }
 
-export interface LocalBlobUploadOptions extends LocalBlobPickOptions {
-  /** Destination namespace. */
-  ns: string
-  /** Destination key. Defaults to the picked file's name when omitted. */
+/** Options for the namespace-level upload API. */
+export interface BlobUploadOptions {
+  /** Destination key. Defaults to a sanitised form of the source name. */
   key?: string
+  /** Destination key per source in a multi-source upload. */
+  keyFor?: (source: BlobSource, index: number) => string
   /** Overrides the detected content type. */
   contentType?: string
   overwrite?: boolean
-  onProgress?: (progress: LocalBlobProgress) => void
-  /** Cancels the transfer; the host aborts the copy. */
+  /** Cancels every in-flight transfer in the call. */
   signal?: AbortSignal
+  /** Per-file progress. */
+  onProgress?: (progress: LocalBlobProgress, file: BlobProgressContext) => void
+  /** Aggregate progress; only called for multi-source uploads. */
+  onBatchProgress?: (progress: BatchProgress) => void
+  /**
+   * Inspect or transform each source before upload. Returning the same source
+   * keeps the native zero-copy path; returning a new Blob/File switches that
+   * file to the HTTP chunked path. Throwing rejects that file.
+   */
+  prepare?: PrepareBlobSource
+  /** Maximum simultaneous transfers for a multi-source upload (default 3). */
+  concurrency?: number
+  /** Preferred block size in bytes for the HTTP path; the server may override. */
+  blockSize?: number
+  /** Sources at or below this size use the single-shot HTTP upload. */
+  threshold?: number
+  /** Per-chunk retry count for the HTTP path. */
+  retries?: number
+  /** Force the resumable HTTP path even for small sources. */
+  forceStaged?: boolean
+}
+
+export type PrepareBlobSource = (
+  source: BlobSource,
+  index: number,
+) => BlobSource | Blob | Promise<BlobSource | Blob>
+
+export interface PickAndUploadOptions extends BlobUploadOptions, BlobPickOptions {}
+
+export interface BlobUploadResult {
+  source: BlobSource
+  name: string
+  key: string
+  /** Set when the file uploaded successfully. */
+  document?: Document<BlobMeta>
+  /** Set when this file failed; other files in the batch still complete. */
+  error?: { code: string; message: string }
 }
 
 export interface LocalBlobSaveOptions {
@@ -166,75 +271,54 @@ export interface LocalBlobSavedFile {
   bytes: number
 }
 
-/** One file selected by a multi-file native picker. */
-export interface LocalBlobUploadItem {
+/** One file selected by the host's native picker. */
+export interface LocalBlobPickResult {
   token: string
   name: string
   size: number
-  contentType: string
+  content_type: string
+  /** Milliseconds since the epoch, matching `File.lastModified`. */
+  last_modified?: number
 }
 
-export interface LocalBlobUploadManyOptions extends LocalBlobPickOptions {
-  /** Destination namespace. */
+/** One native upload operation. The SDK drives the batch, not the host. */
+export interface LocalBlobHostUploadOptions {
+  token: string
   ns: string
-  /**
-   * Destination key for each file. Defaults to the file name. Supply this to
-   * avoid collisions when two picked files share a name.
-   */
-  keyFor?: (file: LocalBlobUploadItem, index: number) => string
-  /** Overrides every detected content type when set. */
+  key: string
   contentType?: string
   overwrite?: boolean
   onProgress?: (progress: LocalBlobProgress) => void
-  /** Cancels every in-flight upload in the batch. */
   signal?: AbortSignal
-}
-
-export interface LocalBlobUploadResult {
-  name: string
-  key: string
-  /** Set when the file uploaded successfully. */
-  document?: Document<BlobMeta>
-  /** Set when this file failed; other files in the batch still complete. */
-  error?: { code: string; message: string }
-}
-
-export interface LocalBlobBatchResult {
-  files: LocalBlobUploadResult[]
-  /** True when the user dismissed the picker; aborting via `signal` rejects. */
-  cancelled: boolean
 }
 
 /**
  * Native-dialog blob transfer, implemented by the host (e.g. Wails).
  *
- * Bytes never cross into JavaScript: the host opens the file the user picked
- * (or the destination they chose), copies it itself, and reports progress and
- * cancellation over its own channel. The SDK depends only on this interface,
- * so hosts can implement it without adding a runtime dependency to the SDK.
+ * Picking and uploading are separate: `pick` returns opaque references whose
+ * bytes stay in the host until the SDK asks for them. `upload` copies one
+ * reference into the store. The SDK owns batching, cancellation and progress
+ * aggregation, so a host never needs a batch API.
  */
 export interface LocalBlobCapability {
-  /**
-   * Open a native picker and copy the selected file into the blob store.
-   * Resolves to the stored blob metadata, or `undefined` if the user cancels.
-   */
-  pickAndUpload(
-    options: LocalBlobUploadOptions,
+  /** Open a native picker. Returns an empty array if the user cancels. */
+  pick(options: BlobPickOptions): Promise<LocalBlobPickResult[]>
+  /** Copy one picked reference into the blob store. */
+  upload(
+    options: LocalBlobHostUploadOptions,
   ): Promise<Document<BlobMeta> | undefined>
-  /**
-   * Open a native picker with multi-selection and upload every selected file.
-   * Failures are reported per file rather than aborting the whole batch.
-   */
-  pickAndUploadMany(
-    options: LocalBlobUploadManyOptions,
-  ): Promise<LocalBlobBatchResult>
-  /**
-   * Open a native save dialog and write the blob to the chosen path.
-   * Resolves to the saved file, or `undefined` if the user cancels.
-   */
+  /** Open a native save dialog and write the blob to the chosen path. */
   pickAndSave(
     options: LocalBlobSaveOptions,
   ): Promise<LocalBlobSavedFile | undefined>
+  /** Forget a picked reference. Idempotent. */
+  release(token: string): Promise<void> | void
+  /**
+   * URL the host serves the picked bytes from. Defaults to
+   * `/_hestia/local/<token>`; hosts that mount the handler elsewhere override
+   * this.
+   */
+  url?(token: string): string
 }
 
 export interface UploadOptions {

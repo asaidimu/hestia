@@ -19,6 +19,9 @@ dialogs and copies picked files into the store, remote downloads stream end to
 end, and multi-file uploads report aggregate progress with per-file results.
 Remote upload bodies still use the resumable/chunked protocol (deferred) — see
 [`done/blob-transfer-local-vs-remote.md`](done/blob-transfer-local-vs-remote.md).
+The blob API is now structural (pick → inspect/prepare → polymorphic upload) with
+lazy token URLs and a packaged `@asaidimu/hestia/wails` client — see
+[`done/blob-source-integration.md`](done/blob-source-integration.md).
 
 Both devnotes from `f7099cab` are resolved: `HestiaClient.close()` gives Node a
 clean shutdown path (`o43rr0`), and the duplicate notification `created_at`
@@ -85,6 +88,7 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
+| [`done/blob-source-integration.md`](done/blob-source-integration.md) | Structural `BlobSource` API (pick → prepare → polymorphic upload), lazy native token URLs, SDK batch orchestration, and a packaged Wails client with no generated bindings. |
 | [`done/blob-transfer-local-vs-remote.md`](done/blob-transfer-local-vs-remote.md) | Local desktop blob transfer via native dialogs (single/multi), token + `hestia:blob` stream progress/cancel, streamed downloads, and the `LocalBlobCapability` SDK surface. Remote upload body streaming deferred. |
 | [`done/desktop-run-mode.md`](done/desktop-run-mode.md) | Explicit `remote`/`local` run modes with mode-specific dispatcher chains; local drops `secure`/`ratelimit`/`throttle` and injects a declared local identity. |
 | [`done/wails-v3-upgrade.md`](done/wails-v3-upgrade.md) | Full Wails v2 → v3 migration: Go v3.1.0, v3 service/middleware, `wails3` CLI/config, generated bindings, v3-only TS transport. |

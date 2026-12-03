@@ -14,11 +14,19 @@
       },
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs"
+    },
+    "./wails": {
+      "types": {
+        "import": "./dist/wails.d.mts",
+        "require": "./dist/wails.d.cts"
+      },
+      "import": "./dist/wails.mjs",
+      "require": "./dist/wails.cjs"
     }
   },
   "scripts": {
     "ci": "bun install --frozen-lockfile",
-    "build": "tsdown",
+    "build": "tsdown && tsdown --config tsdown.wails.config.ts",
     "test": "vitest --run",
     "test:ci": "vitest run",
     "test:watch": "vitest",
@@ -63,12 +71,19 @@
   "devDependencies": {
     "@faker-js/faker": "^10.5.0",
     "@types/bun": "latest",
+    "@wailsio/runtime": "^3.1.0",
     "tsdown": "^0.22.9",
     "vitest": "^4.1.10"
   },
   "peerDependencies": {
     "@asaidimu/utils-persistence": "^6.1.22",
+    "@wailsio/runtime": "^3.1.0",
     "typescript": "^7.0.2"
+  },
+  "peerDependenciesMeta": {
+    "@wailsio/runtime": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@asaidimu/network-client": "^2.0.0",

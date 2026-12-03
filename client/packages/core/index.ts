@@ -42,6 +42,7 @@ export * from "./system/logs/types"
 
 // System: blobs
 export * from "./system/blobs/store"
+export * from "./system/blobs/source"
 export * from "./system/blobs/types"
 
 // System: collections

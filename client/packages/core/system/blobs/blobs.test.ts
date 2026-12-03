@@ -12,6 +12,11 @@ import {
   type UploadTransport,
 } from "./store"
 import { sha256Hex } from "../../utils/crypto";
+import {
+  LocalBlobReference,
+  previewUrl,
+  releaseBlobSource,
+} from "./source";
 import type { Document } from "../../core/types"
 import type { SimplePersistence } from "@asaidimu/utils-persistence"
 import type {
@@ -205,15 +210,17 @@ describe("BlobNamespace — E2E", () => {
   describe("upload", () => {
     it("uploads a small file directly", async () => {
       const file = new File(["hello"], "hello.txt", { type: "text/plain" })
-      const result = await ns.upload({ file, options: { key: blobKey } })
+      const result = await ns.upload(file, { key: blobKey })
       expect(result!.key).toBe(blobKey)
       expect(result!._id_).toBeTruthy()
       expect(result!.content_type).toBe("text/plain")
       expect(result!.size).toBe(5)
     })
 
-    it("throws when options.key is missing", async () => {
-      await expect(ns.upload({ file: new File([], "x") })).rejects.toThrow("options.key is required")
+    it("defaults the key from the file name", async () => {
+      const name = `${uniqueId("auto")}.txt`
+      const result = await ns.upload(new File(["x"], name, { type: "text/plain" }))
+      expect(result!.key).toBe(name)
     })
   })
 
@@ -251,13 +258,13 @@ describe("BlobNamespace — E2E", () => {
       const file = new File([new Uint8Array(20).fill(0xcd)], "big.bin", { type: "application/octet-stream" })
 
       const onProgress = vi.fn()
-      const doc = await ns.upload({ file, options: { key, forceStaged: true, blockSize: 8, onProgress } })
+      const doc = await ns.upload(file, { key, forceStaged: true, blockSize: 8, onProgress })
       expect(doc?.key).toBe(key)
       expect(doc!.size).toBe(20)
 
       expect(onProgress).toHaveBeenCalled()
       const last = onProgress.mock.calls[onProgress.mock.calls.length - 1]![0]
-      expect(last.uploaded).toBe(20)
+      expect(last.sent).toBe(20)
       expect(last.total).toBe(20)
     })
   })
@@ -298,9 +305,9 @@ describe("BlobNamespace — E2E", () => {
   describe("download", () => {
     it("downloads the blob body", async () => {
       const result = await ns.download(blobKey)
-      expect(result.data).toBeDefined()
-      expect(result.contentType).toBe("text/plain")
-      const text = await result.data.text()
+      expect(result).toBeDefined()
+      expect(result.type).toBe("text/plain")
+      const text = await result.text()
       expect(text).toBe("hello")
     })
   })
@@ -318,7 +325,7 @@ describe("BlobNamespace — E2E", () => {
 
     it("round-trips upload/head/download/delete with slashes in the key", async () => {
       const file = new File(["slashed"], "allowed.txt", { type: "text/plain" })
-      const created = await ns.upload({ file, options: { key: slashedKey } })
+      const created = await ns.upload(file, { key: slashedKey })
       expect(created!.key).toBe(slashedKey)
 
       const meta = await ns.read(slashedKey)
@@ -327,7 +334,7 @@ describe("BlobNamespace — E2E", () => {
       expect(meta!._id_).toBeTruthy()
 
       const dl = await ns.download(slashedKey)
-      expect(await dl.data.text()).toBe("slashed")
+      expect(await dl.text()).toBe("slashed")
 
       await ns.delete(slashedKey)
       expect(await ns.read(slashedKey)).toBeUndefined()
@@ -980,38 +987,220 @@ describe("sha256Hex (secure context + insecure fallback)", () => {
   })
 })
 
-describe("local blob capability", () => {
+describe("structural blob source", () => {
   function stubTransport(): any {
     return { dispatch: vi.fn(), routeUrl: vi.fn() }
   }
 
-  it("delegates native pick/upload and pick/save to the host", async () => {
-    const upload = vi.fn().mockResolvedValue(fakeDoc(3))
-    const save = vi.fn().mockResolvedValue({ name: "a.bin", bytes: 3 })
-    const uploadMany = vi.fn().mockResolvedValue({ files: [], cancelled: true })
-    const client = new HestiaBlobClient(stubTransport(), "/api", undefined, {
-      pickAndUpload: upload,
-      pickAndUploadMany: uploadMany,
-      pickAndSave: save,
-    })
+  function capability(overrides: Record<string, any> = {}): any {
+    return {
+      pick: vi.fn().mockResolvedValue([]),
+      upload: vi.fn().mockResolvedValue(fakeDoc(1)),
+      pickAndSave: vi.fn(),
+      release: vi.fn().mockResolvedValue(undefined),
+      url: (token: string) => `/_hestia/local/${token}`,
+      ...overrides,
+    }
+  }
 
+  function picked(token: string, name: string, size = 1): any {
+    return {
+      token,
+      name,
+      size,
+      content_type: "application/octet-stream",
+      last_modified: 42,
+    }
+  }
+
+  it("picks lazy references and uploads them through the host", async () => {
+    const upload = vi.fn().mockResolvedValue(fakeDoc(3))
+    const release = vi.fn().mockResolvedValue(undefined)
+    const pick = vi.fn().mockResolvedValue([picked("t1", "a.bin", 3)])
+    const client = new HestiaBlobClient(stubTransport(), "/api", undefined, {
+      pick,
+      upload,
+      pickAndSave: vi.fn(),
+      release,
+    })
     const ns = client.namespace("avatars")
+    expect(ns.canHoldLocally()).toBe(true)
     expect(ns.canPick()).toBe(true)
 
-    await ns.pickAndUpload({ key: "a.bin", signal: undefined })
-    expect(upload).toHaveBeenCalledWith({ ns: "avatars", key: "a.bin", signal: undefined })
+    const [source] = await ns.pick()
+    expect(source!.name).toBe("a.bin")
+    expect(source!.size).toBe(3)
+    expect(source!.lastModified).toBe(42)
+    expect((source as LocalBlobReference).url).toBe("/_hestia/local/t1")
 
-    await ns.pickAndUploadMany({ keyFor: undefined })
-    expect(uploadMany).toHaveBeenCalledWith({ ns: "avatars", keyFor: undefined })
+    const doc = await ns.upload(source!, { key: "a.bin" })
+    expect(doc?.size).toBe(3)
+    expect(upload).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "t1", ns: "avatars", key: "a.bin" }),
+    )
+    expect(release).toHaveBeenCalledWith("t1")
+  })
 
-    await ns.pickAndSave({ key: "a.bin" })
-    expect(save).toHaveBeenCalledWith({ ns: "avatars", key: "a.bin" })
+  it("switches a file to HTTP when prepare returns new bytes", async () => {
+    const transport = stubTransport()
+    transport.dispatch.mockResolvedValue({ data: { data: fakeDoc(5) } })
+    const upload = vi.fn()
+    const release = vi.fn().mockResolvedValue(undefined)
+    const cap = capability({ upload, release })
+    const client = new HestiaBlobClient(transport, "/api", undefined, cap)
+    const ns = client.namespace("avatars")
+    const source = new LocalBlobReference(
+      cap,
+      "t2",
+      "a.bin",
+      3,
+      "text/plain",
+      1,
+    )
+
+    const doc = await ns.upload(source, {
+      key: "a.bin",
+      prepare: async () => new Blob(["hello"], { type: "text/plain" }),
+    })
+
+    expect(doc?.size).toBe(5)
+    expect(upload).not.toHaveBeenCalled()
+    expect(transport.dispatch).toHaveBeenCalledWith(
+      "system:blobs:blob:upload",
+      expect.objectContaining({ payload: expect.any(Blob) }),
+    )
+    expect(release).toHaveBeenCalledWith("t2")
+  })
+
+  it("uploads an array with per-file results and batch progress", async () => {
+    const upload = vi.fn().mockImplementation(async ({ token }: { token: string }) => {
+      if (token === "bad") throw new Error("boom")
+      return fakeDoc(1)
+    })
+    const release = vi.fn().mockResolvedValue(undefined)
+    const pick = vi
+      .fn()
+      .mockResolvedValue([picked("a", "a.txt"), picked("bad", "bad.txt")])
+    const client = new HestiaBlobClient(stubTransport(), "/api", undefined, {
+      pick,
+      upload,
+      pickAndSave: vi.fn(),
+      release,
+    })
+    const ns = client.namespace("avatars")
+    const sources = await ns.pick({ multiple: true })
+    const onBatchProgress = vi.fn()
+
+    const results = await ns.upload(sources, { onBatchProgress })
+
+    expect(results).toHaveLength(2)
+    expect(results[0]!.document?.size).toBe(1)
+    expect(results[1]!.error?.message).toContain("boom")
+    expect(onBatchProgress).toHaveBeenCalled()
+    expect(release).toHaveBeenCalledWith("a")
+    expect(release).toHaveBeenCalledWith("bad")
+  })
+
+  it("pickAndUpload returns a document, an array, or undefined", async () => {
+    const upload = vi.fn().mockResolvedValue(fakeDoc(1))
+    const pick = vi
+      .fn()
+      .mockResolvedValueOnce([picked("s", "one.txt")])
+      .mockResolvedValueOnce([picked("a", "a.txt"), picked("b", "b.txt")])
+      .mockResolvedValueOnce([])
+    const client = new HestiaBlobClient(stubTransport(), "/api", undefined, {
+      pick,
+      upload,
+      pickAndSave: vi.fn(),
+      release: vi.fn(),
+    })
+    const ns = client.namespace("avatars")
+
+    const one = await ns.pickAndUpload({ key: "one.txt" })
+    expect(Array.isArray(one)).toBe(false)
+    expect((one as Document<BlobMeta>).size).toBe(1)
+
+    const many = await ns.pickAndUpload({ multiple: true })
+    expect(Array.isArray(many)).toBe(true)
+    expect(many).toHaveLength(2)
+
+    expect(await ns.pickAndUpload()).toBeUndefined()
+  })
+
+  it("reads a slice with a Range header", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(new Uint8Array([5, 6]), { status: 206 }))
+    const cap = capability()
+    const ref = new LocalBlobReference(
+      cap,
+      "t",
+      "big.bin",
+      10,
+      "application/octet-stream",
+      0,
+      2,
+      4,
+    )
+
+    expect(ref.size).toBe(2)
+    await ref.arrayBuffer()
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/_hestia/local/t",
+      expect.objectContaining({ headers: { Range: "bytes=2-3" } }),
+    )
+
+    fetchMock.mockRestore()
+  })
+
+  it("guards in-memory reads of huge local files", async () => {
+    const ref = new LocalBlobReference(
+      capability(),
+      "t",
+      "huge.bin",
+      100,
+      "application/octet-stream",
+      0,
+    )
+    await expect(ref.blob(10)).rejects.toThrow(/use stream\(\) or slice\(\)/)
+    await expect(ref.arrayBuffer(10)).rejects.toThrow(/use stream\(\) or slice\(\)/)
+  })
+
+  it("previews a native reference with its token URL", () => {
+    const ref = new LocalBlobReference(
+      capability(),
+      "tok",
+      "a.bin",
+      1,
+      "application/octet-stream",
+      0,
+    )
+    const preview = previewUrl(ref)
+    expect(preview.url).toBe("/_hestia/local/tok")
+    preview.revoke()
+  })
+
+  it("releases references that are not uploaded", async () => {
+    const release = vi.fn().mockResolvedValue(undefined)
+    const client = new HestiaBlobClient(stubTransport(), "/api", undefined, {
+      pick: vi.fn().mockResolvedValue([picked("x", "x.txt")]),
+      upload: vi.fn(),
+      pickAndSave: vi.fn(),
+      release,
+    })
+    const ns = client.namespace("avatars")
+    const [source] = await ns.pick()
+    await releaseBlobSource(source)
+    expect(release).toHaveBeenCalledWith("x")
   })
 
   it("rejects native transfer when the host has no capability", async () => {
-    const ns = new BlobNamespace(stubTransport(), "avatars")
+    const transport = stubTransport()
+    transport.dispatch.mockResolvedValue({ data: new Blob(["x"]) })
+    const ns = new BlobNamespace(transport, "avatars")
+    expect(ns.canHoldLocally()).toBe(false)
     expect(ns.canPick()).toBe(false)
-    await expect(ns.pickAndUpload({ key: "a.bin" })).rejects.toThrow(/LocalBlobCapability/)
-    await expect(ns.pickAndSave({ key: "a.bin" })).rejects.toThrow(/LocalBlobCapability/)
+    await expect(ns.pickAndSave({ key: "a.bin" })).rejects.toThrow(/cannot save a Blob to disk/)
   })
 })
+

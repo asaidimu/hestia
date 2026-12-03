@@ -44,17 +44,22 @@ func main() {
 	desktop := application.New(application.Options{
 		Name:        "Hestia Wails Test",
 		Description: "Hestia Wails v3 test application",
-		Services: []application.Service{
-			application.NewService(wails.NewV3Service(adapter)),
-		},
 		Assets: application.AssetOptions{
-			Handler:    application.AssetFileServerFS(assets),
+			Handler: application.AssetFileServerFS(assets),
+			// API routes are served through the adapter; Attach adds the
+			// service bindings, native blob stream and token file route.
 			Middleware: wails.V3RouteMiddleware(adapter),
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
+
+	// Native blob transfer (file dialogs + progress/cancel stream) is
+	// local-mode only; remote deployments keep bytes on HTTP.
+	if err := wails.Attach(desktop, adapter); err != nil {
+		log.Fatal(err)
+	}
 
 	desktop.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Hestia Wails Test",
@@ -63,10 +68,6 @@ func main() {
 		BackgroundColour: application.NewRGB(27, 38, 50),
 		URL:              "/",
 	})
-
-	// Native blob transfer (file dialogs + progress/cancel stream) is
-	// local-mode only; remote deployments keep bytes on HTTP.
-	wails.RegisterBlobStream(desktop, adapter)
 
 	if err := desktop.Run(); err != nil {
 		log.Fatal(err)

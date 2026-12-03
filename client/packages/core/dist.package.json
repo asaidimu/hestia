@@ -14,6 +14,22 @@
       },
       "import": "./index.mjs",
       "require": "./index.cjs"
+    },
+    "./wails": {
+      "types": {
+        "import": "./wails.d.mts",
+        "require": "./wails.d.cts"
+      },
+      "import": "./wails.mjs",
+      "require": "./wails.cjs"
+    }
+  },
+  "peerDependencies": {
+    "@wailsio/runtime": "^3.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@wailsio/runtime": {
+      "optional": true
     }
   },
   "files": ["./*"],

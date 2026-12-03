@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/asaidimu/go-anansi/v8/core/common"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -51,9 +52,48 @@ func (s *V3Service) PickFiles(req PickFileRequest) ([]PickedFile, error) {
 	return s.adapter.PickFiles(req)
 }
 
+// ReleaseFile makes a native pick token unusable. It is idempotent and also
+// runs automatically after a native upload.
+func (s *V3Service) ReleaseFile(token string) error {
+	return s.adapter.ReleaseFile(token)
+}
+
+// ServeHTTP serves the token-scoped local file route. Wails mounts it when the
+// service is registered with `application.ServiceOptions{Route: LocalBlobRoute}`.
+func (s *V3Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.adapter.localFileHandler().ServeHTTP(w, r)
+}
+
 // ServiceName is the name used for Wails v3 binding generation.
 func (s *V3Service) ServiceName() string {
 	return "Hestia"
+}
+
+// Attach wires the Hestia service, native blob stream and local file route onto
+// a Wails application. API HTTP middleware is separate because Wails requires
+// it at application-construction time; use V3RouteMiddleware there.
+//
+//	desktop := application.New(application.Options{
+//	    Services: []application.Service{application.NewService(&myService{})},
+//	    Assets: application.AssetOptions{
+//	        Middleware: wails.V3RouteMiddleware(adapter),
+//	    },
+//	})
+//	wails.Attach(desktop, adapter)
+func Attach(app *application.App, adapter *Adapter) error {
+	if app == nil || adapter == nil {
+		return common.NewSystemError("INVALID_ARGUMENT", "Attach requires an application and adapter")
+	}
+	opts := application.ServiceOptions{}
+	if adapter.localMode() {
+		opts.Route = LocalBlobRoute
+	}
+	app.RegisterService(application.NewServiceWithOptions(
+		NewV3Service(adapter),
+		opts,
+	))
+	RegisterBlobStream(app, adapter)
+	return nil
 }
 
 // V3RouteMiddleware routes API requests to the adapter's HTTP handler while

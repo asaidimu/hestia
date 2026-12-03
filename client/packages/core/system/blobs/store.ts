@@ -7,20 +7,28 @@ import { strippedData } from "../../core/document";
 import type { Document, Page, PagedData, StoreEvent } from "../../core/types";
 import type { DocumentStore } from "../../core/types";
 import type {
+    BatchFileProgress,
+    BatchProgress,
     BlobDocument,
     BlobMeta,
+    BlobPickOptions,
+    BlobProgressContext,
+    BlobSlice,
+    BlobSource,
+    BlobUploadOptions,
+    BlobUploadResult,
     CompactResult,
     CreateNamespaceRequest,
     ListBlobsRequest,
-    LocalBlobBatchResult,
     LocalBlobCapability,
+    LocalBlobProgress,
     LocalBlobSaveOptions,
     LocalBlobSavedFile,
-    LocalBlobUploadManyOptions,
-    LocalBlobUploadOptions,
     NamespaceInfo,
     NamespaceStats,
+    PickAndUploadOptions,
     UploadBeginResult,
+    UploadFile,
     UploadJobSnapshot,
     UploadJobsState,
     UploadOptions,
@@ -29,6 +37,16 @@ import type {
     UploadQueueOptions,
     UploadStatus,
 } from "./types";
+import {
+    asSourceArray,
+    defaultBlobKey,
+    isLocalBlobReference,
+    localBlobReference,
+    pickWebSources,
+    releaseBlobSource,
+    saveBlobToDisk,
+    toBlobSource,
+} from "./source";
 
 // Re-export sha256Hex so existing consumers of `./store` keep working.
 import { sha256Hex } from "../../utils/crypto";
@@ -51,13 +69,54 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Bun's File/Blob type declarations omit `slice` (runtime has it), so cast.
-interface SlicableFile {
-  slice(start?: number, end?: number, contentType?: string): Blob;
+function isBlobValue(value: unknown): value is Blob {
+  return typeof Blob !== "undefined" && value instanceof Blob;
 }
 
-function sliceFile(file: File, start: number, end: number): Blob {
-  return (file as unknown as SlicableFile).slice(start, end);
+/** Materialise one chunk as a Blob for the transport payload. */
+async function sliceAsBlob(slice: BlobSlice): Promise<Blob> {
+  if (isBlobValue(slice)) return slice;
+  return new Blob([await slice.arrayBuffer()], { type: slice.type });
+}
+
+/** Slice a source, tolerating runtimes that omit `slice` from `File` types. */
+function sliceUploadFile(file: UploadFile, start: number, end: number): BlobSlice {
+  const slicer = file.slice;
+  if (typeof slicer !== "function") {
+    const err = new Error(
+      `${file.name || "file"} cannot be sliced for a resumable upload`,
+    ) as Error & { code: string };
+    err.code = "SLICE_UNAVAILABLE";
+    throw err;
+  }
+  return slicer.call(file, start, end);
+}
+
+function isLegacyUploadProps(
+  value: unknown,
+): value is { file: BlobSource | Blob; options?: BlobUploadOptions } {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    "file" in value &&
+    !isBlobValue(value)
+  );
+}
+
+function errorInfo(err: unknown): { code: string; message: string } {
+  const candidate = err as { code?: unknown; message?: unknown } | null;
+  return {
+    code: typeof candidate?.code === "string" ? candidate.code : "BLOB_UPLOAD_FAILED",
+    message:
+      typeof candidate?.message === "string" ? candidate.message : String(err),
+  };
+}
+
+function cancelledError(): Error {
+  const err = new Error("blob upload cancelled") as Error & { code: string };
+  err.code = "CANCELLED";
+  return err;
 }
 
 function genId(): string {
@@ -264,7 +323,7 @@ export class ResumableUpload {
 
   readonly total: number;
   private readonly key: string;
-  private readonly file: File;
+  private readonly file: UploadFile;
   private readonly options: UploadOptions;
   private readonly transport: UploadTransport;
   private readonly persistence?: UploadPersistence;
@@ -285,7 +344,7 @@ export class ResumableUpload {
 
   constructor(
     transport: UploadTransport,
-    file: File,
+    file: UploadFile,
     key: string,
     options: UploadOptions,
     persistence?: UploadPersistence,
@@ -516,7 +575,7 @@ export class ResumableUpload {
 
       const start = i * blockSize;
       const end = Math.min(start + blockSize, this.total);
-      const slice = sliceFile(this.file, start, end);
+      const slice = sliceUploadFile(this.file, start, end);
       const buf = await slice.arrayBuffer();
       this.blockHashes[i] = await sha256Hex(buf);
       this.hashed = end;
@@ -610,7 +669,7 @@ export class ResumableUpload {
   }
 
   private async uploadOneChunk(range: { start: number; end: number }): Promise<ChunkResult> {
-    const chunk = sliceFile(this.file, range.start, range.end);
+    const chunk = await sliceAsBlob(sliceUploadFile(this.file, range.start, range.end));
     if (this.cancelRequested || this.pauseRequested) return { success: false, aborted: true };
 
     const blockIndex = Math.floor(range.start / this.blockSize);
@@ -728,7 +787,7 @@ export class ResumableUpload {
       name: this.file.name,
       size: this.total,
       type: this.file.type,
-      file: this.file,
+      file: isBlobValue(this.file) ? (this.file as unknown as File) : undefined,
       sessionId: this.sessionId,
       blockSize: this.blockSize,
       blockHashes: this.blockHashes,
@@ -780,7 +839,7 @@ export class UploadQueue {
     this.persistence = options.persistence;
   }
 
-  enqueue(file: File, options: UploadOptions): ResumableUpload {
+  enqueue(file: UploadFile, options: UploadOptions): ResumableUpload {
     const key = options.key as string;
     if (!key) throw new Error("options.key is required for blob upload");
     const upload = new ResumableUpload(this.transport, file, key, options, this.persistence);
@@ -1149,25 +1208,272 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
   // @author claude
   // @see #blob-20261029-020
   //
-  // upload({ file, options }) throws "options.key is required" although UploadOptions.key is optional; the value is cast with `as string` in upload(), createUpload() and UploadQueue.enqueue(). Proposal: upload(key, file, options), or default the key to file.name, and make the type say so. The return type Promise<Document | undefined> is explained in #blob-20261029-020.
+  // Resolved by the source-based API: the key now defaults to a sanitised source name,
+  // and a single upload() accepts one source or an array of sources.
 
-  async upload(props: { file: File; options?: UploadOptions }): Promise<Document<BlobMeta> | undefined> {
-    const key = props.options?.key as string;
-    if (!key) throw new Error("options.key is required for blob upload");
-    const threshold = props.options?.threshold ?? DEFAULT_DIRECT_THRESHOLD;
-    if (!props.options?.forceStaged && props.file.size <= threshold) {
-      return this.uploadDirect(props.file, key, props.options);
+  /**
+   * Upload one source, or many. A native pick keeps the zero-copy host path
+   * unless `prepare` returns new bytes; a `File`/`Blob` uses the HTTP uploader.
+   *
+   * Single input resolves to the stored document. Array input resolves to one
+   * result per source; per-file failures are reported in the result instead of
+   * rejecting the whole batch.
+   */
+  async upload(
+    source: BlobSource | Blob,
+    options?: BlobUploadOptions,
+  ): Promise<Document<BlobMeta> | undefined>
+  async upload(
+    sources: Array<BlobSource | Blob>,
+    options?: BlobUploadOptions,
+  ): Promise<BlobUploadResult[]>
+  /** @deprecated pass the source directly: upload(file, options) */
+  async upload(props: {
+    file: BlobSource | Blob
+    options?: BlobUploadOptions
+  }): Promise<Document<BlobMeta> | undefined>
+  async upload(
+    source:
+      | BlobSource
+      | Blob
+      | Array<BlobSource | Blob>
+      | { file: BlobSource | Blob; options?: BlobUploadOptions },
+    options: BlobUploadOptions = {},
+  ): Promise<Document<BlobMeta> | undefined | BlobUploadResult[]> {
+    if (isLegacyUploadProps(source)) {
+      return this.uploadSingle(source.file, { ...(source.options ?? {}), ...options })
     }
-    const upload = this.createUpload(props.file, props.options);
-    upload.start();
-    return upload.done;
+    if (Array.isArray(source)) {
+      return this.uploadBatch(source, options)
+    }
+    return this.uploadSingle(source, options)
+  }
+
+  private async uploadSingle(
+    input: BlobSource | Blob,
+    options: BlobUploadOptions,
+  ): Promise<Document<BlobMeta> | undefined> {
+    const original = toBlobSource(input)
+    let prepared = original
+    try {
+      prepared = await this.prepareSource(original, options, 0)
+      if (prepared !== original) await releaseBlobSource(original)
+      return await this.uploadPrepared(prepared, options, 0, 1)
+    } finally {
+      await releaseBlobSource(prepared)
+      if (prepared !== original) await releaseBlobSource(original)
+    }
+  }
+
+  private async uploadBatch(
+    inputs: Array<BlobSource | Blob>,
+    options: BlobUploadOptions,
+  ): Promise<BlobUploadResult[]> {
+    const originals = inputs.map(toBlobSource)
+    const count = originals.length
+    const results: BlobUploadResult[] = originals.map((source) => ({
+      source,
+      name: source.name,
+      key: "",
+    }))
+    const states: BatchFileProgress[] = originals.map((source, index) => ({
+      source,
+      index,
+      sent: 0,
+      total: source.size,
+      percent: 0,
+      done: false,
+    }))
+    const totalBytes = originals.reduce((sum, source) => sum + source.size, 0)
+
+    const emitBatch = () => {
+      if (!options.onBatchProgress) return
+      const sent = states.reduce((sum, state) => sum + state.sent, 0)
+      const done = states.every((state) => state.done)
+      const progress: BatchProgress = {
+        overall:
+          totalBytes > 0
+            ? Math.min(1, sent / totalBytes)
+            : done
+              ? 1
+              : 0,
+        files: states.map((state) => ({ ...state })),
+      }
+      options.onBatchProgress(progress)
+    }
+
+    const concurrency = Math.max(
+      1,
+      Math.min(options.concurrency ?? 3, count || 1),
+    )
+    let cursor = 0
+    let cancelled = false
+
+    const worker = async () => {
+      while (!cancelled) {
+        const index = cursor++
+        if (index >= count) return
+        const original = originals[index]!
+        let prepared: BlobSource = original
+
+        try {
+          if (options.signal?.aborted) throw cancelledError()
+          const key =
+            options.keyFor?.(original, index) ?? defaultBlobKey(original.name)
+          results[index]!.key = key
+          prepared = await this.prepareSource(original, options, index)
+          if (prepared !== original) {
+            await releaseBlobSource(original)
+          }
+          results[index]!.name = prepared.name
+
+          const perOptions: BlobUploadOptions = {
+            ...options,
+            key,
+            onProgress: (progress, context) => {
+              const state = states[context.index]!
+              state.sent = progress.sent
+              state.total = progress.total
+              state.percent = progress.percent
+              options.onProgress?.(progress, context)
+              emitBatch()
+            },
+          }
+          const doc = await this.uploadPrepared(
+            prepared,
+            perOptions,
+            index,
+            count,
+          )
+          results[index]!.document = doc
+          states[index]!.sent = prepared.size
+          states[index]!.total = prepared.size
+          states[index]!.percent = 1
+        } catch (err) {
+          if (options.signal?.aborted) {
+            cancelled = true
+            throw cancelledError()
+          }
+          results[index]!.error = errorInfo(err)
+          states[index]!.error = results[index]!.error
+        } finally {
+          states[index]!.done = true
+          emitBatch()
+          await releaseBlobSource(prepared)
+          if (prepared !== original) await releaseBlobSource(original)
+        }
+      }
+    }
+
+    let rejectAbort: ((err: unknown) => void) | undefined
+    const abortPromise = new Promise<never>((_, reject) => {
+      rejectAbort = reject
+    })
+    const onAbort = () => {
+      cancelled = true
+      rejectAbort?.(cancelledError())
+    }
+    if (options.signal) {
+      if (options.signal.aborted) onAbort()
+      else options.signal.addEventListener("abort", onAbort, { once: true })
+    }
+
+    emitBatch()
+    const workers = Array.from({ length: concurrency }, () => worker())
+    try {
+      await Promise.race([Promise.allSettled(workers), abortPromise])
+    } catch (err) {
+      await Promise.allSettled(workers)
+      throw err
+    } finally {
+      options.signal?.removeEventListener("abort", onAbort)
+    }
+
+    return results
+  }
+
+  private async prepareSource(
+    source: BlobSource,
+    options: BlobUploadOptions,
+    index: number,
+  ): Promise<BlobSource> {
+    if (!options.prepare) return source
+    return toBlobSource(await options.prepare(source, index))
+  }
+
+  private async uploadPrepared(
+    source: BlobSource,
+    options: BlobUploadOptions,
+    index: number,
+    count: number,
+  ): Promise<Document<BlobMeta> | undefined> {
+    const key =
+      options.key ??
+      options.keyFor?.(source, index) ??
+      defaultBlobKey(source.name)
+    const emit = (progress: LocalBlobProgress) =>
+      options.onProgress?.(progress, { source, index, count })
+    const contentType = options.contentType || source.type
+
+    if (isLocalBlobReference(source) && source.isWholeFile) {
+      if (!this.localBlobs) {
+        throw new Error(
+          "native blob transfer is unavailable; this host does not implement LocalBlobCapability",
+        )
+      }
+      return this.localBlobs.upload({
+        token: source.token,
+        ns: this.ns,
+        key,
+        contentType: contentType || undefined,
+        overwrite: options.overwrite,
+        onProgress: emit,
+        signal: options.signal,
+      })
+    }
+
+    if (options.signal?.aborted) throw cancelledError()
+
+    const uploadOptions: UploadOptions = {
+      key,
+      contentType: contentType || undefined,
+      overwrite: options.overwrite,
+      blockSize: options.blockSize,
+      threshold: options.threshold,
+      retries: options.retries,
+      forceStaged: options.forceStaged,
+      signal: options.signal,
+      onProgress: (info) =>
+        emit({
+          sent: info.uploaded,
+          total: info.total,
+          percent: info.percent,
+        }),
+    }
+
+    const threshold = options.threshold ?? DEFAULT_DIRECT_THRESHOLD
+    if (!options.forceStaged && source.size <= threshold) {
+      emit({ sent: 0, total: source.size, percent: 0 })
+      const doc = await this.uploadDirect(source, key, uploadOptions)
+      emit({ sent: source.size, total: source.size, percent: 1 })
+      return doc
+    }
+
+    const upload = this.createUpload(source, uploadOptions)
+    upload.start()
+    return upload.done
   }
 
   /** Create a ResumableUpload controller without starting it. */
-  createUpload(file: File, options: UploadOptions = {}): ResumableUpload {
-    const key = options.key as string;
-    if (!key) throw new Error("options.key is required for blob upload");
-    return new ResumableUpload(this, file, key, options, this.persistence);
+  createUpload(file: UploadFile, options: UploadOptions = {}): ResumableUpload {
+    const key = options.key ?? defaultBlobKey(file.name)
+    return new ResumableUpload(
+      this,
+      file,
+      key,
+      { ...options, key },
+      this.persistence,
+    )
   }
 
   /** Namespace-scoped queue (created lazily). */
@@ -1188,19 +1494,27 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
   // upload() sends files up to the threshold (default 16 MiB) through uploadDirect, which honours only contentType and overwrite. onProgress is never called (not even once at 100%), signal cannot abort the request, and retries, concurrency and blockSize are ignored. Most uploads are small, so most callers get neither progress nor cancel.
   // Fix: pass signal to dispatch, report progress (or at least a final 100%), retry transient failures, and expose which path was used. Server-side constraints on this path: #blob-20261029-005 and #blob-20261029-015.
 
-  private async uploadDirect(file: File, key: string, options?: UploadOptions): Promise<Document<BlobMeta> | undefined> {
+  private async uploadDirect(
+    file: UploadFile,
+    key: string,
+    options?: UploadOptions,
+  ): Promise<Document<BlobMeta> | undefined> {
     const headers: Record<string, string> = {};
     const ct = options?.contentType || file.type;
     if (ct) headers["Content-Type"] = ct;
+    const payload = isBlobValue(file)
+      ? file
+      : new Blob([await file.arrayBuffer()], { type: ct || "" });
 
     const res = await this.client.dispatch<{ data: BlobMeta }>(
       "system:blobs:blob:upload",
       {
         arguments: { ns: this.ns, key },
         modifiers: options?.overwrite ? { overwrite: "true" } : undefined,
-        payload: file,
+        payload,
         headers,
         bodyType: "blob",
+        signal: options?.signal,
       },
     );
     return asDoc(res.data!.data);
@@ -1295,74 +1609,101 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
     return this.pager;
   }
 
-  async download(key: string): Promise<{ data: Blob; contentType: string }> {
+  /** Download a blob body into JavaScript. */
+  async download(key: string): Promise<Blob> {
     const res = await this.client.dispatch<Blob>(
       "system:blobs:blob:download",
       { arguments: { ns: this.ns, key }, responseType: "blob" },
     );
-    const blob = res.data!;
-    return { data: blob, contentType: blob.type };
+    return res.data!;
   }
 
   /**
-   * Whether native-dialog blob transfer is available. Local desktop hosts
-   * (e.g. Wails in local mode) implement `LocalBlobCapability`; browsers do
-   * not, and should use `upload`/`download`.
+   * Whether this host can hold picked files outside JavaScript. Local desktop
+   * hosts (e.g. Wails in local mode) implement `LocalBlobCapability`; browsers
+   * return false, but `pick` and `upload` still work through the browser file
+   * picker and HTTP uploader.
    */
-  canPick() {
+  canHoldLocally(): boolean {
     return !!this.localBlobs
   }
 
+  /** @deprecated use canHoldLocally() */
+  canPick(): boolean {
+    return this.canHoldLocally();
+  }
+
   /**
-   * Open a native file picker and copy the selected file straight into the
-   * blob store, without the bytes passing through JavaScript. Progress and
-   * cancellation are driven by `options.onProgress` / `options.signal`.
-   *
-   * Throws if the host does not provide a local blob capability.
+   * Open the platform file picker. A native host returns lazy local references
+   * whose bytes stay in the host until read; a browser returns wrapped
+   * `File`s. Resolves to an empty array when the user cancels.
+   */
+  async pick(options: BlobPickOptions = {}): Promise<BlobSource[]> {
+    const capability = this.localBlobs;
+    if (!capability) {
+      return pickWebSources(options);
+    }
+    const picked = await capability.pick(options);
+    return picked.map((file) => localBlobReference(capability, file));
+  }
+
+  /**
+   * Pick and upload in one call. With `multiple: true` the result is one entry
+   * per selected file; otherwise it is the stored document (or `undefined`
+   * when the picker is dismissed).
    */
   async pickAndUpload(
-    options: Omit<LocalBlobUploadOptions, "ns">,
-  ): Promise<Document<BlobMeta> | undefined> {
-    if (!this.localBlobs) {
-      throw new Error(
-        "native blob transfer is unavailable; this host does not implement LocalBlobCapability",
-      )
+    options: PickAndUploadOptions & { multiple: true },
+  ): Promise<BlobUploadResult[]>
+  async pickAndUpload(
+    options?: PickAndUploadOptions,
+  ): Promise<Document<BlobMeta> | undefined>
+  async pickAndUpload(
+    options?: PickAndUploadOptions,
+  ): Promise<Document<BlobMeta> | undefined | BlobUploadResult[]> {
+    const {
+      title,
+      filters,
+      multiple,
+      accept,
+      ...uploadOptions
+    } = options ?? {};
+    const sources = await this.pick({ title, filters, multiple, accept });
+
+    if (multiple) {
+      return this.upload(sources, uploadOptions);
     }
-    return this.localBlobs.pickAndUpload({ ...options, ns: this.ns })
+    const source = sources[0];
+    if (!source) return undefined;
+    for (const extra of sources.slice(1)) {
+      await releaseBlobSource(extra);
+    }
+    return this.upload(source, uploadOptions);
   }
 
   /**
-   * Open a multi-file native picker and upload every selected file. Per-file
-   * failures are returned in the result rather than rejecting the whole batch.
-   * Progress is aggregate, and `signal` cancels every in-flight file.
-   */
-  async pickAndUploadMany(
-    options: Omit<LocalBlobUploadManyOptions, "ns">,
-  ): Promise<LocalBlobBatchResult> {
-    if (!this.localBlobs) {
-      throw new Error(
-        "native blob transfer is unavailable; this host does not implement LocalBlobCapability",
-      )
-    }
-    return this.localBlobs.pickAndUploadMany({ ...options, ns: this.ns })
-  }
-
-  /**
-   * Open a native save dialog and write the blob straight to disk, without
-   * the bytes passing through JavaScript. Progress and cancellation are
-   * driven by `options.onProgress` / `options.signal`.
-   *
-   * Throws if the host does not provide a local blob capability.
+   * Save a blob to disk. Native hosts hand the whole operation to the host;
+   * browsers download the body and trigger the browser's save flow.
    */
   async pickAndSave(
     options: Omit<LocalBlobSaveOptions, "ns">,
   ): Promise<LocalBlobSavedFile | undefined> {
-    if (!this.localBlobs) {
-      throw new Error(
-        "native blob transfer is unavailable; this host does not implement LocalBlobCapability",
-      )
+    if (this.localBlobs) {
+      return this.localBlobs.pickAndSave({ ...options, ns: this.ns });
     }
-    return this.localBlobs.pickAndSave({ ...options, ns: this.ns })
+    if (options.signal?.aborted) throw cancelledError();
+
+    const blob = await this.download(options.key);
+    const name =
+      options.key.split(/[\\/]/).pop() ||
+      defaultBlobKey(options.key);
+    options.onProgress?.({
+      sent: blob.size,
+      total: blob.size,
+      percent: 1,
+    });
+    saveBlobToDisk(blob, name);
+    return { name, bytes: blob.size };
   }
 }
 
@@ -1387,9 +1728,14 @@ export class HestiaBlobClient {
     // this._apiPrefix = apiPrefix;
   }
 
-  /** Whether the host provides native-dialog blob transfer. */
-  canPick(): boolean {
+  /** Whether the host can hold picked files outside JavaScript. */
+  canHoldLocally(): boolean {
     return !!this.localBlobs
+  }
+
+  /** @deprecated use canHoldLocally() */
+  canPick(): boolean {
+    return this.canHoldLocally()
   }
 
   async namespaces(): Promise<NamespaceInfo[]> {

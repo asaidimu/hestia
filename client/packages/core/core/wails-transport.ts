@@ -85,13 +85,14 @@ export class WailsTransport implements Transport<RouteName> {
     this.onUnauthorized = config?.onUnauthorized;
     this.localBlobs = config?.localBlobs;
 
-    if (config?.baseUrl) {
-      this.http = new HttpTransport<RouteName>(
-        config.baseUrl,
-        this.apiPrefix,
-        () => this.onUnauthorized?.(),
-      );
-    }
+    // Always keep an HTTP transport. Wails serves /api from the same origin as
+    // the webview, so a relative base ("") works; HTTP is required for blob
+    // bodies and streamed downloads, which cannot cross JSON bindings.
+    this.http = new HttpTransport<RouteName>(
+      config?.baseUrl ?? "",
+      this.apiPrefix,
+      () => this.onUnauthorized?.(),
+    );
   }
 
   setOnUnauthorized(cb: () => void, _provider?: IdentityProvider) {
@@ -164,7 +165,12 @@ export class WailsTransport implements Transport<RouteName> {
   ): Promise<HestiaResponse<T>> {
     await this.ready();
 
-    if (this.http && (input?.bodyType === "blob" || input?.bodyType === "stream")) {
+    if (
+      this.http &&
+      (input?.bodyType === "blob" ||
+        input?.bodyType === "stream" ||
+        input?.responseType === "blob")
+    ) {
       return this.http.dispatch<T>(name, input);
     }
 

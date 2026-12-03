@@ -32,7 +32,7 @@ describe.skip("Namespace compaction — HTTP E2E", () => {
       body: fileContent,
     })
     expect(uploadRes.ok).toBe(true)
-    const uploadBody = await uploadRes.json()
+    const uploadBody: any = await uploadRes.json()
     expect(uploadBody.data.key).toBe(blobKey)
     expect(uploadBody.data.size).toBe(fileContent.length)
 
@@ -47,7 +47,7 @@ describe.skip("Namespace compaction — HTTP E2E", () => {
       method: "POST",
     })
     expect(compactRes.ok).toBe(true)
-    const compactBody = await compactRes.json()
+    const compactBody: any = await compactRes.json()
     expect(compactBody.data).toBeDefined()
     expect(typeof compactBody.data.blobs_removed).toBe("number")
     expect(typeof compactBody.data.chunks_removed).toBe("number")

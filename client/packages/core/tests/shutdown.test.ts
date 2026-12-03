@@ -17,7 +17,7 @@ function stubTransport(): Transport & { close: ReturnType<typeof vi.fn> } {
     delete: async () => ok(),
     check: async () => ok(),
     openStream: async () => {},
-    close: vi.fn(),
+    close: vi.fn(async () => {}) as any,
   };
 }
 
