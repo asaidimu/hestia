@@ -13,9 +13,11 @@ export default defineConfig({
   minify: true,
   clean: true,
   sourcemap: false,
-  // cjsReexport emits dist/index.d.cts (required by the package exports map)
-  // and avoids the extra cjsDts build pass, which races on dist/index.cjs.
-  dts: { cjsReexport: true },
+  // cjsReexport previously emitted dist/index.d.cts that only re-exported
+  // index.d.mts, but with tsdown 0.22.x the ESM .d.mts pass was skipped, so the
+  // CJS declaration failed to resolve. Emitting both declaration trees works
+  // reliably and keeps the package exports map satisfied.
+  dts: true,
   platform: "node",
   fixedExtension: true,
 });

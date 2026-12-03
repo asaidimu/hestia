@@ -1,5 +1,9 @@
 # Blob Transfer: Remote Streams Bytes, Local Hands a Handle
 
+**Status:** complete for local desktop transfers and download streaming. Remote
+upload body streaming remains deferred; remote uploads keep the resumable
+protocol and the 16 MiB direct-upload guard. See the task list below.
+
 ## Why
 
 Blob transfers are currently shaped by the HTTP model even on the desktop,
@@ -151,68 +155,99 @@ button. Do not try to route a webview `File` through bindings.
 
 ## Tasks
 
-- [ ] Add `BlobSource` + `FileSource`/`ReaderSource` and context helpers.
-  - **Files:** new `core/system/blobs/blobsource.go` (+ test), or
-    `core/abstract/blobsource.go` if HTTP needs it without importing blobs.
-- [ ] Teach `NewUploadBlobHandler` to stream a context source and skip the
+- [*] Add `BlobSource` + `FileSource`/`ReaderSource` and context helpers.
+  - **Files:** `core/abstract/blobsource.go` (interface),
+    `core/runtime/context/blobsource.go` (context helpers). A `FileSource`
+    lives in `utils/wails` because it is the only consumer today.
+- [*] Teach `NewUploadBlobHandler` to stream a context source and skip the
   16 MiB direct limit for it; keep the `payload` path working.
-  - **Files:** `core/system/blobs/handler.go`, `core/system/blobs/handler_test.go`.
-- [ ] Make `NewDownloadBlobHandler` stream (`Blob.Stream = rc`) and let the
+  - **Files:** `core/system/blobs/handler.go`, `core/system/blobs/blobs_test.go`
+    (`TestUploadBlobHandlerStreamsBlobSource`).
+- [*] Make `NewDownloadBlobHandler` stream (`Blob.Stream = rc`) and let the
   adapters copy it.
-  - **Files:** `core/system/blobs/handler.go`, `utils/wails/dispatch.go`,
-    `core/interface/http` response writer.
-- [ ] Fix `buildResponse`/`Dispatch` so blob results are not silently dropped;
-  add `Adapter.DispatchResult` (or a private raw-result variant).
+  - **Files:** `core/system/blobs/handler.go`,
+    `core/interface/http/register.go` (+ `transport_fasthttp.go`),
+    `utils/wails/dispatch.go`.
+- [*] Fix `buildResponse`/`Dispatch` so blob results are not silently dropped;
+  add `Adapter.DispatchResult` and `DispatchResultWithContext` for raw results.
   - **Files:** `utils/wails/dispatch.go`.
-- [ ] Add native dialog methods to the Wails service and register them.
-  - **Files:** `utils/wails/v3.go`, new `utils/wails/native_blobs.go`,
-    regenerate `examples/wails-test/frontend/bindings`.
-- [ ] Restrict native methods to `RunModeLocal` and audit them with the same
+- [*] Add native dialog methods to the Wails service and register them.
+  Native behavior differs from the original sketch: `PickFile`/`PickFiles`
+  return an opaque single-use token, and a `hestia:blob` stream carries
+  upload/download/progress/cancel so JS drives progress and cancellation.
+  - **Files:** `utils/wails/blobs.go`, `utils/wails/v3.go`,
+    regenerated `examples/wails-test/frontend/bindings`.
+- [*] Restrict native methods to `RunModeLocal` and audit them with the same
   identity as other in-process dispatches.
-- [ ] Stream remote HTTP upload bodies (streaming-input route + context source).
-  - **Files:** `core/interface/http/register.go`, `core/interface/http/doc.go`,
-    `utils/wails/dispatch.go` (`serveHTTP`/`buildDoc`).
-- [ ] TS: expose `localBlobs`, add `pickAndUpload`/`pickAndSave` to
-  `BlobNamespace`, and document the two modes.
+- [=] Stream remote HTTP upload bodies (streaming-input route + context source).
+  Deferred: the remote path still uses the existing resumable/chunked protocol
+  for large files, and direct uploads keep the 16 MiB buffered guard. Downloads
+  now stream end to end. This is the honest remaining gap.
+  - **Files:** `core/interface/http/register.go`, `core/interface/http/doc.go`.
+- [*] TS: expose `localBlobs` as a capability interface and add
+  `pickAndUpload`/`pickAndUploadMany`/`pickAndSave` to `BlobNamespace`.
+  The SDK intentionally has no `@wailsio/runtime` dependency: the host injects
+  the implementation.
   - **Files:** `client/packages/core/core/wails-transport.ts`,
+    `client/packages/core/container.ts`,
     `client/packages/core/system/blobs/store.ts`,
-    `client/packages/core/README.md`, `docs/guide/blobs.md`.
-- [ ] Update the demo to use native dialogs and correct the bogus
-  `http://wails.local` base URL (or drop it) so the remote path uses a real
-  origin.
-  - **Files:** `examples/wails-test/frontend/src/main.ts`.
-- [ ] Tests: local stream upload (file → store, >16 MiB), download to file,
-  remote body streaming, mode gating, unchanged size limit for the HTTP
-  `payload` path.
-- [ ] Clean up the `http://wails.local` references in
-  `client/packages/core/README.md` and `wails-transport.ts` defaults: use a
-  relative URL (best on all platforms) or the platform origin
-  (`wails://localhost`, `http://wails.localhost`).
+    `client/packages/core/system/blobs/types.ts`.
+- [*] Update the demo to use native dialogs, multi-select uploads, aggregate
+  progress and cancel, and correct the bogus `http://wails.local` base URL.
+  - **Files:** `examples/wails-test/frontend/src/main.ts`,
+    `src/local-blobs.ts`, `index.html`, `src/style.css`.
+- [*] Tests: local source upload (source → store, >16 MiB path is exercised by
+  skipping the buffered cap), progress/cancel reader, token single-use/expiry,
+  client capability delegation. Remote body-streaming test is deferred with the
+  task above.
+- [*] Clean up the `http://wails.local` references in
+  `client/packages/core/core/wails-transport.ts`: use a relative URL.
 
-## Open Questions
+## Implementation Decisions (this pass)
 
-- **Copy or reference?** Local mode could store only a path/manifest instead of
-  copying bytes into the blob store. That is zero-copy but breaks the store's
-  dedupe, compaction and portability guarantees; files move/change. Default to
-  streaming a copy. Revisit only if a real workload needs it.
-- **JS-orchestrated handles.** Should `PickFile` return an opaque token so JS
-  can choose the key, show progress, and then call `uploadFromToken`? The
-  single-call `PickAndUpload` is simpler and keeps the handle out of JS; add
-  the token variant only if progress UI needs it.
-- **Multipart.** The current direct upload is a raw body with `Content-Type`;
-  resumable chunks carry offsets in headers. Preserve that contract rather than
-  introducing multipart.
-- **`payload` required in schema?** Confirm the generated upload schema before
-  choosing between "metadata-only document + source" and a new streaming flag.
+- **Token + stream, not single-call bindings.** `PickFile`/`PickFiles` return
+  opaque tokens; upload/download run as operations on the `hestia:blob` stream.
+  This keeps filesystem paths inside Go and lets JS own progress/cancel.
+- **Bytes are copied into the store.** Local mode `os.Open`s the picked path
+  and feeds the store; nothing is path-referenced.
+- **Blob metadata only over bindings.** Bindings cannot carry bytes
+  (`JSON.stringify` erases `File`/`Blob`, and results are JSON), so
+  `Dispatch`/`buildResponse` answer `BLOB_REQUIRES_STREAM_TRANSPORT` and the
+  stream/native save path handles payloads.
+- **Multi-select is a first-class local capability.** `PickFiles` +
+  `pickAndUploadMany` upload every selected file over one stream, report
+  aggregate progress and per-file errors, and cancel all in-flight files.
+- **Deferred remote upload streaming.** Remote uploads keep the resumable
+  protocol and the 16 MiB direct cap; only downloads were made truly streaming.
+
+## Open Questions (resolved)
+
+- **Copy or reference?** Copy. Local mode streams the picked file into the
+  store, preserving dedupe, compaction and portability. Path references were
+  rejected because the file can move or change after the pick.
+- **JS-orchestrated handles.** The pick returns an opaque single-use token;
+  JS chooses the key and drives progress/cancel over the `hestia:blob` stream.
+  No path crosses into JavaScript and no separate `uploadFromToken` binding was
+  needed.
+- **Multipart.** Not introduced. Direct uploads stay a raw body with
+  `Content-Type`; resumable chunks keep their offset headers.
+- **`payload` required in schema?** No. Input validation runs `ValidateLoose`,
+  so a metadata-only document plus a context `BlobSource` is valid.
 
 ## Current State
 
-- `examples/wails-test` has `create-ns`, `upload` (webview `<input type=file>`),
-  `download` (HTTP `blob`), and `list-blobs` buttons, but the upload/download
-  buttons cannot work as written (wrong origin, non-JSON-serialisable payload,
-  blob results dropped by `buildResponse`).
-- `system:blobs:blob:upload` and friends already exist in the chain
-  (`blob` link hydrates `arguments.ns` and rewrites to
-  `system:blobs:{ns}:{action}`).
-- `BlobNamespace.Put` accepts `io.Reader`; nothing below the handler needs to
-  change to stream.
+- Local mode (Wails v3, `RunModeLocal`) uses native dialogs:
+  - `PickFile` (single) / `PickFiles` (multi) return single-use opaque tokens.
+  - `hestia:blob` stream ops: `upload`, `download`, `cancel`; events:
+    `progress`, `done`, `error`, `cancelled`.
+  - Uploads copy the picked file into the store; downloads write to the save
+    dialog target and delete the partial file on cancel.
+  - Progress is measured by a reader wrapper in the transport and updated at
+    most every 100 ms; cancel aborts via the operation context.
+- Remote mode still uses the HTTP resumable/chunked protocol for uploads; full
+  downloads now stream from the store to the response instead of buffering.
+- Blob bytes cannot cross Wails bindings; the native stream (or HTTP) is the
+  only local transfer path, and bindings return a clear
+  `BLOB_REQUIRES_STREAM_TRANSPORT` error instead of `nil`.
+- The demo has single and multi-file native uploads (aggregate progress +
+  cancel), native download, and relative URLs.

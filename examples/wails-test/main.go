@@ -38,6 +38,7 @@ func main() {
 		Internal:      app.Dispatcher(),
 		CredProvider:  mod.CredentialsProvider(),
 		Registrations: app.Registrations(),
+		Mode:          runtime.RunModeLocal,
 	})
 
 	desktop := application.New(application.Options{
@@ -62,6 +63,10 @@ func main() {
 		BackgroundColour: application.NewRGB(27, 38, 50),
 		URL:              "/",
 	})
+
+	// Native blob transfer (file dialogs + progress/cancel stream) is
+	// local-mode only; remote deployments keep bytes on HTTP.
+	wails.RegisterBlobStream(desktop, adapter)
 
 	if err := desktop.Run(); err != nil {
 		log.Fatal(err)

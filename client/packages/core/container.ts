@@ -16,7 +16,7 @@ import { HestiaAppLogs } from "./system/logs/store";
 import { HestiaPolicies } from "./system/policies/store";
 import { HestiaRules } from "./system/policies/rules";
 import { HestiaBlobClient } from "./system/blobs/store";
-import type { UploadPersistence } from "./system/blobs/types";
+import type { LocalBlobCapability, UploadPersistence } from "./system/blobs/types";
 import { HestiaCore } from "./system/core/store";
 import { HestiaNotificationStore } from "./system/notifications/store";
 import { HestiaScheduleStore } from "./system/schedules/store";
@@ -32,6 +32,11 @@ export interface HestiaConfig {
   persistence?: SimplePersistence<AuthState>;
   uploadPersistence?: UploadPersistence;
   transport?: Transport;
+  /**
+   * Native-dialog blob transfer, implemented by the host (e.g. Wails in local
+   * mode). When omitted it is taken from a WailsTransport's config.
+   */
+  localBlobs?: LocalBlobCapability;
   /**
    * Start/stop the 5-minute session heartbeat automatically as the local
    * identity appears and disappears. Defaults to true; set false to manage it
@@ -147,10 +152,16 @@ export class HestiaClient {
     );
     this.appLogs = new HestiaAppLogs(this.client, config.baseUrl, apiPrefix);
     this.collections = new HestiaCollections(this.client);
+    const localBlobs =
+      config.localBlobs ??
+      (config.transport instanceof WailsTransport
+        ? config.transport.localBlobs
+        : undefined);
     this.blobs = new HestiaBlobClient(
       this.client,
       apiPrefix,
       config.uploadPersistence,
+      localBlobs,
     );
     this.core = new HestiaCore(this.client);
     this.notifications = new HestiaNotificationStore(this.client);

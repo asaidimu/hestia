@@ -43,6 +43,10 @@ type Options struct {
 	CredProvider  abstract.CredentialsProvider
 	Registrations []abstract.MessageRegistration
 
+	// Mode selects the run mode. Native file-dialog and stream helpers are only
+	// available in RunModeLocal; the zero value (RunModeRemote) keeps them off.
+	Mode abstract.RunMode
+
 	// SourceIP is the audit source IP label for in-process Dispatch calls.
 	// Default: "wails".
 	SourceIP string
@@ -75,10 +79,14 @@ type Adapter struct {
 	agent    string
 	prefix   string
 	routes   []routeEntry
+
+	// files is the opaque token registry for native-dialog picks. Paths never
+	// cross into JavaScript; the pick returns a single-use token instead.
+	files *localFiles
 }
 
 func New(opts Options) *Adapter {
-	a := &Adapter{opts: opts}
+	a := &Adapter{opts: opts, files: newLocalFiles()}
 	a.sourceIP = opts.SourceIP
 	if a.sourceIP == "" {
 		a.sourceIP = "wails"
@@ -93,6 +101,11 @@ func New(opts Options) *Adapter {
 	}
 	a.buildRoutes()
 	return a
+}
+
+// localMode reports whether native-dialog blob transfer is allowed.
+func (a *Adapter) localMode() bool {
+	return a.opts.Mode.IsLocal()
 }
 
 func (a *Adapter) Start(bootstrapped bool) {
@@ -168,20 +181,55 @@ func (a *Adapter) IsAuthenticated() bool {
 	return info.ExpiresAt > time.Now().Unix()
 }
 
+// Dispatch dispatches a Hestia message through the adapter and projects the
+// result into the JSON-only Response shape used by Wails bindings. Blob payloads
+// cannot cross a binding (they are streamed or written to disk), so a streamed
+// blob result is refused here rather than silently returning nil.
 func (a *Adapter) Dispatch(req Request) (Response, error) {
-	a.mu.RLock()
-	sessionToken := a.sessionToken
-	a.mu.RUnlock()
-
-	ctx := context.Background()
-
-	var claims *abstract.Claims
-	if sessionToken != "" {
-		info, err := a.opts.CredProvider.ValidateSession(sessionToken)
-		if err == nil && info.ExpiresAt > time.Now().Unix() {
-			claims = a.resolveClaims(ctx, info.UserID)
+	result, err := a.DispatchResult(req)
+	if err != nil {
+		status := http.StatusInternalServerError
+		code := "INTERNAL_ERROR"
+		var sysErr *common.SystemError
+		if errors.As(err, &sysErr) {
+			status = httpapi.SystemErrorToStatus(sysErr)
+			code = sysErr.Code
 		}
+		return Response{
+			Data:   map[string]any{"data": nil, "metadata": map[string]any{}, "error": map[string]any{"code": code, "message": err.Error()}},
+			Status: status,
+		}, err
 	}
+
+	if result != nil && result.Blob.Stream != nil {
+		result.Release()
+		return Response{
+			Status: http.StatusNotImplemented,
+			Data: map[string]any{"data": nil, "metadata": map[string]any{}, "error": map[string]any{
+				"code":    "BLOB_REQUIRES_STREAM_TRANSPORT",
+				"message": "blob bytes cannot cross a Wails binding; use the hestia:blob stream (pickAndSave) or HTTP",
+			}},
+		}, common.NewSystemError("BLOB_REQUIRES_STREAM_TRANSPORT", "blob bytes cannot cross a Wails binding; use the hestia:blob stream (pickAndSave) or HTTP")
+	}
+
+	return buildResponse(result), nil
+}
+
+// DispatchResult runs req through the chain and returns the raw result.
+// Transports that can move bytes outside JSON (the native save path, a future
+// streamed HTTP response) use this instead of Dispatch.
+func (a *Adapter) DispatchResult(req Request) (*abstract.Result, error) {
+	return a.DispatchResultWithContext(context.Background(), req)
+}
+
+// DispatchResultWithContext is DispatchResult with a caller-owned context. The
+// native blob stream uses it so closing the stream or cancelling an operation
+// aborts the in-flight download.
+func (a *Adapter) DispatchResultWithContext(base context.Context, req Request) (*abstract.Result, error) {
+	if base == nil {
+		base = context.Background()
+	}
+	ctx := base
 
 	doc := data.MustNewDocument(map[string]any{}, ctx)
 	args := make(map[string]any)
@@ -198,7 +246,9 @@ func (a *Adapter) Dispatch(req Request) (Response, error) {
 	}
 	doc.Set("modifiers", mods)
 	if ct, ok := mods["content_type"]; ok {
-		doc.Set("content_type", ct)
+		// Declared context fields bind from the document's "context" section
+		// (that is where the HTTP transport lifts them from headers).
+		doc.Set("context", map[string]any{"content_type": ct})
 	}
 
 	if req.Payload != nil {
@@ -212,34 +262,18 @@ func (a *Adapter) Dispatch(req Request) (Response, error) {
 	}
 
 	// Transport context (in-process, so use static descriptors)
-	traceID := dispatch.MustNewID()
-	ctx = runtime.ContextWithAuditTransport(ctx, a.sourceIP, a.agent, traceID)
-
-	// Trace ID
-	ctx = runtimecontext.ContextWithTraceID(ctx, traceID)
-
-	ctx = a.authenticatedContext(ctx, claims)
+	ctx = a.nativeContext(ctx)
 
 	if schema := a.lookupSchema(req.Name); schema != nil {
 		if issues, ok := dispatch.ValidateInputDocument(schema, doc); !ok {
-			return Response{}, common.NewSystemError("VALIDATION_ERROR", "input validation failed").WithIssues(issues)
+			return nil, common.NewSystemError("VALIDATION_ERROR", "input validation failed").WithIssues(issues)
 		}
 	}
 
 	msg := dispatch.NewMessage(req.Name, ctx, doc)
 	result, err := dispatch.Await(ctx, a.opts.Dispatcher, msg)
 	if err != nil {
-		status := 500
-		code := "INTERNAL_ERROR"
-		var sysErr *common.SystemError
-		if errors.As(err, &sysErr) {
-			status = httpapi.SystemErrorToStatus(sysErr)
-			code = sysErr.Code
-		}
-		return Response{
-			Data:   map[string]any{"data": nil, "metadata": map[string]any{}, "error": map[string]any{"code": code, "message": err.Error()}},
-			Status: status,
-		}, err
+		return nil, err
 	}
 
 	a.mu.Lock()
@@ -267,7 +301,7 @@ func (a *Adapter) Dispatch(req Request) (Response, error) {
 	}
 	a.mu.Unlock()
 
-	return buildResponse(result), nil
+	return result, nil
 }
 
 func (a *Adapter) Handler() http.Handler {
@@ -350,6 +384,32 @@ func (a *Adapter) authenticatedContext(ctx context.Context, claims *abstract.Cla
 	}
 
 	return ctx
+}
+
+// sessionClaims resolves the desktop session's user claims, or nil when there
+// is no live session.
+func (a *Adapter) sessionClaims(ctx context.Context) *abstract.Claims {
+	a.mu.RLock()
+	token := a.sessionToken
+	a.mu.RUnlock()
+	if token == "" {
+		return nil
+	}
+	info, err := a.opts.CredProvider.ValidateSession(token)
+	if err != nil || info.ExpiresAt <= time.Now().Unix() {
+		return nil
+	}
+	return a.resolveClaims(ctx, info.UserID)
+}
+
+// nativeContext stamps an in-process dispatch with the same audit transport,
+// trace and identity that DispatchResult uses. Native blob operations build
+// their message by hand (to attach a BlobSource), so they share this.
+func (a *Adapter) nativeContext(base context.Context) context.Context {
+	traceID := dispatch.MustNewID()
+	ctx := runtime.ContextWithAuditTransport(base, a.sourceIP, a.agent, traceID)
+	ctx = runtimecontext.ContextWithTraceID(ctx, traceID)
+	return a.authenticatedContext(ctx, a.sessionClaims(ctx))
 }
 
 func (a *Adapter) serveHTTP(w http.ResponseWriter, r *http.Request) {
@@ -467,6 +527,21 @@ func buildResponse(result *abstract.Result) Response {
 		}
 		resp.Data = map[string]any{"data": items, "metadata": meta}
 
+	case result.Blob.Data != nil || result.Blob.Stream != nil:
+		// Blob bytes cannot cross a Wails binding. Surface the metadata and a
+		// stable code instead of a silent nil, so callers learn to use the
+		// native save path (or HTTP) rather than thinking the blob is empty.
+		meta["blob"] = map[string]any{
+			"content_type": result.Blob.ContentType,
+			"size":         result.Blob.Size,
+			"transfer":     "stream",
+		}
+		resp.Status = http.StatusNotImplemented
+		resp.Data = map[string]any{"data": nil, "metadata": meta, "error": map[string]any{
+			"code":    "BLOB_REQUIRES_STREAM_TRANSPORT",
+			"message": "blob bytes cannot cross a Wails binding; use the hestia:blob stream (pickAndSave) or HTTP",
+		}}
+
 	default:
 		resp.Data = map[string]any{"data": nil, "metadata": meta}
 	}
@@ -500,14 +575,27 @@ func writeResult(w http.ResponseWriter, result *abstract.Result, _ abstract.Verb
 		return
 	}
 
-	if result.Blob.Data != nil {
+	if result.Blob.Data != nil || result.Blob.Stream != nil {
+		defer result.Release()
 		ct := result.Blob.ContentType
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
 		w.Header().Set("Content-Type", ct)
-		w.WriteHeader(http.StatusOK)
-		w.Write(result.Blob.Data)
+		w.Header().Set("Accept-Ranges", "bytes")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if r := result.Blob.Range; r != nil {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", r.Start, r.End, r.Total))
+		}
+		if result.Blob.Size > 0 {
+			w.Header().Set("Content-Length", fmt.Sprintf("%d", result.Blob.Size))
+		}
+		if result.Blob.Range != nil {
+			w.WriteHeader(http.StatusPartialContent)
+		} else {
+			w.WriteHeader(http.StatusOK)
+		}
+		_, _ = io.Copy(w, result.Blob.Reader())
 		return
 	}
 

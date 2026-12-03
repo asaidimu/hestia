@@ -31,17 +31,18 @@ import { HestiaClient, WailsTransport } from "@asaidimu/hestia"
 // HTTP mode (browser/node)
 const api = new HestiaClient({ baseUrl: "http://localhost:8070" })
 
-// Wails v3 desktop mode — pass the generated service binding and Events API.
-// Wails v3 has no window.go/window.runtime globals.
+// Wails v3 desktop mode — pass the generated service binding. Wails v3 has no
+// window.go/window.runtime globals and serves the frontend and /api from the
+// same origin, so relative URLs work on every platform.
 import * as HestiaService from "./bindings/github.com/asaidimu/hestia/utils/wails/v3service.js"
 
 const desktop = new HestiaClient({
-  baseUrl: "http://wails.local", // blob/stream HTTP paths
+  baseUrl: "", // relative HTTP paths (wails://localhost / http://wails.localhost)
   transport: new WailsTransport({
     bindings: {
       Dispatch: (req) => HestiaService.Dispatch(req as any) as any,
     },
-    baseUrl: "http://wails.local",
+    baseUrl: "",
   }),
 })
 // Now desktop.auth.login(), desktop.users.find(), etc. call Go directly

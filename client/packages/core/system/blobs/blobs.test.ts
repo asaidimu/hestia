@@ -979,3 +979,39 @@ describe("sha256Hex (secure context + insecure fallback)", () => {
     }
   })
 })
+
+describe("local blob capability", () => {
+  function stubTransport(): any {
+    return { dispatch: vi.fn(), routeUrl: vi.fn() }
+  }
+
+  it("delegates native pick/upload and pick/save to the host", async () => {
+    const upload = vi.fn().mockResolvedValue(fakeDoc(3))
+    const save = vi.fn().mockResolvedValue({ name: "a.bin", bytes: 3 })
+    const uploadMany = vi.fn().mockResolvedValue({ files: [], cancelled: true })
+    const client = new HestiaBlobClient(stubTransport(), "/api", undefined, {
+      pickAndUpload: upload,
+      pickAndUploadMany: uploadMany,
+      pickAndSave: save,
+    })
+
+    const ns = client.namespace("avatars")
+    expect(ns.canPick()).toBe(true)
+
+    await ns.pickAndUpload({ key: "a.bin", signal: undefined })
+    expect(upload).toHaveBeenCalledWith({ ns: "avatars", key: "a.bin", signal: undefined })
+
+    await ns.pickAndUploadMany({ keyFor: undefined })
+    expect(uploadMany).toHaveBeenCalledWith({ ns: "avatars", keyFor: undefined })
+
+    await ns.pickAndSave({ key: "a.bin" })
+    expect(save).toHaveBeenCalledWith({ ns: "avatars", key: "a.bin" })
+  })
+
+  it("rejects native transfer when the host has no capability", async () => {
+    const ns = new BlobNamespace(stubTransport(), "avatars")
+    expect(ns.canPick()).toBe(false)
+    await expect(ns.pickAndUpload({ key: "a.bin" })).rejects.toThrow(/LocalBlobCapability/)
+    await expect(ns.pickAndSave({ key: "a.bin" })).rejects.toThrow(/LocalBlobCapability/)
+  })
+})

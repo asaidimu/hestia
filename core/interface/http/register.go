@@ -201,7 +201,14 @@ func (o *Interface) installRegistration(reg abstract.MessageRegistration) error 
                         return resp, err
                 }
 
-                defer result.Release()
+                // A streamed blob reader is owned by the response writer from
+                // here on: the transport copies it after the handler returns,
+                // so releasing now would close the reader before a byte is
+                // written. The writer closes it when the body is done (or the
+                // client disconnects).
+                if result.Blob.Stream == nil {
+                        defer result.Release()
+                }
                 resp := serializeResponse(ctx, result, reg.Output, reg.Intent, httpPath)
                 resp = o.attachCookieToResponse(resp, result, reg.Name)
                 return resp, nil
@@ -412,7 +419,7 @@ func serializeResponse(ctx context.Context, result *abstract.Result, output *def
                 return streamResp
         }
 
-        if result.Blob.Data != nil {
+        if result.Blob.Data != nil || result.Blob.Stream != nil {
                 resp := blobResponse(result.Blob)
                 copyMeta(&resp, result)
                 return resp
@@ -572,7 +579,34 @@ func blobResponse(blob abstract.Blob) Response {
                 status = statusPartialContent
                 headers["Content-Range"] = []string{fmt.Sprintf("bytes %d-%d/%d", r.Start, r.End, r.Total)}
         }
+        if blob.Stream != nil {
+                body := &streamedBlobBody{Reader: blob.Stream, Size: blob.Size}
+                switch {
+                case blob.Release != nil:
+                        body.release = blob.Release
+                default:
+                        if c, ok := blob.Stream.(io.Closer); ok {
+                                body.release = func() { _ = c.Close() }
+                        }
+                }
+                return Response{Status: status, Body: body, Headers: headers}
+        }
         return Response{Status: status, Body: blob.Data, Headers: headers}
+}
+
+// streamedBlobBody is a blob reader handed to the response writer. It is
+// distinct from a plain io.Reader so the writer knows to copy it as a raw body
+// (not JSON) and to release the store reader when the write finishes.
+type streamedBlobBody struct {
+        Reader  io.Reader
+        Size    int64
+        release func()
+}
+
+func (b *streamedBlobBody) close() {
+        if b.release != nil {
+                b.release()
+        }
 }
 
 func drainChannelResponse(docCh <-chan *document.Document) Response {

@@ -6,6 +6,7 @@ import (
         "encoding/json"
         "errors"
         "fmt"
+        "io"
         "io/fs"
         "mime"
         "net"
@@ -422,6 +423,11 @@ func (t *HTTPTransport) writeSuccess(ctx *fasthttp.RequestCtx, resp abstract.Res
                 return
         }
 
+        if blob, ok := resp.Body.(*streamedBlobBody); ok {
+                t.writeStreamedBlob(ctx, resp, blob)
+                return
+        }
+
         ctx.SetContentType("application/json")
         ctx.SetStatusCode(resp.Status)
 
@@ -450,6 +456,28 @@ func (t *HTTPTransport) sseHeartbeat() time.Duration {
                 heartbeat = 15 * time.Second
         }
         return heartbeat
+}
+
+// writeStreamedBlob copies a blob reader straight into the response body. The
+// store reader is closed from inside the writer callback: the callback runs
+// after the handler returns, so closing in the handler would truncate the body.
+func (t *HTTPTransport) writeStreamedBlob(ctx *fasthttp.RequestCtx, resp abstract.Response, body *streamedBlobBody) {
+        if resp.Status == 0 {
+                resp.Status = fasthttp.StatusOK
+        }
+        if len(ctx.Response.Header.ContentType()) == 0 {
+                ctx.SetContentType("application/octet-stream")
+        }
+        ctx.SetStatusCode(resp.Status)
+        if body.Size > 0 {
+                ctx.Response.Header.SetContentLength(int(body.Size))
+        }
+        ctx.SetBodyStreamWriter(func(w *bufio.Writer) {
+                defer body.close()
+                if _, err := io.Copy(w, body.Reader); err != nil && t.logger != nil {
+                        t.logger.Warn("blob stream write failed", zap.Error(err))
+                }
+        })
 }
 
 // writeEventStream renders a stream body as an SSE response. onDone, when

@@ -39,6 +39,18 @@ func (s *V3Service) IsAuthenticated() bool {
 	return s.adapter.IsAuthenticated()
 }
 
+// PickFile opens the native file dialog and returns a single-use token for the
+// selected file. Local run mode only; the path never crosses into JavaScript.
+func (s *V3Service) PickFile(req PickFileRequest) (PickedFile, error) {
+	return s.adapter.PickFile(req)
+}
+
+// PickFiles opens the native file dialog with multi-selection and returns a
+// single-use token per selected file.
+func (s *V3Service) PickFiles(req PickFileRequest) ([]PickedFile, error) {
+	return s.adapter.PickFiles(req)
+}
+
 // ServiceName is the name used for Wails v3 binding generation.
 func (s *V3Service) ServiceName() string {
 	return "Hestia"

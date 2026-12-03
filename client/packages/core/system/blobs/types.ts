@@ -104,6 +104,139 @@ export type UploadStatus =
   | "error"
   | "cancelled"
 
+/** Progress reported by a local (native-host) blob transfer. */
+export interface LocalBlobProgress {
+  /** Bytes transferred so far. */
+  sent: number
+  /** Total bytes, or 0 when the host cannot know it up front. */
+  total: number
+  /** `sent / total` in [0, 1]; 0 when the total is unknown. */
+  percent: number
+  /** File this frame belongs to (multi-file transfers). */
+  name?: string
+  /** 0-based index within a multi-file transfer. */
+  index?: number
+  /** Number of files in the transfer, when more than one. */
+  count?: number
+  /**
+   * Aggregate progress across every file in a multi-file transfer, in [0, 1].
+   * Equals `percent` for a single file.
+   */
+  overallPercent?: number
+}
+
+/** A native-dialog filter, e.g. displayName "Images", pattern "*.png;*.jpg". */
+export interface LocalBlobFilter {
+  displayName: string
+  pattern: string
+}
+
+export interface LocalBlobPickOptions {
+  /** Native dialog title. */
+  title?: string
+  /** Native dialog filters. */
+  filters?: LocalBlobFilter[]
+}
+
+export interface LocalBlobUploadOptions extends LocalBlobPickOptions {
+  /** Destination namespace. */
+  ns: string
+  /** Destination key. Defaults to the picked file's name when omitted. */
+  key?: string
+  /** Overrides the detected content type. */
+  contentType?: string
+  overwrite?: boolean
+  onProgress?: (progress: LocalBlobProgress) => void
+  /** Cancels the transfer; the host aborts the copy. */
+  signal?: AbortSignal
+}
+
+export interface LocalBlobSaveOptions {
+  ns: string
+  key: string
+  /** Native dialog title. */
+  title?: string
+  onProgress?: (progress: LocalBlobProgress) => void
+  /** Cancels the transfer and removes the partial file. */
+  signal?: AbortSignal
+}
+
+export interface LocalBlobSavedFile {
+  name: string
+  bytes: number
+}
+
+/** One file selected by a multi-file native picker. */
+export interface LocalBlobUploadItem {
+  token: string
+  name: string
+  size: number
+  contentType: string
+}
+
+export interface LocalBlobUploadManyOptions extends LocalBlobPickOptions {
+  /** Destination namespace. */
+  ns: string
+  /**
+   * Destination key for each file. Defaults to the file name. Supply this to
+   * avoid collisions when two picked files share a name.
+   */
+  keyFor?: (file: LocalBlobUploadItem, index: number) => string
+  /** Overrides every detected content type when set. */
+  contentType?: string
+  overwrite?: boolean
+  onProgress?: (progress: LocalBlobProgress) => void
+  /** Cancels every in-flight upload in the batch. */
+  signal?: AbortSignal
+}
+
+export interface LocalBlobUploadResult {
+  name: string
+  key: string
+  /** Set when the file uploaded successfully. */
+  document?: Document<BlobMeta>
+  /** Set when this file failed; other files in the batch still complete. */
+  error?: { code: string; message: string }
+}
+
+export interface LocalBlobBatchResult {
+  files: LocalBlobUploadResult[]
+  /** True when the user dismissed the picker; aborting via `signal` rejects. */
+  cancelled: boolean
+}
+
+/**
+ * Native-dialog blob transfer, implemented by the host (e.g. Wails).
+ *
+ * Bytes never cross into JavaScript: the host opens the file the user picked
+ * (or the destination they chose), copies it itself, and reports progress and
+ * cancellation over its own channel. The SDK depends only on this interface,
+ * so hosts can implement it without adding a runtime dependency to the SDK.
+ */
+export interface LocalBlobCapability {
+  /**
+   * Open a native picker and copy the selected file into the blob store.
+   * Resolves to the stored blob metadata, or `undefined` if the user cancels.
+   */
+  pickAndUpload(
+    options: LocalBlobUploadOptions,
+  ): Promise<Document<BlobMeta> | undefined>
+  /**
+   * Open a native picker with multi-selection and upload every selected file.
+   * Failures are reported per file rather than aborting the whole batch.
+   */
+  pickAndUploadMany(
+    options: LocalBlobUploadManyOptions,
+  ): Promise<LocalBlobBatchResult>
+  /**
+   * Open a native save dialog and write the blob to the chosen path.
+   * Resolves to the saved file, or `undefined` if the user cancels.
+   */
+  pickAndSave(
+    options: LocalBlobSaveOptions,
+  ): Promise<LocalBlobSavedFile | undefined>
+}
+
 export interface UploadOptions {
   key?: string
   contentType?: string

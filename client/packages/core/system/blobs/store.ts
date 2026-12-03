@@ -12,6 +12,12 @@ import type {
     CompactResult,
     CreateNamespaceRequest,
     ListBlobsRequest,
+    LocalBlobBatchResult,
+    LocalBlobCapability,
+    LocalBlobSaveOptions,
+    LocalBlobSavedFile,
+    LocalBlobUploadManyOptions,
+    LocalBlobUploadOptions,
     NamespaceInfo,
     NamespaceStats,
     UploadBeginResult,
@@ -1002,6 +1008,7 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
     private client: Transport,
     private ns: string,
     private persistence?: UploadPersistence,
+    private localBlobs?: LocalBlobCapability,
   ) {
     this.pager = createPagedController<BlobMeta>(
       `blobs_${ns}`,
@@ -1296,6 +1303,67 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
     const blob = res.data!;
     return { data: blob, contentType: blob.type };
   }
+
+  /**
+   * Whether native-dialog blob transfer is available. Local desktop hosts
+   * (e.g. Wails in local mode) implement `LocalBlobCapability`; browsers do
+   * not, and should use `upload`/`download`.
+   */
+  canPick() {
+    return !!this.localBlobs
+  }
+
+  /**
+   * Open a native file picker and copy the selected file straight into the
+   * blob store, without the bytes passing through JavaScript. Progress and
+   * cancellation are driven by `options.onProgress` / `options.signal`.
+   *
+   * Throws if the host does not provide a local blob capability.
+   */
+  async pickAndUpload(
+    options: Omit<LocalBlobUploadOptions, "ns">,
+  ): Promise<Document<BlobMeta> | undefined> {
+    if (!this.localBlobs) {
+      throw new Error(
+        "native blob transfer is unavailable; this host does not implement LocalBlobCapability",
+      )
+    }
+    return this.localBlobs.pickAndUpload({ ...options, ns: this.ns })
+  }
+
+  /**
+   * Open a multi-file native picker and upload every selected file. Per-file
+   * failures are returned in the result rather than rejecting the whole batch.
+   * Progress is aggregate, and `signal` cancels every in-flight file.
+   */
+  async pickAndUploadMany(
+    options: Omit<LocalBlobUploadManyOptions, "ns">,
+  ): Promise<LocalBlobBatchResult> {
+    if (!this.localBlobs) {
+      throw new Error(
+        "native blob transfer is unavailable; this host does not implement LocalBlobCapability",
+      )
+    }
+    return this.localBlobs.pickAndUploadMany({ ...options, ns: this.ns })
+  }
+
+  /**
+   * Open a native save dialog and write the blob straight to disk, without
+   * the bytes passing through JavaScript. Progress and cancellation are
+   * driven by `options.onProgress` / `options.signal`.
+   *
+   * Throws if the host does not provide a local blob capability.
+   */
+  async pickAndSave(
+    options: Omit<LocalBlobSaveOptions, "ns">,
+  ): Promise<LocalBlobSavedFile | undefined> {
+    if (!this.localBlobs) {
+      throw new Error(
+        "native blob transfer is unavailable; this host does not implement LocalBlobCapability",
+      )
+    }
+    return this.localBlobs.pickAndSave({ ...options, ns: this.ns })
+  }
 }
 
 // @note #blob-20261029-023 todo : Instance and naming semantics of HestiaBlobClient
@@ -1314,8 +1382,14 @@ export class HestiaBlobClient {
     private client: Transport,
     _apiPrefix: string = "/api",
     private uploadPersistence?: UploadPersistence,
+    private localBlobs?: LocalBlobCapability,
   ) {
     // this._apiPrefix = apiPrefix;
+  }
+
+  /** Whether the host provides native-dialog blob transfer. */
+  canPick(): boolean {
+    return !!this.localBlobs
   }
 
   async namespaces(): Promise<NamespaceInfo[]> {
@@ -1344,6 +1418,6 @@ export class HestiaBlobClient {
   }
 
   namespace(ns: string): BlobNamespace {
-    return new BlobNamespace(this.client, ns, this.uploadPersistence);
+    return new BlobNamespace(this.client, ns, this.uploadPersistence, this.localBlobs);
   }
 }

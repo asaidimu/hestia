@@ -10,6 +10,7 @@ import {
   type DispatchInput,
 } from "./client";
 import type { RouteName } from "./routes.gen";
+import type { LocalBlobCapability } from "../system/blobs/types";
 import { SystemError } from "@asaidimu/utils-error";
 
 interface WailsDispatchPayload {
@@ -38,6 +39,13 @@ export interface WailsTransportConfig {
   apiPrefix?: string;
   identityProvider?: IdentityProvider;
   onUnauthorized?: () => void;
+  /**
+   * Native-dialog blob transfer, implemented by the host. The SDK only depends
+   * on the capability interface, so a Wails app supplies the implementation
+   * (built on `@wailsio/runtime` Stream + the generated PickFile binding)
+   * without adding Wails to the SDK itself.
+   */
+  localBlobs?: LocalBlobCapability;
 }
 
 function browserGlobal(): Record<string, any> | undefined {
@@ -61,6 +69,8 @@ function noHttpError(): never {
 }
 
 export class WailsTransport implements Transport<RouteName> {
+  /** Optional native-dialog blob capability, supplied by the host. */
+  readonly localBlobs?: LocalBlobCapability;
   private baseUrl = "";
   private apiPrefix = "";
   private init = new Once<void>({ throws: true });
@@ -73,6 +83,7 @@ export class WailsTransport implements Transport<RouteName> {
     this.baseUrl = config?.baseUrl ?? "";
     this.apiPrefix = config?.apiPrefix ?? "/api";
     this.onUnauthorized = config?.onUnauthorized;
+    this.localBlobs = config?.localBlobs;
 
     if (config?.baseUrl) {
       this.http = new HttpTransport<RouteName>(
@@ -87,7 +98,7 @@ export class WailsTransport implements Transport<RouteName> {
     this.onUnauthorized = cb;
     if (!this.http) {
       this.http = new HttpTransport<RouteName>(
-        this.baseUrl || "http://wails.local",
+        this.baseUrl,
         this.apiPrefix,
         () => this.onUnauthorized?.(),
       );

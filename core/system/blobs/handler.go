@@ -41,6 +41,7 @@ import (
 	"github.com/asaidimu/hestia/core/system/blobs/model"
 	"github.com/asaidimu/hestia/core/runtime"
 	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
+	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
 )
 
 func NewListNamespacesHandler(svc blobutil.BlobStore) abstract.MessageHandler {
@@ -220,22 +221,46 @@ func NewUploadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 		if err := msg.Input().BindToTag(&input, "input"); err != nil {
 			return nil, err
 		}
+		src, hasSource := runtimecontext.BlobSourceFromContext(ctx)
 		payload := append([]byte(nil), input.Payload...)
 		msg.Input().Release()
 
-		if len(payload) == 0 {
-			return nil, common.NewSystemError("VALIDATION_ERROR", "request body is required")
-		}
-		if len(payload) > maxDirectUploadBytes {
-			return nil, common.NewSystemError("VALIDATION_ERROR",
-				fmt.Sprintf("direct upload exceeds %d byte limit; use the resumable upload protocol", maxDirectUploadBytes))
+		if !hasSource {
+			if len(payload) == 0 {
+				return nil, common.NewSystemError("VALIDATION_ERROR", "request body is required")
+			}
+			if len(payload) > maxDirectUploadBytes {
+				return nil, common.NewSystemError("VALIDATION_ERROR",
+					fmt.Sprintf("direct upload exceeds %d byte limit; use the resumable upload protocol", maxDirectUploadBytes))
+			}
 		}
 
 		if err := ensureKeyWritable(ctx, svc, input.NS, input.Key, input.Overwrite == "true"); err != nil {
 			return nil, err
 		}
 
-		meta, err := svc.Namespace(input.NS).Put(ctx, input.Key, input.ContentType, bytes.NewReader(payload))
+		contentType := input.ContentType
+		var body io.Reader
+
+		if hasSource {
+			// A transport-owned source (native file handle on the desktop, the
+			// request body over HTTP) streams straight into the store. The
+			// direct-upload cap is a buffered-body guard, not a store limit, so
+			// it does not apply: nothing above the store holds the bytes.
+			rc, err := src.Open()
+			if err != nil {
+				return nil, common.SystemErrorFrom(err).WithOperation("OpenBlobSource").WithPath(src.Name()).WithMessage("open blob source")
+			}
+			defer rc.Close()
+			body = rc
+			if contentType == "" {
+				contentType = src.ContentType()
+			}
+		} else {
+			body = bytes.NewReader(payload)
+		}
+
+		meta, err := svc.Namespace(input.NS).Put(ctx, input.Key, contentType, body)
 		if err != nil {
 			return nil, mapBlobError(err)
 		}
@@ -245,15 +270,21 @@ func NewUploadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 	}
 }
 
-// @note #blob-20261029-004 todo : Download buffers the whole blob; upload and chunk handlers copy their payloads
+// @note #blob-20261029-004 todo : Chunk uploads still copy their payloads; downloads now stream
+// @status resolved
 // @priority medium
 // @tags #blobs #performance #ergonomics
 // @author claude
 // @see #blob-20261029-003
 //
-// NewDownloadBlobHandler still does Head then Get and io.ReadAll into abstract.Blob.Data for full downloads, so memory per request equals the blob size. Ranged downloads are now supported and bounded to a 4 MiB window, but the store reader is only occasionally seekable: otherwise the server reads and discards up to the start offset. No streaming yet. Resumable uploads can create blobs far beyond maxDirectUploadBytes (16 MiB), so a file that uploads fine can be impractical to read back. Head+Get is also two lookups, so the content type can describe a replaced body.
-// Related copies: NewUploadBlobHandler and NewUploadChunkHandler do append([]byte(nil), input.Payload...) before Release(), and a chunk may be up to 256 MiB (maxUploadChunkBytes), times the client's chunk concurrency (up to 6). Every system:blobs:* route also gets the large body limit (register.go, S-8), including JSON-only ones (list, update, begin, rename, namespace:create) that only need the small default.
-// serializeResponse answers a BlobChannel result with an empty 200, so a streaming blob result exists in the model but is not wired through HTTP. Range is now honoured; the remaining work is to stream downloads (ideally via GetRange in the blobs library) and apply the large body limit only to upload and chunk. Header gaps are in #blob-20261029-003.
+// Resolved for downloads: NewDownloadBlobHandler now hands the store reader to
+// the transport as Blob.Stream (full downloads) instead of io.ReadAll into
+// Blob.Data; ranged downloads stay bounded to a 4 MiB window. HTTP writers copy
+// with io.Copy and native save paths copy straight to disk, so memory per
+// request no longer equals the blob size. Remaining: NewUploadChunkHandler
+// still does append([]byte(nil), input.Payload...) (a chunk may be up to
+// 256 MiB, times client concurrency), and every system:blobs:* route still gets
+// the large body limit.
 
 const (
 	// maxRangeWindow bounds how much of a blob a single partial response reads.
@@ -388,9 +419,9 @@ func NewDownloadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 		if err != nil {
 			return nil, mapBlobError(err)
 		}
-		defer rc.Close()
 
 		if partial {
+			defer rc.Close()
 			// The blobs store's readers are not guaranteed to be seekable. When
 			// they are, jump straight to the offset; otherwise discard up to it.
 			// Both paths are O(start) server-side until GetRange exists upstream.
@@ -415,15 +446,16 @@ func NewDownloadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 			}, nil
 		}
 
-		data, err := io.ReadAll(rc)
-		if err != nil {
-			return nil, common.SystemErrorFrom(err).WithOperation("ReadBlob").WithPath(input.Key).WithMessage("read blob")
-		}
-
+		// Full download: hand the store reader to the transport instead of
+		// buffering the whole blob. Result.Release runs the hook, so HTTP
+		// writers and native save-to-disk paths both close the reader when they
+		// finish copying.
 		return &abstract.Result{
 			Blob: abstract.Blob{
-				Data:        data,
+				Stream:      rc,
 				ContentType: meta.ContentType,
+				Size:        meta.Size,
+				Release:     func() { _ = rc.Close() },
 			},
 		}, nil
 	}

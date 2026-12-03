@@ -16,6 +16,7 @@ import (
 	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
 	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
 	"github.com/asaidimu/hestia/core/internal/testutil"
+	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
 	"go.uber.org/zap"
 )
 
@@ -365,6 +366,76 @@ func TestUploadBlobHandlerEmptyPayload(t *testing.T) {
 	}
 }
 
+// streamBlobSource is a transport-owned source (native file handle) used to
+// prove the upload handler bypasses the buffered payload path.
+type streamBlobSource struct {
+	name        string
+	contentType string
+	data        []byte
+	closed      *bool
+}
+
+func (s streamBlobSource) Name() string        { return s.name }
+func (s streamBlobSource) Size() int64         { return int64(len(s.data)) }
+func (s streamBlobSource) ContentType() string { return s.contentType }
+
+func (s streamBlobSource) Open() (io.ReadCloser, error) {
+	rc := io.NopCloser(bytes.NewReader(s.data))
+	if s.closed == nil {
+		return rc, nil
+	}
+	return &notifyingReadCloser{ReadCloser: rc, closed: s.closed}, nil
+}
+
+type notifyingReadCloser struct {
+	io.ReadCloser
+	closed *bool
+}
+
+func (n *notifyingReadCloser) Close() error {
+	*n.closed = true
+	return n.ReadCloser.Close()
+}
+
+func TestUploadBlobHandlerStreamsBlobSource(t *testing.T) {
+	ctx := context.Background()
+	store := mockBlobStore{ns: mockBlobNamespace{}}
+	handler := blobs.NewUploadBlobHandler(store)
+
+	input := testutil.InputDoc(t, dispatch.SchemaFromTypeWithTag[blobs.BlobUploadInput]("input", true), `{
+		"arguments": {"ns": "test-ns", "key": "picked.bin"},
+		"modifiers": {"overwrite": "true"}
+	}`)
+
+	var closed bool
+	src := streamBlobSource{
+		name:        "picked.bin",
+		contentType: "application/x-test",
+		data:        []byte("bytes from the native file handle"),
+		closed:      &closed,
+	}
+	ctx = runtimecontext.ContextWithBlobSource(ctx, src)
+
+	result, err := handler(ctx, testMessage{ctx: ctx, input: input})
+	if err != nil {
+		t.Fatalf("stream upload: %v", err)
+	}
+	if result == nil || result.Document == nil {
+		t.Fatal("expected a result document")
+	}
+	ct, _ := result.Document.GetString("content_type")
+	if ct != "application/x-test" {
+		t.Errorf("content type = %q, want the source type", ct)
+	}
+	size, _ := result.Document.GetInt("size")
+	if int64(size) != int64(len(src.data)) {
+		t.Errorf("size = %v, want %d", size, len(src.data))
+	}
+	if !closed {
+		t.Error("expected the source reader to be closed")
+	}
+}
+
 func TestRenameBlobHandler(t *testing.T) {
 	ctx := context.Background()
 	store := mockBlobStore{ns: mockBlobNamespace{}}
@@ -594,8 +665,13 @@ func TestDownloadBlobHandlerRange(t *testing.T) {
 			if err != nil {
 				t.Fatalf("download: %v", err)
 			}
-			if !bytes.Equal(result.Blob.Data, tt.wantData) {
-				t.Fatalf("data length = %d, want %d", len(result.Blob.Data), len(tt.wantData))
+			got, readErr := io.ReadAll(result.Blob.Reader())
+			result.Release()
+			if readErr != nil {
+				t.Fatalf("read blob: %v", readErr)
+			}
+			if !bytes.Equal(got, tt.wantData) {
+				t.Fatalf("data length = %d, want %d", len(got), len(tt.wantData))
 			}
 			if tt.wantFull {
 				if result.Blob.Range != nil {

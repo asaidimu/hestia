@@ -14,12 +14,11 @@ generated frontend bindings, and TS transport are now v3-only — see
 in explicit `local` run mode (server-only chain links omitted, local identity
 injected) — see [`done/desktop-run-mode.md`](done/desktop-run-mode.md).
 
-Blob transfer is the next desktop follow-up: the demo's blob buttons cannot
-work today (bogus `http://wails.local` origin, `File` payloads cannot cross
-Wails v3 bindings, and `buildResponse` drops `Result.Blob`). The plan is to
-stream bytes only in remote mode and hand Go a native file handle in local mode
-— see
-[`pending/blob-transfer-local-vs-remote.md`](pending/blob-transfer-local-vs-remote.md).
+Blob transfer is complete for the desktop path: local mode uses native file
+dialogs and copies picked files into the store, remote downloads stream end to
+end, and multi-file uploads report aggregate progress with per-file results.
+Remote upload bodies still use the resumable/chunked protocol (deferred) — see
+[`done/blob-transfer-local-vs-remote.md`](done/blob-transfer-local-vs-remote.md).
 
 Both devnotes from `f7099cab` are resolved: `HestiaClient.close()` gives Node a
 clean shutdown path (`o43rr0`), and the duplicate notification `created_at`
@@ -63,7 +62,6 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
-| [`pending/blob-transfer-local-vs-remote.md`](pending/blob-transfer-local-vs-remote.md) | Remote streams bytes HTTP → `store.Put`; local hands Go a dialog-validated file handle. Fixes the broken `wails.local` blob path and the 16 MiB buffered upload. |
 | [`pending/blobs_refactor.md`](pending/blobs_refactor.md) | Deduplicate `core/system/blobs/inputs.go` vs `model/inputs.go`; pick `model/` as canonical, update consumers, delete the copy. |
 | [`pending/cache-audit.md`](pending/cache-audit.md) | P1: replace unbounded `sync.Map` caches (`docValidators`, `fieldsCache`, `inputPoolCache`, `envelopeSchemas`) with the anansi cache. |
 | [`pending/command_hooks.md`](pending/command_hooks.md) | Pre/post command hooks. Captured, open questions unresolved — do not implement until they are settled. |
@@ -87,6 +85,7 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
+| [`done/blob-transfer-local-vs-remote.md`](done/blob-transfer-local-vs-remote.md) | Local desktop blob transfer via native dialogs (single/multi), token + `hestia:blob` stream progress/cancel, streamed downloads, and the `LocalBlobCapability` SDK surface. Remote upload body streaming deferred. |
 | [`done/desktop-run-mode.md`](done/desktop-run-mode.md) | Explicit `remote`/`local` run modes with mode-specific dispatcher chains; local drops `secure`/`ratelimit`/`throttle` and injects a declared local identity. |
 | [`done/wails-v3-upgrade.md`](done/wails-v3-upgrade.md) | Full Wails v2 → v3 migration: Go v3.1.0, v3 service/middleware, `wails3` CLI/config, generated bindings, v3-only TS transport. |
 | [`done/blob-range-support.md`](done/blob-range-support.md) | HTTP Range support for blob downloads: 206/416 + `Content-Range`, `Accept-Ranges`, 4 MiB slice window. |
