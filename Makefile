@@ -1,4 +1,4 @@
-.PHONY: all test test-client test-server version
+.PHONY: all generate test test-client test-server version
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 RELEASE ?= $(shell git describe --tags --abbrev=0 2>/dev/null || echo "dev")
@@ -12,13 +12,18 @@ GOTAGS ?= sqlite_fts5
 
 all: build
 
-build:
+# Regenerate committed code (currently the TS route table). Runs the
+# //go:generate directives so the artifacts can never silently drift.
+generate:
+	go generate ./...
+
+build: generate
 	go build -tags "$(GOTAGS)" -v ./cmd/hestia
 
-test:
+test: generate
 	go clean -testcache && go test -tags "$(GOTAGS)" -v ./...
 
-test-server: cmd/test-server/main.go
+test-server: generate
 	go build -tags "$(GOTAGS)" -o test-server ./cmd/test-server
 
 test-client: test-server

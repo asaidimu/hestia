@@ -39,9 +39,9 @@ jobs:
 
       - name: Codegen drift check
         run: |
-          go run -tags sqlite_fts5 ./cmd/gen-routes
+          go generate ./...
           if ! git diff --exit-code -- client/packages/core/core/routes.gen.ts; then
-            echo "::error::client/packages/core/core/routes.gen.ts is stale. Run 'go run ./cmd/gen-routes' and commit."
+            echo "::error::client/packages/core/core/routes.gen.ts is stale. Run 'go generate ./...' and commit."
             exit 1
           fi
 

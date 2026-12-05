@@ -100,6 +100,7 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
+| [`done/codegen-automatic.md`](done/codegen-automatic.md) | Run `cmd/gen-routes` via a `//go:generate` directive, a `make generate` target wired into `build`/`test`/`test-server`, and `go generate ./...` in CI; regenerated the stale route table. |
 | [`done/ci-wails-v3-deps.md`](done/ci-wails-v3-deps.md) | Install GTK4/WebKitGTK 6.0 build deps in CI and track a `frontend/dist` placeholder so `go vet`/`go test ./...` can compile the Wails v3 examples on a clean checkout. |
 | [`done/identity-style.md`](done/identity-style.md) | Host-declared identity usage styles (`remote`, `local_open`, `local_auth`, `local_switch`), session-required local enforcement, Wails `ConnectionInfo` metadata, `SwitchUser`, and session-aware loopback requests. |
 | [`done/wails-player-runtime-fixes.md`](done/wails-player-runtime-fixes.md) | Wails demo runtime fixes: greedy catch-all matching, schema-bound numeric coercion, native desktop file picking, loopback HTTP for media/blobs, streamed blob ranges with correct `Content-Length`, and CORS preflight for resumable chunk uploads. |

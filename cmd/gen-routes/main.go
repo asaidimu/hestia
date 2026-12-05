@@ -1,5 +1,10 @@
 package main
 
+// Regenerate the client route table. Run via `go generate ./...` (or
+// `make generate`); the sqlite_fts5 tag matches how the rest of the repo
+// compiles the sqlite backend.
+//go:generate go run -tags sqlite_fts5 .
+
 import (
 	"crypto/rand"
 	"crypto/rsa"
