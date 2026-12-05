@@ -1,3 +1,15 @@
+# [1.18.0](https://github.com/asaidimu/hestia/compare/v1.17.2...v1.18.0) (2026-12-05)
+
+
+### Features
+
+* **auth:** add active session tracking and concurrent limits ([b8e065a](https://github.com/asaidimu/hestia/commit/b8e065a50b084b1516264836fc402bc03f031734))
+* **blobs:** add native local transfers and streaming downloads ([7b6a9e5](https://github.com/asaidimu/hestia/commit/7b6a9e557143050c88146828f2e861c7d213e94e))
+* **blobs:** separate pick, prepare and polymorphic upload ([184a15c](https://github.com/asaidimu/hestia/commit/184a15c0a8ad54357bb65a591470c45da49b6f72))
+* **runtime:** introduce explicit run modes and mode-specific dispatcher chains ([9052c41](https://github.com/asaidimu/hestia/commit/9052c41547c4597510eca7ce08e2c083824ff87a))
+* **wails:** add one-call desktop setup helper ([0bbe5eb](https://github.com/asaidimu/hestia/commit/0bbe5ebef0e3453867a70246ee7f2405e2317c63))
+* **wails:** support multi-user identity styles and loopback media streaming ([fc8b40b](https://github.com/asaidimu/hestia/commit/fc8b40b22cb39df3dddd830d1524c81663baf1b3))
+
 ## [1.17.2](https://github.com/asaidimu/hestia/compare/v1.17.1...v1.17.2) (2026-11-29)
 
 
