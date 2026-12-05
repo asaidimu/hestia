@@ -13,10 +13,11 @@ import (
 // @author claude
 // @see #tool-20261029-001
 // @see #tool-20261029-005
+// @status resolved
+// hestia.json is the source: anansiConfigFor derives the schema glob (core_dir and modules_dir), hestia's naming rule and anansi's defaults, and an anansi.json is applied on top with cli.LoadConfigOver, which sets only the fields the file contains. Verified that hestia's own repository, which has both files, derives and overlays to exactly what anansi.json alone gives. A malformed hestia.json is an error for the anansi-backed commands (see tool-20261203-002 for the rest).
 //
 // hestia.json (module, core_dir, modules_dir, autogen, commands) and anansi.json (schema.glob, lockfile, migrations_dir, tsgen.out, gogen, metadata) both encode where things live, for example whether the schema glob covers core_dir and modules_dir, and where migrations go (#tool-20261029-005).
 // Options: keep both files but derive anansi defaults from hestia.json when keys are absent and report disagreement; or accept an "anansi" section in hestia.json while still honouring anansi.json for standalone use (precedence: explicit anansi.json, then the hestia.json section, then derived defaults). Avoid a third file or flag-only configuration. Depends on the embedding in #tool-20261029-001.
-// Once released, cli.Options.Config in the go-anansi cli package lets hestia supply the anansi settings from hestia.json directly, so the embedded commands need no anansi.json; the file stays for standalone anansi use.
 
 // Config is the project configuration read from hestia.json. Fields:
 //
@@ -119,17 +120,43 @@ func (m *Modules) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// @note #tool-20261203-002 todo : Most commands still read a malformed hestia.json as an empty one
+// @priority low
+// @tags #tooling #config
+// @author claude
+// @see #tool-20261029-006
+//
+// sync, migrate, codegen, schema and the model generation in `service new` use readConfigStrict and fail on a
+// hestia.json they cannot parse. Every other command still goes through readConfig, which falls back to
+// defaults without a word, so a typo there sends scaffolding to the legacy "module" directory instead of
+// reporting the error. Make newProject strict once nothing relies on the fallback.
+
+// readConfig returns the project's hestia.json, or an empty Config when the
+// file is missing or malformed. Commands that must not guess (anything that
+// derives paths from the config) use readConfigStrict instead.
 func readConfig(root string) Config {
+	cfg, _ := readConfigStrict(root)
+	return cfg
+}
+
+// readConfigStrict is readConfig that reports a hestia.json it cannot read or
+// parse instead of quietly falling back to defaults, which would send
+// generated files to the wrong place. A missing file is not an error: it
+// yields an empty Config, the same as for readConfig.
+func readConfigStrict(root string) (Config, error) {
 	path := filepath.Join(root, "hestia.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return Config{}
+		if os.IsNotExist(err) {
+			return Config{}, nil
+		}
+		return Config{}, fmt.Errorf("read %s: %w", path, err)
 	}
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return Config{}
+		return Config{}, fmt.Errorf("parse %s: %w", path, err)
 	}
-	return cfg
+	return cfg, nil
 }
 
 func writeConfig(root string, cfg Config) error {

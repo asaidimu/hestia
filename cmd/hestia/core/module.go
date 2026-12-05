@@ -20,8 +20,9 @@ func init() {
 var scaffoldModuleCmd = &cobra.Command{
 	Use:   "module <module-name> [feature-name]",
 	Short: "Add a new module",
-	Long: `Scaffolds a self-contained module with a stub service, model
-directory, and migrations directory.
+	Long: `Scaffolds a self-contained module with a stub service. Migrations are
+project-level: run 'hestia sync' (or 'hestia migrate generate') to generate
+them for every module's schemas.
 
 By default the module is created as a feature module under modules_dir.
 With --core it is created as a shared module under core_dir and loaded
@@ -59,11 +60,11 @@ by every command.`,
 		// @tags #tooling #migrations
 		// @author claude
 		// @see #tool-20261029-006
+		// @status resolved
+		// Chose option (a), project-level migrations: add module and service new no longer scaffold model/migrations. hestia sync and hestia migrate write one migrations/ package and schemas.lock.json at the project root, and an app applies them with Migrate: migrations.Apply. Removing the directory is a visible change for anyone using the per-service layout.
 		//
 		// This (and `service new --model` in service.go) creates <module>/model/migrations, but anansi's config has a single schema.migrations_dir and lockfile, and hestia's own repo keeps all 16 migrations in core/internal/migrations (there are no per-service model/migrations directories). The scaffolded directories stay empty and imply a per-module layout the tooling cannot produce, since one run emits into one directory.
 		// Decide: (a) a project-level migrations directory and drop this scaffolding, or (b) teach anansi per-schema output (for example a schema-relative migrations_dir) so each module owns its migrations and lockfile entries. (b) matters if modules are meant to ship independently. Related config question: #tool-20261029-006.
-
-		os.MkdirAll(filepath.Join(featureDir, "model", "migrations"), 0755)
 
 		if err := writeFile(filepath.Join(modDir, "module.go"), scaffoldModule(modName)); err != nil {
 			return err

@@ -30,6 +30,8 @@ var forceMode bool
 // @author claude
 // @see #tool-20261029-001
 // @see #tool-20261029-003
+// @status resolved
+// Implemented as hestia sync (cmd/hestia/core/sync.go): migrations, models, service wiring, module registry, in that order, with --dry-run and --check. A project with no schemas or modules yet is a normal state, not a failure. --check covers migrations only (see tool-20261203-001). Upstream fixes found while building it: the generated-code header was placed after the package clause, and --check/--dry-run wrote to the project.
 //
 // After a schema change the documented sequence (README, skills/SKILL.md) is: anansi migrate generate --dry-run, anansi migrate generate, anansi codegen golang, then hestia generate modules and hestia service generate <module> <name> for each affected service. Order matters (models before service registrations) and each step is a different tool with its own config.
 // Proposal: `hestia sync` = migrate generate, then codegen golang (and typescript when configured), then service generate for every service, then generate modules. Flags: --dry-run, and --check that exits non-zero when anything would change (anansi already has --check for migrations) so CI can gate on it, plus one summary of changed files. The individual verbs stay available once embedded (#tool-20261029-001). Option drift between generators is #tool-20261029-003.

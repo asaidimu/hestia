@@ -115,7 +115,9 @@ replace github.com/asaidimu/hestia => `+repoRoot+`
 	}
 	schemaPath := filepath.Join(modelDir, "users.schema.json")
 	writeStubSchema(schemaPath, entity)
-	generateModel(modelDir, "users", schemaPath)
+	if err := generateModel(p, schemaPath); err != nil {
+		t.Fatalf("generateModel: %v", err)
+	}
 	modelImport := p.moduleImport(serviceDir) + "/model"
 	writeService(filepath.Join(serviceDir, "service.go"), "users", entity, true, modelImport)
 	if err := gen.Generate(serviceDir); err != nil {

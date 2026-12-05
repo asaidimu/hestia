@@ -1,13 +1,13 @@
 package core
 
 import (
+	"errors"
 	"fmt"
-	"go/format"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/asaidimu/go-anansi/v8/codegen/golang"
+	"github.com/asaidimu/go-anansi/v8/cli"
 	"github.com/spf13/cobra"
 
 	"github.com/asaidimu/hestia/cmd/hestia/core/gen"
@@ -67,16 +67,12 @@ var serviceNewCmd = &cobra.Command{
 			if err := os.MkdirAll(modelDir, 0755); err != nil {
 				return fmt.Errorf("create %s: %w", modelDir, err)
 			}
-			migrationsDir := filepath.Join(modelDir, "migrations")
-			if err := os.MkdirAll(migrationsDir, 0755); err != nil {
-				return fmt.Errorf("create %s: %w", migrationsDir, err)
-			}
 
 			schemaPath := filepath.Join(modelDir, name+".schema.json")
 			if err := writeStubSchema(schemaPath, entity); err != nil {
 				return err
 			}
-			if err := generateModel(modelDir, name, schemaPath); err != nil {
+			if err := generateModel(p, schemaPath); err != nil {
 				return err
 			}
 		}
@@ -97,7 +93,13 @@ var serviceNewCmd = &cobra.Command{
 		}
 
 		fmt.Printf("Scaffolded service %q in module %q at %s\n", name, module, serviceDir)
-		return p.refreshCollector(moduleDir)
+		if err := p.refreshCollector(moduleDir); err != nil {
+			return err
+		}
+		if serviceNewModel {
+			fmt.Println("Next: run `hestia sync` to generate its migration and keep the project in step.")
+		}
+		return nil
 	},
 }
 
@@ -120,38 +122,7 @@ var serviceGenerateCmd = &cobra.Command{
 		}
 
 		if serviceGenerateAll {
-			modules := p.allModuleDirs()
-			if len(modules) == 0 {
-				return fmt.Errorf("no modules found")
-			}
-			for _, moduleDir := range modules {
-				entries, err := os.ReadDir(moduleDir)
-				if err != nil {
-					continue
-				}
-				for _, e := range entries {
-					if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || strings.HasPrefix(e.Name(), "_") {
-						continue
-					}
-					if _, err := os.Stat(filepath.Join(moduleDir, e.Name(), "registrations.go")); err != nil {
-						continue
-					}
-					dir := filepath.Join(moduleDir, e.Name())
-					if err := gen.Generate(dir); err != nil {
-						return fmt.Errorf("generate %s: %w", e.Name(), err)
-					}
-					fmt.Printf("Generated registrations.go and policies.go for %q\n", e.Name())
-					if seeded, err := gen.SeedSanitization(dir); err != nil {
-						return fmt.Errorf("seed sanitization.go for %s: %w", e.Name(), err)
-					} else if seeded {
-						fmt.Printf("Generated sanitization.go (seed) for %q\n", e.Name())
-					}
-				}
-				if err := p.refreshCollector(moduleDir); err != nil {
-					return err
-				}
-			}
-			return nil
+			return p.regenerateAllServices()
 		}
 
 		module, name := args[0], args[1]
@@ -175,6 +146,47 @@ var serviceGenerateCmd = &cobra.Command{
 
 		return p.refreshCollector(moduleDir)
 	},
+}
+
+// errNoModules is returned when a project has no modules to regenerate.
+var errNoModules = errors.New("no modules found")
+
+// regenerateAllServices regenerates registrations.go, policies.go and the
+// sanitization seed for every service in every module, then each module's
+// collectors. It is `service generate --all`, shared with `hestia sync`.
+func (p *Project) regenerateAllServices() error {
+	modules := p.allModuleDirs()
+	if len(modules) == 0 {
+		return errNoModules
+	}
+	for _, moduleDir := range modules {
+		entries, err := os.ReadDir(moduleDir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || strings.HasPrefix(e.Name(), "_") {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(moduleDir, e.Name(), "registrations.go")); err != nil {
+				continue
+			}
+			dir := filepath.Join(moduleDir, e.Name())
+			if err := gen.Generate(dir); err != nil {
+				return fmt.Errorf("generate %s: %w", e.Name(), err)
+			}
+			fmt.Printf("Generated registrations.go and policies.go for %q\n", e.Name())
+			if seeded, err := gen.SeedSanitization(dir); err != nil {
+				return fmt.Errorf("seed sanitization.go for %s: %w", e.Name(), err)
+			} else if seeded {
+				fmt.Printf("Generated sanitization.go (seed) for %q\n", e.Name())
+			}
+		}
+		if err := p.refreshCollector(moduleDir); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func singularize(s string) string {
@@ -214,38 +226,34 @@ func writeStubSchema(path, entity string) error {
 // @author claude
 // @see #tool-20261029-001
 // @see #tool-20261029-006
+// @status resolved
+// service new now calls cli.GenerateGo with the project's configuration (derived from hestia.json, plus any anansi.json), so it and hestia codegen golang cannot disagree. The generated file is byte-identical to the previous hard-coded generator's output (diffed on a scaffolded project). Correction to this note: the ^_(.+)_$ -> System rule is hestia's convention for every service (the service template refers to model.SystemX), not something specific to hestia's own schemas; it is part of the derived configuration.
 //
 // generateModel (used by `service new --model`) builds golang.GeneratorConfig from fixed values: PackageName "model", NameRules ^_(.+)_$ -> System (hestia's own convention for _user_-style system schemas), DefaultTagConfig, no Mode and no ScopedPackages. `anansi codegen golang` (RunGoGen) reads tags, scoped, name_rules and mode from anansi.json, derives the package name from the directory, and writes the same <schema>.model.go next to the schema.
 // With a non-default anansi.json the next codegen run rewrites what service new produced (churn, possibly different type names), and user projects inherit the System rule meant for hestia's own schemas. Fix: one entry point (the embedded codegen, #tool-20261029-001) driven by the project's config (#tool-20261029-006); service new should call it for just that schema.
-// Once the go-anansi cli package is released it offers cli.GenerateGo(cfg, dryRun, globs...) as that single entry point.
 
-func generateModel(modelDir, name, schemaPath string) error {
-	raw, err := os.ReadFile(schemaPath)
+// @note #tool-20261203-004 todo : generateModel passes the schema path to anansi as a glob pattern
+// @priority low
+// @tags #tooling #codegen
+// @author claude
+// @see #tool-20261029-003
+//
+// cli.GenerateGo takes patterns, so a module or service name containing a glob metacharacter (* ? [ ] { })
+// would be interpreted rather than matched literally. Names are not validated against those characters here.
+// Fix: escape the path with doublestar.Escape, or add a path-based entry point upstream
+// (cli.GenerateGoFiles(cfg, dryRun, paths...)) so no pattern is involved.
+
+// generateModel generates the Go types for the schema at schemaPath with the
+// project's anansi configuration, the same settings `hestia codegen golang`
+// uses, so the two never disagree about package, naming or tags.
+func generateModel(p *Project, schemaPath string) error {
+	cfg, err := p.anansiConfig()
 	if err != nil {
-		return fmt.Errorf("read %s: %w", schemaPath, err)
+		return err
 	}
-
-	gen := golang.NewGoGenerator(&golang.GeneratorConfig{
-		TagConfig:   golang.DefaultTagConfig(),
-		NameRules:   []golang.NameRule{golang.MustCompileRule("^_(.+)_$", "System")},
-		PackageName: "model",
-	})
-
-	result, err := gen.Generate(raw)
-	if err != nil {
+	if err := cli.GenerateGo(cfg, false, filepath.ToSlash(schemaPath)); err != nil {
 		return fmt.Errorf("generate model for %s: %w", schemaPath, err)
 	}
-
-	formatted, err := format.Source([]byte(result))
-	if err != nil {
-		formatted = []byte(result)
-	}
-
-	outPath := strings.TrimSuffix(schemaPath, filepath.Ext(schemaPath)) + ".model.go"
-	if err := os.WriteFile(outPath, formatted, 0644); err != nil {
-		return fmt.Errorf("write %s: %w", outPath, err)
-	}
-	fmt.Printf("generated %s (package model)\n", outPath)
 	return nil
 }
 

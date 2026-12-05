@@ -21,8 +21,8 @@ import (
 // End state: in go-anansi, move command construction out of main/internal into an importable package (for example .../cli returning the schema, migrate, codegen and agents cobra commands, taking the config location and writers), keep cmd/anansi as a thin main, and mount them in hestia (hestia schema|migrate|codegen|agents) so the binary is version-locked to go.mod. The logic already depends only on public packages (core/schema/definition, core/data, codegen/*, skills/anansi).
 // Interim, no upstream change (not exercised): add `tool github.com/asaidimu/go-anansi/v8/cmd/anansi` to go.mod (this module is on Go 1.27) and make a hestia passthrough run `go tool anansi`. Do not exec whatever `anansi` is on PATH.
 // Skills: `hestia agents` should install both the hestia and anansi skills; skills/SKILL.md currently says "see the anansi skill". Follow-ups: #tool-20261029-003 and #tool-20261029-004.
-// Status: the upstream half is written but not yet released. A go-anansi change, "feat(cli): export the anansi CLI as an importable package", adds the public package github.com/asaidimu/go-anansi/v8/cli (Commands, NewRootCommand, Options{Version, Release, Config}, ResolveConfig, DefaultConfig, GenerateMigrations, GenerateGo, GenerateTypeScript) and moves the implementation to cli/internal/schemagen. A separate consumer module that imports only that package builds and runs the migrate and codegen commands. Remaining here: once a go-anansi release contains it, bump go.mod, mount the commands (for example as `hestia db ...`) and supply Options.Config.
-// Caveats found while building it (go-anansi notes cli-20261203-001 to -003): config-relative paths resolve against the working directory, not the config file's directory, so mounted commands must run from the project root; the Run* functions print straight to stdout and stderr; scaffold falls back to v8.4.7 when the release is unknown.
+// Status: go-anansi v8.12.0 released the public package github.com/asaidimu/go-anansi/v8/cli (Commands, NewRootCommand, Options{Version, Release, Config}, ResolveConfig, DefaultConfig, GenerateMigrations, GenerateGo, GenerateTypeScript). The commands are mounted here (hestia schema|migrate|codegen|agents, plus hestia sync) with their settings derived from hestia.json. Remaining: this code also needs cli.LoadConfigOver, cli.ErrNoSchemas and two fixes (the generated-code header was written after the package clause, and migrate generate --check/--dry-run wrote to the project) that are in a later go-anansi release; bump go.mod from v8.10.3 to it, until which this code does not build.
+// Caveats from that work (go-anansi notes cli-20261203-001 to -003): config-relative paths resolve against the working directory, not the config file's directory (hestia commands already run from the project root); the Run* functions print straight to stdout and stderr; scaffold falls back to v8.4.7 when the release is unknown.
 
 func main() {
 	root := &cobra.Command{
@@ -36,6 +36,11 @@ func main() {
 	root.AddCommand(cmd.ServiceCmd)
 	root.AddCommand(cmd.UseCmd)
 	root.AddCommand(cmd.UnuseCmd)
+	root.AddCommand(cmd.SyncCmd)
+
+	// anansi's schema, migrate, codegen and agents commands, built in so the
+	// documented workflow needs no second tool.
+	root.AddCommand(cmd.AnansiCmds()...)
 
 	if err := root.Execute(); err != nil {
 		os.Exit(1)

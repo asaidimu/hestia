@@ -16,10 +16,11 @@ import (
 // @author claude
 // @see #tool-20261029-001
 // @see #tool-20261029-006
+// @status resolved
+// No anansi.json is needed: the settings are derived from hestia.json, and an anansi.json is optional and overrides only the fields it sets. init's Makefile gained sync and check targets.
 //
 // init writes main.go, the Makefile, .env, .gitignore and hestia.json, but no anansi.json, schemas directory or lockfile. A fresh project cannot run migrate or codegen until the user runs `anansi scaffold --existing` separately, and anansi's default glob would not match hestia's core_dir/modules_dir layout.
 // Fix: once scaffold is importable (#tool-20261029-001), have init create anansi.json non-destructively, with the glob derived from core_dir and modules_dir, and add sync/check targets to the generated Makefile. Config overlap is #tool-20261029-006.
-// Once released, the go-anansi cli package's `scaffold` command (--existing --no-interactive, with --schemas-dir, --migrations-dir and --lockfile) creates anansi.json, the schemas and migrations directories and the lockfile for an existing module, so init can call it with hestia's directories instead of reimplementing it. Its glob comes from a single schemas directory, so core_dir and modules_dir still need a glob that covers both.
 
 var InitCmd = &cobra.Command{
 	Use:   "init [module-path] [root]",
@@ -131,7 +132,7 @@ Examples:
 PROJECT   := %s
 LDFLAGS   := -ldflags '-X github.com/asaidimu/hestia/core/internal/boot.ProjectName=$(PROJECT) -X main.version=$(VERSION)'
 
-.PHONY: build run clean
+.PHONY: build run clean sync check
 
 build:
 	go build $(LDFLAGS) -o $(PROJECT) ./cmd/%s
@@ -141,6 +142,14 @@ run: build
 
 clean:
 	rm -f $(PROJECT)
+
+# Bring migrations, models and service wiring up to date after a schema change.
+sync:
+	hestia sync
+
+# Fail when the migrations are out of date (for CI).
+check:
+	hestia sync --check
 `, basename, basename)
 		if err := os.WriteFile(makefilePath, []byte(makefileContent), 0644); err != nil {
 			return fmt.Errorf("write %s: %w", makefilePath, err)
