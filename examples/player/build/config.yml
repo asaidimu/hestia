@@ -1,0 +1,10 @@
+version: '3'
+
+info:
+  companyName: "Hestia"
+  productName: "Hestia Music Player"
+  productIdentifier: "com.asaidimu.hestia.music"
+  description: "Hestia Wails v3 integration test application"
+  copyright: "(c) 2026, Hestia"
+  comments: "Test application for Hestia's Wails v3 adapter"
+  version: "0.1.0"

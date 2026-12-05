@@ -49,8 +49,19 @@
   and true streaming respectively), then `devnotes index update` on the two
   touched files. Pre-existing `UNRESOLVED_REFERENCE` warnings remain.
 
-- **Out of scope / follow-ups:** true streaming and `GetRange` in the
-  `asaidimu/blobs` library (#004) — the seek fallback still reads `start` bytes
-  server-side. CORS must expose `Range`/`Content-Range` if the player is served
-  from another origin. ETag/Last-Modified/conditional requests and the
-  Content-Disposition/CSP work in #003 remain separate.
+- **Follow-up (2026-12-04):** the 4 MiB window was removed when the Wails player
+  needed real seeking. Ranged downloads now return the requested window up to
+  EOF as a `Blob.Stream` (the blobs store reader implements `io.Seeker`, so the
+  skipped prefix is not read), and `writeStreamedBlob` restores
+  `Content-Length` after `SetBodyStreamWriter` so responses are not chunked.
+  Covered by `TestDownloadBlobHandlerStreamsRanges` and
+  `TestWriteSuccess_StreamedBlobContentLength`. See
+  [`wails-player-runtime-fixes.md`](wails-player-runtime-fixes.md).
+
+- **Out of scope / follow-ups:** `GetRange` in the `asaidimu/blobs` library
+  would make the non-seekable fallback cheap too; the real store reader is
+  already seekable. CORS now exposes `Accept-Ranges`, `Content-Length` and
+  `Content-Range`, and the preflight allowlist covers
+  `Range`/`Icy-Metadata`/conditional request headers plus the resumable-upload
+  staging headers (`X-Session-ID`, `X-Offset`, `X-Chunk-SHA256`). ETag/Last-Modified/conditional
+  requests and the Content-Disposition/CSP work in #003 remain separate.

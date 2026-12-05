@@ -76,16 +76,16 @@ type PersistenceDeps = abstract.PersistenceDeps
 type PersistenceFactory = abstract.PersistenceFactory
 
 type Config struct {
-	Port          int
-	DataDir       string
-	DBPath        string
-	SessionSecret string
-	LogPath       string
-	LogMaxSize    int
-	LogMaxAge     int
-	LogMaxBackups int
-	BlobsDir      string
-	BcryptCost    int
+	Port                  int
+	DataDir               string
+	DBPath                string
+	SessionSecret         string
+	LogPath               string
+	LogMaxSize            int
+	LogMaxAge             int
+	LogMaxBackups         int
+	BlobsDir              string
+	BcryptCost            int
 	SessionTTL            time.Duration
 	IdleTTL               time.Duration
 	RefreshTTL            time.Duration
@@ -101,6 +101,10 @@ type Config struct {
 	// RunMode selects the dispatcher-chain security posture. Empty means
 	// RunModeRemote; local/desktop hosts must opt in explicitly.
 	RunMode RunMode
+
+	// IdentityStyle selects the host-declared identity usage style. Empty is
+	// resolved from RunMode: remote -> remote, local -> local_open.
+	IdentityStyle IdentityStyle
 
 	PersistenceFactory PersistenceFactory
 
@@ -297,6 +301,14 @@ func applyCommonEnvOverrides(cfg *Config) {
 		// Keep invalid values intact so Setup's Validate reports them instead
 		// of silently falling back to the insecure-by-default remote mode.
 		cfg.RunMode = RunMode(strings.ToLower(strings.TrimSpace(v)))
+	}
+	if v := os.Getenv("HESTIA_IDENTITY_STYLE"); v != "" {
+		if style, err := ParseIdentityStyle(v); err == nil {
+			cfg.IdentityStyle = style
+		} else {
+			// Keep invalid values intact so Setup's Validate reports them.
+			cfg.IdentityStyle = IdentityStyle(strings.ToLower(strings.TrimSpace(v)))
+		}
 	}
 	if v := os.Getenv("COOKIE_DOMAIN"); v != "" {
 		cfg.CookieConfig.Domain = v

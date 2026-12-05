@@ -16,6 +16,7 @@ import (
 //
 // hestia.json (module, core_dir, modules_dir, autogen, commands) and anansi.json (schema.glob, lockfile, migrations_dir, tsgen.out, gogen, metadata) both encode where things live, for example whether the schema glob covers core_dir and modules_dir, and where migrations go (#tool-20261029-005).
 // Options: keep both files but derive anansi defaults from hestia.json when keys are absent and report disagreement; or accept an "anansi" section in hestia.json while still honouring anansi.json for standalone use (precedence: explicit anansi.json, then the hestia.json section, then derived defaults). Avoid a third file or flag-only configuration. Depends on the embedding in #tool-20261029-001.
+// Once released, cli.Options.Config in the go-anansi cli package lets hestia supply the anansi settings from hestia.json directly, so the embedded commands need no anansi.json; the file stays for standalone anansi use.
 
 // Config is the project configuration read from hestia.json. Fields:
 //

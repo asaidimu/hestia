@@ -217,6 +217,7 @@ func writeStubSchema(path, entity string) error {
 //
 // generateModel (used by `service new --model`) builds golang.GeneratorConfig from fixed values: PackageName "model", NameRules ^_(.+)_$ -> System (hestia's own convention for _user_-style system schemas), DefaultTagConfig, no Mode and no ScopedPackages. `anansi codegen golang` (RunGoGen) reads tags, scoped, name_rules and mode from anansi.json, derives the package name from the directory, and writes the same <schema>.model.go next to the schema.
 // With a non-default anansi.json the next codegen run rewrites what service new produced (churn, possibly different type names), and user projects inherit the System rule meant for hestia's own schemas. Fix: one entry point (the embedded codegen, #tool-20261029-001) driven by the project's config (#tool-20261029-006); service new should call it for just that schema.
+// Once the go-anansi cli package is released it offers cli.GenerateGo(cfg, dryRun, globs...) as that single entry point.
 
 func generateModel(modelDir, name, schemaPath string) error {
 	raw, err := os.ReadFile(schemaPath)

@@ -277,21 +277,16 @@ func NewUploadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 // @author claude
 // @see #blob-20261029-003
 //
-// Resolved for downloads: NewDownloadBlobHandler now hands the store reader to
-// the transport as Blob.Stream (full downloads) instead of io.ReadAll into
-// Blob.Data; ranged downloads stay bounded to a 4 MiB window. HTTP writers copy
-// with io.Copy and native save paths copy straight to disk, so memory per
-// request no longer equals the blob size. Remaining: NewUploadChunkHandler
+// Resolved for downloads: NewDownloadBlobHandler hands the store reader to the
+// transport as Blob.Stream for both full and ranged responses instead of
+// io.ReadAll into Blob.Data. HTTP writers copy with io.Copy and native save
+// paths copy straight to disk, so memory per request no longer equals the blob
+// size and an open-ended Range streams to EOF. Remaining: NewUploadChunkHandler
 // still does append([]byte(nil), input.Payload...) (a chunk may be up to
 // 256 MiB, times client concurrency), and every system:blobs:* route still gets
 // the large body limit.
 
 const (
-	// maxRangeWindow bounds how much of a blob a single partial response reads.
-	// A 206 shorter than requested is valid; players ask for the next slice.
-	// Remove this cap when downloads are streamed (#blob-20261029-004).
-	maxRangeWindow = 4 << 20
-
 	// httpStatusRangeNotSatisfiable avoids a fasthttp dependency in the service
 	// layer; the HTTP transport maps the error's code to the same status.
 	httpStatusRangeNotSatisfiable = 416
@@ -387,9 +382,6 @@ func parseByteRange(header string, size int64) (start, end int64, partial bool, 
 		}
 	}
 
-	if end-start+1 > maxRangeWindow {
-		end = start + maxRangeWindow - 1
-	}
 	return start, end, true, nil
 }
 
@@ -421,27 +413,32 @@ func NewDownloadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 		}
 
 		if partial {
-			defer rc.Close()
-			// The blobs store's readers are not guaranteed to be seekable. When
-			// they are, jump straight to the offset; otherwise discard up to it.
-			// Both paths are O(start) server-side until GetRange exists upstream.
+			// The blobs store's readers are seekable in practice (chunkReader
+			// resolves chunk offsets from the manifest), so jumping to the
+			// requested offset never reads the skipped prefix. Fall back to
+			// discarding for a foreign implementation that is not seekable.
 			if sk, ok := rc.(io.Seeker); ok {
 				if _, err := sk.Seek(start, io.SeekStart); err != nil {
+					_ = rc.Close()
 					return nil, common.SystemErrorFrom(err).WithOperation("SeekBlob").WithPath(input.Key).WithMessage("seek blob")
 				}
 			} else if _, err := io.CopyN(io.Discard, rc, start); err != nil {
+				_ = rc.Close()
 				return nil, common.SystemErrorFrom(err).WithOperation("SkipBlobPrefix").WithPath(input.Key).WithMessage("skip blob prefix")
 			}
 
-			data, err := io.ReadAll(io.LimitReader(rc, end-start+1))
-			if err != nil {
-				return nil, common.SystemErrorFrom(err).WithOperation("ReadBlobRange").WithPath(input.Key).WithMessage("read blob range")
-			}
+			// Stream the window instead of buffering it: media clients seek to
+			// the middle of multi-gigabyte files and then play from there, so a
+			// ranged response must stay bounded in memory regardless of how much
+			// remains. The transport closes Release when the body is done.
+			size := end - start + 1
 			return &abstract.Result{
 				Blob: abstract.Blob{
-					Data:        data,
+					Stream:      io.LimitReader(rc, size),
 					ContentType: meta.ContentType,
 					Range:       &abstract.ByteRange{Start: start, End: end, Total: meta.Size},
+					Size:        size,
+					Release:     func() { _ = rc.Close() },
 				},
 			}, nil
 		}

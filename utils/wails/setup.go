@@ -3,9 +3,11 @@ package wails
 import (
 	"context"
 	"io/fs"
+	"sync"
 
 	"github.com/asaidimu/go-anansi/v8/core/common"
 	hestia "github.com/asaidimu/hestia/core"
+	httpapi "github.com/asaidimu/hestia/core/interface/http"
 	hestiasqlite "github.com/asaidimu/hestia/core/persistence/sqlite"
 	"github.com/asaidimu/hestia/core/runtime"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -39,6 +41,58 @@ type SetupConfig struct {
 	// AdapterOptions customises the in-process bridge. Dispatcher, Internal,
 	// CredProvider, Registrations and Mode are filled from the Hestia app.
 	AdapterOptions Options
+
+	// ExposeServer starts Hestia's real HTTP interface on an ephemeral
+	// loopback port. It defaults to true in local mode. The bound address (and
+	// a local API key) is exposed to the webview through the Hestia service
+	// Connection binding, so transports that cannot cross a JSON binding
+	// (blob bodies, media streams, SSE) use the production HTTP server.
+	//
+	// It is ignored when Hestia.BuildInterfaces is supplied: that callback owns
+	// the interface set.
+	ExposeServer *bool
+
+	// shim is the loopback interface built by the default BuildInterfaces.
+	// Setup reads it after Hestia boots and gives it to the adapter.
+	shim loopbackServer
+
+	// authBridge connects the loopback HTTP server's middleware to the adapter
+	// once the adapter exists (interfaces are built before NewForApp).
+	authBridge *loopbackAuthBridge
+}
+
+// loopbackServer is the subset of the HTTP interface the adapter needs: the
+// real address after the listener binds.
+type loopbackServer interface {
+	BaseURL() string
+	AddAllowedOrigin(string)
+}
+
+// loopbackAuthBridge lets the loopback interface use the adapter's active
+// desktop session without making interface construction depend on adapter
+// construction.
+type loopbackAuthBridge struct {
+	mu         sync.RWMutex
+	middleware httpapi.Middleware
+}
+
+func (b *loopbackAuthBridge) setAdapter(adapter *Adapter) {
+	if b == nil || adapter == nil {
+		return
+	}
+	b.mu.Lock()
+	b.middleware = adapter.LoopbackAuthMiddleware()
+	b.mu.Unlock()
+}
+
+func (b *loopbackAuthBridge) wrap(ctx context.Context, req httpapi.Request, next httpapi.HandlerFunc) (httpapi.Response, error) {
+	b.mu.RLock()
+	mw := b.middleware
+	b.mu.RUnlock()
+	if mw == nil {
+		return next(ctx, req)
+	}
+	return mw(ctx, req, next)
 }
 
 // applyDefaults fills the desktop-specific defaults without overwriting
@@ -46,7 +100,11 @@ type SetupConfig struct {
 // without booting Hestia's process-wide persistence singletons.
 func (cfg *SetupConfig) applyDefaults() {
 	if cfg.Hestia.Mode == "" {
-		cfg.Hestia.Mode = runtime.RunModeLocal
+		if implied := cfg.Hestia.IdentityStyle.ImpliedRunMode(); implied != "" {
+			cfg.Hestia.Mode = implied
+		} else {
+			cfg.Hestia.Mode = runtime.RunModeLocal
+		}
 	}
 	if cfg.Hestia.PersistenceFactory == nil {
 		cfg.Hestia.PersistenceFactory = hestiasqlite.Default("")
@@ -54,16 +112,60 @@ func (cfg *SetupConfig) applyDefaults() {
 	if cfg.Hestia.BuildInterfaces != nil {
 		return
 	}
+
+	expose := cfg.Hestia.Mode.IsLocal()
+	if cfg.ExposeServer != nil {
+		expose = *cfg.ExposeServer
+	}
 	extra := cfg.Hestia.Interfaces
-	cfg.Hestia.BuildInterfaces = func(app *hestia.Application, _ ...*runtime.Config) []runtime.Interface {
-		// Wails serves /api from its asset server; binding another port
-		// would duplicate the API and start a listener the desktop app
-		// does not need. Start() still runs module lifecycle hooks.
-		interfaces := make([]runtime.Interface, 0, len(extra))
+	if cfg.authBridge == nil {
+		cfg.authBridge = &loopbackAuthBridge{}
+	}
+
+	cfg.Hestia.BuildInterfaces = func(app *hestia.Application, conf ...*runtime.Config) []runtime.Interface {
+		// Wails serves /api from its asset server for ordinary JSON messages.
+		// The loopback server below handles what a binding cannot carry:
+		// streamed bodies, file downloads and media elements. Port 0 makes the
+		// OS pick an unused port; the adapter publishes the bound URL.
+		interfaces := make([]runtime.Interface, 0, len(extra)+1)
+		if expose {
+			base := &runtime.Config{}
+			if len(conf) > 0 && conf[0] != nil {
+				base = conf[0]
+			}
+			httpCfg := httpapi.ConfigFromRuntime(base)
+			httpCfg.Host = "127.0.0.1"
+			httpCfg.Port = 0
+			httpCfg.AllowedOrigins = append(httpCfg.AllowedOrigins, wailsOrigins()...)
+			httpCfg.Middleware = append(httpCfg.Middleware, cfg.authBridge.wrap)
+			if app != nil {
+				iface := app.NewHTTPInterface(httpCfg)
+				if shim, ok := iface.(loopbackServer); ok {
+					cfg.shim = shim
+				}
+				interfaces = append(interfaces, iface)
+			}
+		}
 		for _, build := range extra {
+			if build == nil {
+				continue
+			}
 			interfaces = append(interfaces, build(app.Dispatcher()))
 		}
 		return interfaces
+	}
+}
+
+// wailsOrigins are the origins a Wails webview can send. Linux uses the
+// wails:// custom scheme; other backends use an http(s) host. A custom scheme
+// can also surface as the opaque "null" origin. The loopback server is bound to
+// 127.0.0.1, so this list only widens CORS for the desktop shell itself.
+func wailsOrigins() []string {
+	return []string{
+		"wails://localhost",
+		"http://wails.localhost",
+		"https://wails.localhost",
+		"null",
 	}
 }
 
@@ -81,9 +183,10 @@ type App struct {
 // the initial window. Call Run to start module lifecycle hooks and the Wails
 // event loop; call Close for early-exit cleanup.
 //
-// Hestia's default HTTP and CLI interfaces are replaced with none because Wails
-// serves the API from its own asset server. Supply Hestia.BuildInterfaces to
-// expose a real network interface as well.
+// In local mode Hestia's real HTTP interface is bound to an ephemeral loopback
+// port so media and streamed bodies can use the production server. The CLI
+// interface is omitted. Supply Hestia.BuildInterfaces to own the interface set
+// instead.
 func Setup(cfg SetupConfig) (*App, error) {
 	cfg.applyDefaults()
 
@@ -96,6 +199,12 @@ func Setup(cfg SetupConfig) (*App, error) {
 	if err != nil {
 		app.Close()
 		return nil, err
+	}
+	if cfg.authBridge != nil {
+		cfg.authBridge.setAdapter(adapter)
+	}
+	if cfg.shim != nil {
+		adapter.SetLoopback(cfg.shim)
 	}
 
 	options := cfg.Desktop

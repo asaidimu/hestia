@@ -8,6 +8,8 @@ import {
   type IdentityProvider,
 } from "./core/client";
 import { WailsTransport } from "./core/wails-transport";
+import type { HestiaCollection } from "./core/collection";
+import type { HestiaDataView } from "./core/data-view";
 import { HestiaKeyStore } from "./system/apikeys/store";
 import { HestiaUsers } from "./system/users/store";
 import type { UserIdentity } from "./system/users/types";
@@ -341,11 +343,11 @@ export class HestiaClient {
     }
   }
 
-  collection<T extends Record<string, any>>(name: string) {
+  collection<T extends Record<string, any>>(name: string): HestiaCollection<T> {
     return this.collections.documents<T>(name);
   }
 
-  view<T extends Record<string, any>>(name: string) {
+  view<T extends Record<string, any>>(name: string): HestiaDataView<T> {
     return this.collections.view<T>(name);
   }
 

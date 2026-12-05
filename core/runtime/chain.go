@@ -26,10 +26,11 @@ import (
 //     post-blob picture of the request that the terminal actually sees.
 //
 // LocalChainOrder is the canonical order for RunModeLocal. Desktop apps are
-// single-user and loopback-only, so server-only links (secure, ratelimit,
-// throttle) are absent. localIdentity injects the declared local user's claims
-// before tenant/blob/audit; the remaining links still protect data correctness
-// and per-user scoping.
+// loopback-only, so server-only links (secure, ratelimit, throttle) are absent.
+// localIdentity either injects the declared local user's claims (local_open)
+// or requires validated session claims (local_auth/local_switch), according to
+// the host-declared IdentityStyle. The remaining links still protect data
+// correctness and per-user scoping.
 var LocalChainOrder = []string{
 	"sanitization",
 	"bootstrap",

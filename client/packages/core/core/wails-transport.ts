@@ -29,6 +29,29 @@ export interface WailsV3DispatchBinding {
   Dispatch(request: WailsDispatchPayload): Promise<unknown> | WailsDispatchResponse;
 }
 
+/** Host-declared identity usage style for a Wails app. */
+export type WailsIdentityStyle =
+  | "remote"
+  | "local_open"
+  | "local_auth"
+  | "local_switch";
+
+/** Address, credentials and identity posture of Hestia's loopback HTTP server. */
+export interface WailsConnectionInfo {
+  baseUrl: string;
+  apiPrefix?: string;
+  apiKey?: string;
+  identityStyle?: WailsIdentityStyle;
+  requiresLogin?: boolean;
+  supportsSwitch?: boolean;
+}
+
+export interface WailsIdentityInfo {
+  identityStyle: WailsIdentityStyle;
+  requiresLogin: boolean;
+  supportsSwitch: boolean;
+}
+
 export interface WailsTransportConfig {
   /**
    * Generated Wails v3 binding for the Hestia service. When omitted, the
@@ -46,6 +69,19 @@ export interface WailsTransportConfig {
    * without adding Wails to the SDK itself.
    */
   localBlobs?: LocalBlobCapability;
+  /**
+   * Resolves the real Hestia HTTP server exposed by the host on loopback. When
+   * set, the transport points its HTTP client at that address (and optional
+   * API key) once the bindings are ready, so blob bodies, uploads and media
+   * use the production server instead of the JSON binding.
+   */
+  connection?: () => Promise<WailsConnectionInfo> | WailsConnectionInfo;
+  /**
+   * Resolves a streamable URL for a stored blob. Defaults to the loopback
+   * server's own blob download route, which supports HTTP Range. Hosts that
+   * cannot expose an HTTP server may override this.
+   */
+  streamUrl?: (namespace: string, key: string) => Promise<string> | string;
 }
 
 function browserGlobal(): Record<string, any> | undefined {
@@ -77,6 +113,8 @@ export class WailsTransport implements Transport<RouteName> {
   private config?: WailsTransportConfig;
   private http?: HttpTransport;
   private onUnauthorized?: () => void;
+  private streamUrlResolver?: (namespace: string, key: string) => Promise<string> | string;
+  private connectionInfo?: WailsConnectionInfo;
 
   constructor(config?: WailsTransportConfig) {
     this.config = config;
@@ -84,6 +122,7 @@ export class WailsTransport implements Transport<RouteName> {
     this.apiPrefix = config?.apiPrefix ?? "/api";
     this.onUnauthorized = config?.onUnauthorized;
     this.localBlobs = config?.localBlobs;
+    this.streamUrlResolver = config?.streamUrl;
 
     // Always keep an HTTP transport. Wails serves /api from the same origin as
     // the webview, so a relative base ("") works; HTTP is required for blob
@@ -118,6 +157,24 @@ export class WailsTransport implements Transport<RouteName> {
     }
   }
 
+  private useConnection(info: WailsConnectionInfo): void {
+    this.connectionInfo = info;
+    const baseUrl = info.baseUrl?.trim();
+    if (!baseUrl) return;
+    const apiPrefix = info.apiPrefix || this.apiPrefix || "/api";
+    const headers = info.apiKey ? { "X-Api-Key": info.apiKey } : undefined;
+    this.baseUrl = baseUrl;
+    this.apiPrefix = apiPrefix;
+    // Rebuild rather than mutate: HttpTransport applies default headers once
+    // when it creates its network client, so an API key cannot be added later.
+    this.http = new HttpTransport<RouteName>(
+      baseUrl,
+      apiPrefix,
+      () => this.onUnauthorized?.(),
+      headers,
+    );
+  }
+
   private resolveBindings(): WailsV3DispatchBinding | null {
     try {
       return this.config?.bindings ?? findBindings();
@@ -139,9 +196,20 @@ export class WailsTransport implements Transport<RouteName> {
     return this.http.routeUrl(name, args);
   }
 
+  async streamUrl(namespace: string, key: string): Promise<string> {
+    await this.ready();
+    if (this.streamUrlResolver) {
+      return this.streamUrlResolver(namespace, key);
+    }
+    // The loopback server is the production Hestia HTTP server, so its normal
+    // blob route already implements Range, conditional requests and types.
+    return this.routeUrl("system:blobs:blob:download", { ns: namespace, key });
+  }
+
   /**
-   * Polls until the Wails v3 service binding is available. Concurrent callers
-   * share the single initialization attempt.
+   * Polls until the Wails v3 service binding is available, then points the
+   * HTTP client at the host's real loopback server. Concurrent callers share
+   * the single initialization attempt.
    */
   async ready(timeoutMs = 10_000): Promise<void> {
     await this.init.do(async () => {
@@ -156,7 +224,30 @@ export class WailsTransport implements Transport<RouteName> {
         }
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
+
+      if (this.config?.connection) {
+        try {
+          this.useConnection(await this.config.connection());
+        } catch {
+          // Keep the same-origin HTTP client. A host without a loopback server
+          // can still serve /api from its asset server.
+        }
+      }
     }, timeoutMs);
+  }
+
+  /**
+   * Identity posture reported by the host. Defaults to local_open for older
+   * hosts that do not yet return identity metadata.
+   */
+  async identityInfo(): Promise<WailsIdentityInfo> {
+    await this.ready();
+    const style = this.connectionInfo?.identityStyle ?? "local_open";
+    return {
+      identityStyle: style,
+      requiresLogin: this.connectionInfo?.requiresLogin ?? style !== "local_open",
+      supportsSwitch: this.connectionInfo?.supportsSwitch ?? style === "local_switch",
+    };
   }
 
   async dispatch<T>(
@@ -167,10 +258,16 @@ export class WailsTransport implements Transport<RouteName> {
 
     if (
       this.http &&
-      (input?.bodyType === "blob" ||
+      (name.startsWith("system:blobs:") ||
+        input?.bodyType === "blob" ||
         input?.bodyType === "stream" ||
         input?.responseType === "blob")
     ) {
+      // Blob routes carry transport headers (X-Session-ID, X-Offset, chunk
+      // hashes) and raw bodies that a JSON binding cannot express. Sending the
+      // whole family over HTTP keeps staged uploads working: `begin` and
+      // `complete` are JSON requests, but their headers and body sizes still
+      // depend on the same auth and chunking path as `chunk` and `download`.
       return this.http.dispatch<T>(name, input);
     }
 

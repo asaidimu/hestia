@@ -30,6 +30,11 @@ func (s *V3Service) Login(email, password string) (map[string]any, error) {
 	return s.adapter.Login(email, password)
 }
 
+// SwitchUser replaces the active desktop session for local_switch apps.
+func (s *V3Service) SwitchUser(email, password string) (map[string]any, error) {
+	return s.adapter.SwitchUser(email, password)
+}
+
 // Logout clears the desktop session.
 func (s *V3Service) Logout() error {
 	return s.adapter.Logout()
@@ -58,6 +63,13 @@ func (s *V3Service) ReleaseFile(token string) error {
 	return s.adapter.ReleaseFile(token)
 }
 
+// Connection reports the real loopback HTTP server the webview can call
+// directly for blob bodies, media streams and other traffic a JSON binding
+// cannot carry. The server is bound to a random 127.0.0.1 port in local mode.
+func (s *V3Service) Connection() (ConnectionInfo, error) {
+	return s.adapter.Connection()
+}
+
 // ServeHTTP serves the token-scoped local file route. Wails mounts it when the
 // service is registered with `application.ServiceOptions{Route: LocalBlobRoute}`.
 func (s *V3Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +96,7 @@ func Attach(app *application.App, adapter *Adapter) error {
 	if app == nil || adapter == nil {
 		return common.NewSystemError("INVALID_ARGUMENT", "Attach requires an application and adapter")
 	}
+
 	opts := application.ServiceOptions{}
 	if adapter.localMode() {
 		opts.Route = LocalBlobRoute

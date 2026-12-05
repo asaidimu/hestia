@@ -1,10 +1,12 @@
 package http
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/asaidimu/go-anansi/v8/core/common"
@@ -31,6 +33,10 @@ func TestExtractPathParams(t *testing.T) {
 		{"multiple params", "/{a}/x/{b}", "/foo/x/bar", map[string]string{"a": "foo", "b": "bar"}},
 		{"no params", "/static", "/static", map[string]string{}},
 		{"no match", "/users/{id}", "/items/123", nil},
+		// Blob keys carry slashes; a trailing catch-all consumes them.
+		{"catch-all single segment", "/blobs/upload/{ns}/{key*}", "/blobs/upload/audio/x.wav", map[string]string{"ns": "audio", "key": "x.wav"}},
+		{"catch-all nested key", "/blobs/upload/{ns}/{key*}", "/blobs/upload/audio/tracks/x.wav", map[string]string{"ns": "audio", "key": "tracks/x.wav"}},
+		{"catch-all empty remainder", "/blobs/upload/{ns}/{key*}", "/blobs/upload/audio", map[string]string{"ns": "audio", "key": ""}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,6 +139,32 @@ func TestCORSAllowlist(t *testing.T) {
 	})
 }
 
+func TestCORSPreflightAllowsResumableUploadHeaders(t *testing.T) {
+	transport := NewTransport(TransportOptions{
+		Addr:           ":0",
+		AllowedOrigins: []string{"wails://localhost"},
+	})
+	transport.Handle("POST /api/system/blobs/blob/chunk", func(context.Context, abstract.Request) (abstract.Response, error) {
+		return abstract.Response{Status: 200}, nil
+	})
+
+	ctx := newCtx("OPTIONS", "/api/system/blobs/blob/chunk")
+	ctx.Request.Header.Set("Origin", "wails://localhost")
+	ctx.Request.Header.Set("Access-Control-Request-Method", "POST")
+	ctx.Request.Header.Set("Access-Control-Request-Headers", "content-type,x-session-id,x-offset,x-chunk-sha256")
+	transport.serveHTTP(ctx)
+
+	if ctx.Response.StatusCode() != fasthttp.StatusNoContent {
+		t.Fatalf("status = %d, want 204", ctx.Response.StatusCode())
+	}
+	allowed := strings.ToLower(string(ctx.Response.Header.Peek("Access-Control-Allow-Headers")))
+	for _, header := range []string{"content-type", "x-session-id", "x-offset", "x-chunk-sha256"} {
+		if !strings.Contains(allowed, header) {
+			t.Errorf("Access-Control-Allow-Headers = %q, want %q", allowed, header)
+		}
+	}
+}
+
 func TestCorrelationID(t *testing.T) {
 	t.Run("generates ID when none provided", func(t *testing.T) {
 		transport := NewTransport(TransportOptions{Addr: ":0"})
@@ -211,6 +243,27 @@ func TestWriteSuccess(t *testing.T) {
 			t.Errorf("body = %q, want raw data", ctx.Response.Body())
 		}
 	})
+}
+
+func TestWriteSuccess_StreamedBlobContentLength(t *testing.T) {
+	transport := NewTransport(TransportOptions{Addr: ":0"})
+	ctx := newCtx("GET", "/blobs/ns/key")
+	body := []byte("0123456789")
+
+	transport.writeSuccess(ctx, abstract.Response{
+		Status: fasthttp.StatusOK,
+		Body:   &streamedBlobBody{Reader: bytes.NewReader(body), Size: int64(len(body))},
+	})
+
+	// SetBodyStreamWriter defaults to an unknown length, which fasthttp frames
+	// with chunked transfer encoding. Media clients need Content-Length to seek,
+	// so the blob writer must restore the known size.
+	if got := ctx.Response.Header.ContentLength(); got != len(body) {
+		t.Fatalf("Content-Length = %d, want %d", got, len(body))
+	}
+	if got := string(ctx.Response.Header.Peek("Transfer-Encoding")); got != "" {
+		t.Fatalf("Transfer-Encoding = %q, want none", got)
+	}
 }
 
 func TestWriteError(t *testing.T) {

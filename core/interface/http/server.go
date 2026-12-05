@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"io/fs"
+	"net"
 	"time"
 
 	"github.com/asaidimu/go-iam/v2/iam"
@@ -76,6 +77,28 @@ type Interface struct {
 // BindAddr exposes the listen address for local-mode safety checks.
 func (i *Interface) BindAddr() string { return i.opts.Addr }
 
+// Addr returns the actual listen address once Start has bound the listener.
+// For an ephemeral port (":0") this is the real port, not the configuration.
+func (i *Interface) Addr() string {
+	if p, ok := i.trans.(interface{ Addr() string }); ok {
+		return p.Addr()
+	}
+	return i.opts.Addr
+}
+
+// BaseURL returns a loopback HTTP base URL for the running interface. It is
+// empty until Start has bound the listener.
+func (i *Interface) BaseURL() string {
+	host, port, err := net.SplitHostPort(i.Addr())
+	if err != nil || port == "" || port == "0" {
+		return ""
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
 func New(opts Options) *Interface {
 	cfg := opts.CookieConfig
 	if cfg.SessionName == "" {
@@ -140,11 +163,9 @@ func newHTTPTransport(opts Options) Transport {
 func (o *Interface) Start(bootstrapped bool) {
 	o.bootstrapped = bootstrapped
 	o.registerRoutes()
-	go func() {
-		if err := o.trans.Start(); err != nil {
-			o.opts.Logger.Error("HTTP transport stopped", zap.Error(err))
-		}
-	}()
+	if err := o.trans.Start(); err != nil {
+		o.opts.Logger.Error("HTTP transport stopped", zap.Error(err))
+	}
 }
 
 func (o *Interface) Restart(bootstrapped bool) {
@@ -156,11 +177,9 @@ func (o *Interface) Restart(bootstrapped bool) {
 	o.bootstrapped = bootstrapped
 	o.trans = newHTTPTransport(o.opts)
 	o.registerRoutes()
-	go func() {
-		if err := o.trans.Start(); err != nil {
-			o.opts.Logger.Error("HTTP transport stopped", zap.Error(err))
-		}
-	}()
+	if err := o.trans.Start(); err != nil {
+		o.opts.Logger.Error("HTTP transport stopped", zap.Error(err))
+	}
 }
 
 func (o *Interface) Shutdown(ctx context.Context) error {
@@ -169,6 +188,18 @@ func (o *Interface) Shutdown(ctx context.Context) error {
 
 func (o *Interface) SetMiddleware(mw ...Middleware) {
 	o.middleware = append(o.middleware, mw...)
+}
+
+// AddAllowedOrigin extends the CORS allowlist at runtime. Desktop shells have
+// a custom-scheme origin (for example wails://localhost) that is only known
+// once the webview exists, so it cannot always be supplied through Options.
+func (o *Interface) AddAllowedOrigin(origin string) {
+	if origin == "" {
+		return
+	}
+	if p, ok := o.trans.(interface{ CORSAllowlist() *CORSAllowlist }); ok {
+		p.CORSAllowlist().Add(origin)
+	}
 }
 
 var _ runtime.Interface = (*Interface)(nil)

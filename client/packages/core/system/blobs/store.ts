@@ -280,7 +280,7 @@ export interface UploadTransport {
   abort(sessionId: string): Promise<void>;
 }
 
-type ChunkResult = { success: boolean; aborted: boolean };
+type ChunkResult = { success: boolean; aborted: boolean; error?: unknown };
 type PoolResult = { paused: boolean; cancelled: boolean };
 
 /**
@@ -629,8 +629,10 @@ export class ResumableUpload {
             if (!range) break;
             const result = await this.uploadOneChunk(range);
             if (!result.success) {
-              if (!result.aborted) permanentFailure = new Error(`Chunk failed at ${range.start}`);
-              else if (this.pauseRequested) sawPause = true;
+              if (!result.aborted) {
+                const detail = result.error instanceof Error ? `: ${result.error.message}` : "";
+                permanentFailure = new Error(`Chunk failed at ${range.start}${detail}`);
+              } else if (this.pauseRequested) sawPause = true;
               break;
             }
           }
@@ -676,6 +678,7 @@ export class ResumableUpload {
     const chunkHash = this.blockHashes[blockIndex];
     const maxRetries = Math.max(0, this.options.retries ?? DEFAULT_RETRIES);
     const chunkBytes = range.end - range.start;
+    let lastError: unknown;
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
       if (this.cancelRequested || this.pauseRequested) return { success: false, aborted: true };
@@ -709,13 +712,14 @@ export class ResumableUpload {
         if (this.pauseRequested && err instanceof DOMException && err.name === "AbortError") {
           return { success: false, aborted: true };
         }
+        lastError = err;
         this.aimd.recordFailure();
         if (attempt <= maxRetries) {
           await sleep(RETRY_DELAY_MS * Math.pow(2, attempt - 1));
         }
       }
     }
-    return { success: false, aborted: false };
+    return { success: false, aborted: false, error: lastError };
   }
 
   private onChunkUploaded(bytes: number, elapsedSec: number, serverTotal: number): void {
@@ -1609,6 +1613,16 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
     return this.pager;
   }
 
+  /**
+   * A URL a native media element can stream from, with HTTP Range support.
+   * Desktop hosts may return a loopback HTTP URL instead of the app's own
+   * scheme; see HestiaBlobClient.streamUrl.
+   */
+  async streamUrl(key: string): Promise<string> {
+    if (this.client.streamUrl) return this.client.streamUrl(this.ns, key);
+    return this.client.routeUrl("system:blobs:blob:download", { ns: this.ns, key });
+  }
+
   /** Download a blob body into JavaScript. */
   async download(key: string): Promise<Blob> {
     const res = await this.client.dispatch<Blob>(
@@ -1761,6 +1775,19 @@ export class HestiaBlobClient {
 
   blob(namespace: string, key: string) {
     return this.client.routeUrl("system:blobs:blob:download", { ns: namespace, key });
+  }
+
+  /**
+   * A URL a native media element can stream from, with HTTP Range support.
+   *
+   * Browser transports return the normal download route. Desktop hosts that
+   * cannot expose their app scheme to the platform media backend (Wails on
+   * WebKitGTK/GStreamer) return a loopback HTTP URL instead, so large files
+   * stream and seek without being downloaded into JavaScript first.
+   */
+  async streamUrl(namespace: string, key: string): Promise<string> {
+    if (this.client.streamUrl) return this.client.streamUrl(namespace, key);
+    return this.blob(namespace, key);
   }
 
   namespace(ns: string): BlobNamespace {

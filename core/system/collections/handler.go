@@ -173,6 +173,12 @@ func isIAMProtectedCollection(name string) bool {
 
 func NewDocumentCreateHandler(persist persistence.Persistence) abstract.MessageHandler {
 	return func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
+
+// @note #xsq85p issue : Redundant work
+// Somehow we have to marshal the body map back to json so that we can parse it
+// properly. Why not just pass the json through directly and avoid the
+// redundancy and overhead?
+
 		doc := msg.Input()
 		name, _ := doc.GetOr("arguments.name", "").(string)
 
@@ -199,7 +205,20 @@ func NewDocumentCreateHandler(persist persistence.Persistence) abstract.MessageH
 			return nil, fmt.Errorf("access collection %q: %w", name, err)
 		}
 
-		createdDoc := data.MustNewDocument(body)
+		// Build the document through the collection's schema-bound pool rather
+		// than schema-free data.MustNewDocument. The pool coerces JSON values
+		// into their declared field types as it writes each slot (a JSON integer
+		// arrives as float64 from a binding or HTTP body, for example), so direct
+		// and HTTP callers validate identically. No marshal round-trip is needed.
+		pool, err := col.DocumentPool(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("resolve document pool for %q: %w", name, err)
+		}
+		createdDoc, err := pool.FromMap(body)
+		if err != nil {
+			return nil, fmt.Errorf("decode document for %q: %w", name, err)
+		}
+
 		created, err := col.CreateOne(ctx, createdDoc)
 		if err != nil {
 			return nil, fmt.Errorf("create document in %q: %w", name, err)
@@ -339,7 +358,22 @@ func applyDocumentUpdate(ctx context.Context, persist persistence.Persistence, n
 		filter = query.NewQueryBuilder().Where(data.DocumentIDField).Eq(documentID).Build().Filters
 	}
 
-	setDoc := data.Patch(setBody).Document(ctx)
+	// Build the patch through the collection's schema-bound pool so values are
+	// coerced to their declared types (JSON numbers arrive as float64).
+	pool, err := col.DocumentPool(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("resolve document pool for %q: %w", name, err)
+	}
+	setDoc, err := pool.Patch()
+	if err != nil {
+		return nil, fmt.Errorf("create update patch for %q: %w", name, err)
+	}
+	for key, value := range setBody {
+		if err := setDoc.Set(key, value); err != nil {
+			return nil, common.NewSystemError("DOCUMENT_INVALID", fmt.Sprintf("invalid update field %q", key)).WithCause(err)
+		}
+	}
+
 	result, err := col.Update(ctx, &persistence.CollectionUpdate{
 		Set:            setDoc,
 		Filter:         filter,

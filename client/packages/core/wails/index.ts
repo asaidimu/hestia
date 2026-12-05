@@ -1,6 +1,11 @@
 import { Call, JSONStream, type JSONSocket } from "@wailsio/runtime";
 import { HestiaClient } from "../container";
-import { WailsTransport, type WailsTransportConfig } from "../core/wails-transport";
+import {
+  WailsTransport,
+  type WailsIdentityInfo,
+  type WailsTransportConfig,
+} from "../core/wails-transport";
+import type { LoginResult } from "../system/auth/types";
 import type {
   BlobMeta,
   BlobPickOptions,
@@ -290,8 +295,70 @@ export function createWailsTransport(
     apiPrefix: options.apiPrefix ?? "/api",
     onUnauthorized: options.onUnauthorized,
     localBlobs,
+    // The host runs Hestia's real HTTP server on a random loopback port.
+    // Blob bodies and media streams go there because JSON bindings cannot
+    // carry them and platform media backends cannot open wails:// URLs.
+    connection: async () => {
+      try {
+        return await callByName(service, "Connection");
+      } catch {
+        return {
+          baseUrl: options.baseUrl ?? "",
+          apiPrefix: options.apiPrefix ?? "/api",
+        };
+      }
+    },
   };
   return new WailsTransport(config);
+}
+
+/**
+ * Wails client with identity-style helpers. The base HestiaClient remains the
+ * API surface for collections, blobs and the rest of the SDK.
+ */
+export class WailsClient extends HestiaClient {
+  readonly wails: WailsTransport;
+  private readonly service: string;
+
+  constructor(options: WailsClientOptions = {}) {
+    const transport = createWailsTransport(options);
+    super({
+      baseUrl: options.baseUrl ?? "",
+      apiPrefix: options.apiPrefix ?? "/api",
+      transport,
+    });
+    this.wails = transport;
+    this.service = options.service ?? HESTIA_WAILS_SERVICE;
+  }
+
+  /** Identity posture declared by the host. */
+  identityInfo(): Promise<WailsIdentityInfo> {
+    return this.wails.identityInfo();
+  }
+
+  /**
+   * Replace the active desktop session for local_switch apps. The previous
+   * session stays active if the new credentials are rejected.
+   */
+  async switchUser(email: string, password: string): Promise<LoginResult> {
+    const info = await this.identityInfo();
+    if (!info.supportsSwitch) {
+      throw new SystemError({
+        code: "USER_SWITCH_DISABLED",
+        message: `identity style "${info.identityStyle}" does not support user switching`,
+      });
+    }
+
+    await callByName(this.service, "SwitchUser", email, password);
+    const session = await this.auth.session();
+    if (!session) {
+      throw new SystemError({
+        code: "USER_SWITCH_FAILED",
+        message: "the host switched users but returned no active session",
+      });
+    }
+    return session;
+  }
 }
 
 /**
@@ -299,13 +366,14 @@ export function createWailsTransport(
  * has the packaged native blob capability wired in; browser web clients should
  * use `new HestiaClient(...)` directly instead.
  */
-export function createWailsClient(options: WailsClientOptions = {}): HestiaClient {
-  return new HestiaClient({
-    baseUrl: options.baseUrl ?? "",
-    apiPrefix: options.apiPrefix ?? "/api",
-    transport: createWailsTransport(options),
-  });
+export function createWailsClient(options: WailsClientOptions = {}): WailsClient {
+  return new WailsClient(options);
 }
 
 export { WailsTransport } from "../core/wails-transport";
-export type { WailsTransportConfig } from "../core/wails-transport";
+export type {
+  WailsConnectionInfo,
+  WailsIdentityInfo,
+  WailsIdentityStyle,
+  WailsTransportConfig,
+} from "../core/wails-transport";

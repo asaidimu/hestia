@@ -19,6 +19,7 @@ import (
         "github.com/asaidimu/go-anansi/v8/core/common"
         "github.com/google/uuid"
         "github.com/valyala/fasthttp"
+        "github.com/valyala/fasthttp/fasthttputil"
         "go.uber.org/zap"
 
         "github.com/asaidimu/hestia/core/abstract"
@@ -99,6 +100,11 @@ type HTTPTransport struct {
         trustedProxyHops int
         bodyLimits       map[string]int64
         writeTimeout     time.Duration
+
+        // mu guards the listener address. Start publishes the actual bound
+        // address (useful when addr uses port 0) before it begins serving.
+        mu        sync.RWMutex
+        boundAddr string
 }
 
 func NewTransport(opts TransportOptions) *HTTPTransport {
@@ -185,7 +191,37 @@ func (t *HTTPTransport) Start() error {
                 Concurrency:    serverConcurrency,
                 HeaderReceived: t.headerReceived,
         }
-        return t.server.ListenAndServe(t.addr)
+
+        // Bind synchronously so Addr reports the real port (addr may use
+        // port 0) as soon as Start returns, then serve in the background.
+        listener, err := net.Listen("tcp", t.addr)
+        if err != nil {
+                return err
+        }
+        t.mu.Lock()
+        t.boundAddr = listener.Addr().String()
+        t.mu.Unlock()
+
+        go func() {
+                if err := t.server.Serve(listener); err != nil {
+                        if t.logger != nil {
+                                t.logger.Error("HTTP transport stopped", zap.Error(err))
+                        }
+                }
+        }()
+        return nil
+}
+
+// Addr returns the actual bound listen address. Before Start it returns the
+// configured address, which may still contain port 0.
+func (t *HTTPTransport) Addr() string {
+        t.mu.RLock()
+        bound := t.boundAddr
+        t.mu.RUnlock()
+        if bound != "" {
+                return bound
+        }
+        return t.addr
 }
 
 // headerReceived selects the per-request write timeout. fasthttp applies
@@ -337,8 +373,14 @@ func (t *HTTPTransport) cors(ctx *fasthttp.RequestCtx) {
         }
 
         ctx.Response.Header.Set("Access-Control-Allow-Origin", origin)
-        ctx.Response.Header.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-        ctx.Response.Header.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, x-api-key")
+        ctx.Response.Header.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
+        // Media elements send Range/Icy-Metadata/conditional headers when they
+        // stream a blob cross-origin. Resumable uploads send X-Session-ID,
+        // X-Offset and X-Chunk-SHA256. Omitting any of these fails preflight
+        // before the request is ever negotiated ("Load failed" in WebKit).
+        ctx.Response.Header.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, x-api-key, X-Session-ID, X-Offset, X-Chunk-SHA256, Range, Icy-Metadata, If-Range, If-None-Match, If-Modified-Since")
+        ctx.Response.Header.Set("Access-Control-Expose-Headers", "Accept-Ranges, Content-Length, Content-Range, Content-Type")
+        ctx.Response.Header.Set("Access-Control-Max-Age", "600")
         ctx.Response.Header.Set("Vary", "Origin")
         // Credentialed cross-origin requests are permitted only for origins on
         // the explicit allowlist (same-origin is always trusted). Without this,
@@ -469,15 +511,26 @@ func (t *HTTPTransport) writeStreamedBlob(ctx *fasthttp.RequestCtx, resp abstrac
                 ctx.SetContentType("application/octet-stream")
         }
         ctx.SetStatusCode(resp.Status)
-        if body.Size > 0 {
-                ctx.Response.Header.SetContentLength(int(body.Size))
-        }
         ctx.SetBodyStreamWriter(func(w *bufio.Writer) {
                 defer body.close()
-                if _, err := io.Copy(w, body.Reader); err != nil && t.logger != nil {
+                if _, err := io.Copy(w, body.Reader); err != nil && t.logger != nil && !isClientDisconnect(err) {
                         t.logger.Warn("blob stream write failed", zap.Error(err))
                 }
         })
+        // SetBodyStreamWriter registers an unknown-length body and resets
+        // Content-Length to -1, which makes fasthttp use chunked encoding. Media
+        // clients (GStreamer, AVPlayer) need a declared length to compute
+        // duration and issue Range requests, so restore it for blob streams.
+        ctx.Response.Header.SetContentLength(int(body.Size))
+}
+
+// isClientDisconnect reports whether a body write failed because the client
+// went away. Media clients abort the in-flight response every time the listener
+// seeks, so those are normal and must not be logged as server errors.
+func isClientDisconnect(err error) bool {
+        return errors.Is(err, fasthttputil.ErrConnectionClosed) ||
+                errors.Is(err, net.ErrClosed) ||
+                errors.Is(err, io.ErrClosedPipe)
 }
 
 // writeEventStream renders a stream body as an SSE response. onDone, when
@@ -744,38 +797,45 @@ func splitPattern(pattern string) (string, string) {
         return "", pattern
 }
 
+// ExtractPathParams matches a route pattern against a request path and returns
+// the extracted placeholders. A trailing catch-all placeholder ({name*})
+// consumes the remaining path segments, including embedded slashes, mirroring
+// pathTrie's routing rules. It returns nil when the pattern does not match.
 func ExtractPathParams(pattern, path string) map[string]string {
-        var patternParts, pathParts []string
-        start := 0
-        for i := 0; i <= len(pattern); i++ {
-                if i == len(pattern) || pattern[i] == '/' {
-                        if i > start {
-                                patternParts = append(patternParts, pattern[start:i])
-                        }
-                        start = i + 1
-                }
-        }
-        start = 0
-        for i := 0; i <= len(path); i++ {
-                if i == len(path) || path[i] == '/' {
-                        if i > start {
-                                pathParts = append(pathParts, path[start:i])
-                        }
-                        start = i + 1
-                }
-        }
-        if len(patternParts) != len(pathParts) {
-                return nil
-        }
+        patternParts := splitPathSegments(pattern)
+        pathParts := splitPathSegments(path)
+
         params := make(map[string]string)
         for i, pp := range patternParts {
+                // A catch-all must be the final placeholder and consumes every
+                // remaining segment (blob keys contain slashes).
+                if len(pp) > 3 && pp[0] == '{' && pp[len(pp)-2:] == "*}" {
+                        name := pp[1 : len(pp)-2]
+                        if i > len(pathParts) {
+                                return nil
+                        }
+                        params[name] = strings.Join(pathParts[i:], "/")
+                        return params
+                }
+                if i >= len(pathParts) {
+                        return nil
+                }
                 if len(pp) > 2 && pp[0] == '{' && pp[len(pp)-1] == '}' {
                         params[pp[1:len(pp)-1]] = pathParts[i]
                 } else if pp != pathParts[i] {
                         return nil
                 }
         }
+        if len(patternParts) != len(pathParts) {
+                return nil
+        }
         return params
+}
+
+// splitPathSegments splits a slash-delimited path, dropping empty segments so
+// leading/trailing slashes do not affect matching.
+func splitPathSegments(p string) []string {
+        return strings.FieldsFunc(p, func(r rune) bool { return r == '/' })
 }
 
 // SetBodyLimit overrides the default per-route body ceiling. Called at

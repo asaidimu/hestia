@@ -52,6 +52,80 @@ describe("WailsTransport v3 bindings", () => {
     const t = new WailsTransport()
     await expect(t.ready(50)).rejects.toThrow(SystemError)
   })
+
+  it("routes blob operations over HTTP so transport headers survive", async () => {
+    const dispatch = mockDispatch({ status: 200, data: {} })
+    const httpDispatch = vi.fn().mockResolvedValue({ status: 200, data: {} })
+    const t = new WailsTransport({ bindings: { Dispatch: dispatch } })
+    ;(t as any).http = { dispatch: httpDispatch }
+    await t.ready()
+
+    await t.dispatch("system:blobs:blob:begin", {
+      arguments: { ns: "audio" },
+      payload: { key: "tracks/x.wav", size: 1024 },
+    })
+
+    expect(httpDispatch).toHaveBeenCalledOnce()
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+})
+
+describe("WailsTransport identity metadata", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    delete (globalThis as any).window
+  })
+
+  it("reports the host-declared local_switch posture", async () => {
+    const dispatch = mockDispatch({ status: 200, data: {} })
+    const t = new WailsTransport({
+      bindings: { Dispatch: dispatch },
+      connection: () => ({
+        baseUrl: "http://127.0.0.1:4321",
+        identityStyle: "local_switch",
+        requiresLogin: true,
+        supportsSwitch: true,
+      }),
+    })
+
+    await expect(t.identityInfo()).resolves.toEqual({
+      identityStyle: "local_switch",
+      requiresLogin: true,
+      supportsSwitch: true,
+    })
+    expect(t.base()).toBe("http://127.0.0.1:4321")
+  })
+
+  it("reports local_auth as login-required without switching", async () => {
+    const t = new WailsTransport({
+      bindings: { Dispatch: mockDispatch({ status: 200, data: {} }) },
+      connection: () => ({
+        baseUrl: "http://127.0.0.1:4321",
+        identityStyle: "local_auth",
+        requiresLogin: true,
+        supportsSwitch: false,
+      }),
+    })
+
+    await expect(t.identityInfo()).resolves.toEqual({
+      identityStyle: "local_auth",
+      requiresLogin: true,
+      supportsSwitch: false,
+    })
+  })
+
+  it("defaults older hosts without identity metadata to local_open", async () => {
+    const t = new WailsTransport({
+      bindings: { Dispatch: mockDispatch({ status: 200, data: {} }) },
+      connection: () => ({ baseUrl: "http://127.0.0.1:4321" }),
+    })
+
+    await expect(t.identityInfo()).resolves.toEqual({
+      identityStyle: "local_open",
+      requiresLogin: false,
+      supportsSwitch: false,
+    })
+  })
 })
 
 describe("WailsTransport notifyAuthStateChange", () => {

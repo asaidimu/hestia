@@ -37,6 +37,8 @@ type SystemModule interface {
 	Bootstrapped() bool
 	AdminUserID() string
 	AdminEmail() string
+	LocalUserID() string
+	IdentityStyle() runtime.IdentityStyle
 	UserModel() *model.SystemUsers
 }
 
@@ -85,6 +87,15 @@ func (a *Application) RegisterModules(m ...Module) error             { return a.
 // RunMode returns the effective dispatcher-chain mode after env and
 // SetupConfig overrides have been applied.
 func (a *Application) RunMode() runtime.RunMode { return a.inner.RunMode() }
+
+// IdentityStyle returns the effective host-declared identity usage style after
+// env and SetupConfig overrides have been applied.
+func (a *Application) IdentityStyle() runtime.IdentityStyle {
+	if mod := a.SystemModule(); mod != nil {
+		return mod.IdentityStyle()
+	}
+	return runtime.IdentityStyleRemote
+}
 
 func (a *Application) NewHTTPInterface(cfg http.Config) runtime.Interface {
 	mod := a.inner.SystemModule()
@@ -165,6 +176,10 @@ type SetupConfig struct {
 	// Mode selects the dispatcher-chain security posture. Empty means remote.
 	// Desktop/embedded apps must opt into runtime.RunModeLocal explicitly.
 	Mode runtime.RunMode
+	// IdentityStyle declares how this app uses identity. Empty is resolved from
+	// Mode: remote -> remote, local -> local_open. An explicit local style
+	// implies local mode when Mode is not set.
+	IdentityStyle runtime.IdentityStyle
 	// LocalUserID overrides the identity used by local mode. Empty uses the
 	// seeded admin user.
 	LocalUserID       string
@@ -265,6 +280,16 @@ func (cfg SetupConfig) applyTo(conf *runtime.Config) {
 	if cfg.Mode != "" {
 		conf.RunMode = cfg.Mode
 	}
+	if cfg.IdentityStyle != "" {
+		conf.IdentityStyle = cfg.IdentityStyle
+		// An explicit local style is enough to select local mode; callers that
+		// set Mode explicitly still win (and validation catches conflicts).
+		if cfg.Mode == "" {
+			if implied := cfg.IdentityStyle.ImpliedRunMode(); implied != "" {
+				conf.RunMode = implied
+			}
+		}
+	}
 	if cfg.PersistenceFactory != nil {
 		conf.PersistenceFactory = cfg.PersistenceFactory
 	}
@@ -294,6 +319,10 @@ func Setup(cfg SetupConfig) (*Application, error) {
 		return nil, err
 	}
 	if err := conf.RunMode.Validate(); err != nil {
+		return nil, err
+	}
+	conf.IdentityStyle = conf.IdentityStyle.Effective(conf.RunMode)
+	if err := conf.IdentityStyle.ValidateForMode(conf.RunMode); err != nil {
 		return nil, err
 	}
 
@@ -337,6 +366,7 @@ func Setup(cfg SetupConfig) (*Application, error) {
 			}
 		},
 		RunMode:             conf.RunMode,
+		IdentityStyle:       conf.IdentityStyle,
 		LocalUserID:         cfg.LocalUserID,
 		ForceBootstrapped:   forceBootstrapped,
 		Logger:              cfg.Logger,
@@ -365,7 +395,9 @@ func Setup(cfg SetupConfig) (*Application, error) {
 	if logger == nil {
 		logger = application.Loggers.File
 	}
-	logger.Info("Hestia run mode selected", zap.String("mode", conf.RunMode.String()))
+	logger.Info("Hestia identity posture selected",
+		zap.String("mode", conf.RunMode.String()),
+		zap.String("identity_style", conf.IdentityStyle.String()))
 
 	if conf.RunMode.IsLocal() {
 		mod := application.SystemModule()

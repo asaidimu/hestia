@@ -15,7 +15,8 @@ import (
 //
 // The type lives in abstract because both core/runtime (chain composition) and
 // core/runtime/dispatch (system options) need it without forming an import
-// cycle.
+// cycle. RunMode selects the chain; IdentityStyle selects how identity is used
+// inside the local chain.
 type RunMode string
 
 const (

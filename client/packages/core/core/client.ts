@@ -72,6 +72,14 @@ export interface Transport<R extends string = RouteName> {
   prefix(): string;
   routeUrl(name: R, args?: Record<string, string>): string;
 
+  /**
+   * A URL a native media element can stream from with HTTP Range support.
+   * Desktop hosts implement this when their app scheme is not understood by
+   * the platform media backend (e.g. WebKitGTK/GStreamer). Browser transports
+   * leave it undefined and callers use routeUrl().
+   */
+  streamUrl?(namespace: string, key: string): Promise<string>;
+
   ready(): Promise<void>;
 
   dispatch<T>(name: R, input?: DispatchInput): Promise<HestiaResponse<T>>;

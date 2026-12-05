@@ -543,9 +543,16 @@ func (m *SystemModule) canonicalChainEntries() []runtime.LinkEntry {
 		if localUserID == "" {
 			localUserID = m.adminUserID
 		}
+		style := m.IdentityStyle()
 		entries = append(entries, runtime.LinkEntry{
 			Name: "localIdentity",
-			Link: runtime.NewLocalIdentityDispatcher(nil, localUserID, m.cfg.AdminEmail, ""),
+			Link: runtime.NewLocalIdentityDispatcherWithOptions(nil, runtime.LocalIdentityOptions{
+				UserID:          localUserID,
+				Email:           m.cfg.AdminEmail,
+				TenantID:        "",
+				RequireSession:  style.RequiresSession(),
+				IsBootstrapSafe: m.disp.IsHandlerBootstrapSafe,
+			}),
 		})
 	} else {
 		sharedRateStore := m.providers.RateStore
@@ -641,8 +648,17 @@ func (m *SystemModule) ChainedDispatcher() func() abstract.Dispatcher {
 	}
 }
 
-func (m *SystemModule) AdminUserID() string  { return m.adminUserID }
-func (m *SystemModule) AdminEmail() string   { return m.adminEmail }
+func (m *SystemModule) AdminUserID() string { return m.adminUserID }
+func (m *SystemModule) AdminEmail() string  { return m.adminEmail }
+func (m *SystemModule) LocalUserID() string {
+	if m.opts.LocalUserID != "" {
+		return m.opts.LocalUserID
+	}
+	return m.adminUserID
+}
+func (m *SystemModule) IdentityStyle() runtime.IdentityStyle {
+	return m.opts.IdentityStyle.Effective(runtime.RunMode(m.opts.RunMode))
+}
 func (m *SystemModule) Bootstrapped() bool   { return m.bootstrapped }
 func (m *SystemModule) EphemeralKey() string { return m.ephemeralKey }
 func (m *SystemModule) CredentialsProvider() abstract.CredentialsProvider {

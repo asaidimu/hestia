@@ -19,6 +19,7 @@ import (
 //
 // init writes main.go, the Makefile, .env, .gitignore and hestia.json, but no anansi.json, schemas directory or lockfile. A fresh project cannot run migrate or codegen until the user runs `anansi scaffold --existing` separately, and anansi's default glob would not match hestia's core_dir/modules_dir layout.
 // Fix: once scaffold is importable (#tool-20261029-001), have init create anansi.json non-destructively, with the glob derived from core_dir and modules_dir, and add sync/check targets to the generated Makefile. Config overlap is #tool-20261029-006.
+// Once released, the go-anansi cli package's `scaffold` command (--existing --no-interactive, with --schemas-dir, --migrations-dir and --lockfile) creates anansi.json, the schemas and migrations directories and the lockfile for an existing module, so init can call it with hestia's directories instead of reimplementing it. Its glob comes from a single schemas directory, so core_dir and modules_dir still need a glob that covers both.
 
 var InitCmd = &cobra.Command{
 	Use:   "init [module-path] [root]",

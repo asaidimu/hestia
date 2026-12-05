@@ -712,20 +712,37 @@ func TestDownloadBlobHandlerUnsatisfiableRange(t *testing.T) {
 	}
 }
 
-func TestDownloadBlobHandlerCapsRangeWindow(t *testing.T) {
+func TestDownloadBlobHandlerStreamsRanges(t *testing.T) {
 	ctx := context.Background()
-	const window = 4 << 20
-	payload := bytes.Repeat([]byte("a"), window+100)
+	payload := bytes.Repeat([]byte("a"), 4096)
 
 	store := mockBlobStore{ns: mockBlobNamespace{getData: payload}}
 	result, err := blobs.NewDownloadBlobHandler(store)(ctx, testMessage{ctx: ctx, input: downloadInput(t, "bytes=0-")})
 	if err != nil {
 		t.Fatalf("download: %v", err)
 	}
-	if len(result.Blob.Data) != window {
-		t.Errorf("data length = %d, want %d", len(result.Blob.Data), window)
+	defer result.Release()
+
+	// Open-ended ranges must stream all the way to EOF instead of buffering a
+	// fixed window: GStreamer/WebKit treat a short 206 as the end of the file
+	// and report a truncated duration.
+	if result.Blob.Data != nil {
+		t.Fatalf("expected a streamed range, got %d buffered bytes", len(result.Blob.Data))
 	}
-	if r := result.Blob.Range; r == nil || r.Start != 0 || r.End != window-1 || r.Total != window+100 {
-		t.Errorf("range = %+v, want [0,%d] total %d", r, window-1, window+100)
+	if result.Blob.Stream == nil {
+		t.Fatal("expected a range stream, got nil")
+	}
+	if result.Blob.Size != int64(len(payload)) {
+		t.Errorf("stream size = %d, want %d", result.Blob.Size, len(payload))
+	}
+	if r := result.Blob.Range; r == nil || r.Start != 0 || r.End != int64(len(payload))-1 || r.Total != int64(len(payload)) {
+		t.Errorf("range = %+v, want [0,%d] total %d", r, len(payload)-1, len(payload))
+	}
+	got, err := io.ReadAll(result.Blob.Reader())
+	if err != nil {
+		t.Fatalf("read stream: %v", err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("stream length = %d, want %d", len(got), len(payload))
 	}
 }

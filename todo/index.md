@@ -25,15 +25,24 @@ lazy token URLs and a packaged `@asaidimu/hestia/wails` client — see
 Desktop setup is now a single `wails.Setup` call that boots Hestia in local
 mode, wires the adapter/API middleware/blob route, and owns start/shutdown —
 see [`done/wails-setup-helper.md`](done/wails-setup-helper.md).
+Identity handling now exposes four host-declared usage styles (`remote`,
+`local_open`, `local_auth`, `local_switch`) so authless players, private
+diaries, and shift-based POS terminals do not share one implicit identity, with
+`SwitchUser` and session-aware loopback requests — see
+[`done/identity-style.md`](done/identity-style.md).
 
 Both devnotes from `f7099cab` are resolved: `HestiaClient.close()` gives Node a
 clean shutdown path (`o43rr0`), and the duplicate notification `created_at`
 property is gone with a v2.0.0 migration (`w1k50b`) — see
 [`done/devnotes-o43rr0-w1k50b.md`](done/devnotes-o43rr0-w1k50b.md).
-Range support for blob downloads (206/416 +
-`Content-Range`, `Accept-Ranges`, 4 MiB slice window) landed in the isolated
-`blob-range-support` worktree — see
-[`done/blob-range-support.md`](done/blob-range-support.md). The last session
+Range support for blob downloads (206/416 + `Content-Range`,
+`Accept-Ranges`) landed in the isolated `blob-range-support` worktree; the
+4 MiB slice window was later replaced by streamed ranges to EOF so desktop
+media can seek — see [`done/blob-range-support.md`](done/blob-range-support.md)
+and [`done/wails-player-runtime-fixes.md`](done/wails-player-runtime-fixes.md).
+Local-mode Wails apps now expose Hestia's real HTTP server on a loopback port
+for media, blobs and large payloads, and their CORS preflight allows the staging
+headers used by resumable chunk uploads (verified with a 35 MB file). The last session
 completed the auth/session IAM integration, the blobs `v1.3.5` upgrade, and the
 boot/DI review fixes — all in [`done/`](done/). The streaming implementation guide
 ([`../docs/guide/streaming.md`](../docs/guide/streaming.md)) is written; the
@@ -91,6 +100,8 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
+| [`done/identity-style.md`](done/identity-style.md) | Host-declared identity usage styles (`remote`, `local_open`, `local_auth`, `local_switch`), session-required local enforcement, Wails `ConnectionInfo` metadata, `SwitchUser`, and session-aware loopback requests. |
+| [`done/wails-player-runtime-fixes.md`](done/wails-player-runtime-fixes.md) | Wails demo runtime fixes: greedy catch-all matching, schema-bound numeric coercion, native desktop file picking, loopback HTTP for media/blobs, streamed blob ranges with correct `Content-Length`, and CORS preflight for resumable chunk uploads. |
 | [`done/wails-setup-helper.md`](done/wails-setup-helper.md) | Unified `wails.Setup` entry point that boots Hestia in local mode, builds the adapter, configures Wails and owns start/shutdown lifecycle. |
 | [`done/blob-source-integration.md`](done/blob-source-integration.md) | Structural `BlobSource` API (pick → prepare → polymorphic upload), lazy native token URLs, SDK batch orchestration, and a packaged Wails client with no generated bindings. |
 | [`done/blob-transfer-local-vs-remote.md`](done/blob-transfer-local-vs-remote.md) | Local desktop blob transfer via native dialogs (single/multi), token + `hestia:blob` stream progress/cancel, streamed downloads, and the `LocalBlobCapability` SDK surface. Remote upload body streaming deferred. |

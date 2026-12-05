@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-01T03:36:07.208948095Z",
+  "generatedAt": "2026-12-05T01:52:35.962664736Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -39,7 +39,7 @@
       "category": "todo",
       "status": "open",
       "title": "Investigate other methods of identification",
-      "body": "We need to investiagate other auth methods such as a list of trusted domains so that external events such as\nWebhooks can be processed without requiring API Keys\nS-20: fetch as any — the property is stored as []string by\nContextWithClaims and as []any by some producers, and asserting\n[]any directly failed the type check for the former, silently\nskipping the gate (allow-all) for exactly the scoped keys it\nexists to constrain. A present-but-unparseable property now denies\ninstead of allowing.\n",
+      "body": "We need to investiagate other auth methods such as a list of trusted domains so that external events such as\nWebhooks can be processed without requiring API Keys\nS-20: fetch as any — the property is stored as []string by\nContextWithClaims and as []any by some producers, and asserting\n[]any directly failed the type check for the former, silently\nskipping the gate (allow-all) for exactly the scoped keys it\nexists to constrain. A present-but-unparseable property now denies\ninstead of allowing.",
       "location": {
         "file": "core/runtime/secure-dispatcher.go",
         "startLine": 82,
@@ -47,7 +47,7 @@
         "endLine": 91,
         "endCol": 3
       },
-      "hash": "f4fdaa380636ccef"
+      "hash": "388fc36278624a52"
     },
     "8uuufn": {
       "id": "8uuufn",
@@ -74,7 +74,7 @@
         "duplication"
       ],
       "title": "Duplicated identity property extraction pattern",
-      "body": "\nThe pattern `ident.Properties.(map[string]any)` followed by key extraction\nappears in 8+ places across 5 files:\n\n1. secure-dispatcher.go:66,127\n2. rate-limit.go:132,145\n3. throttle.go:46\n4. access-log-dispatcher.go:89\n5. core/interface/http/middleware.go:144\n\nThis is a mechanical pattern that should be a shared helper. The existing\ndevnotes #review-20260821-006 and #review-20260821-007 call for a helper\nlike `GetIdentityProperty[T](ctx, key)` or a typed `IdentityProperties` struct.\n\nResolution: Create a `runtime/identity` helper package with generic functions\nlike `GetProperty[T](ctx, key) (T, bool)` to eliminate all copies.\n",
+      "body": "Fixed: created runtime/identity.go with GetIdentityProperty[T], GetUserID, GetTokenID, IsAnonymous, GetIdentityProperties. Updated all 5 call sites.\n\nThe pattern `ident.Properties.(map[string]any)` followed by key extraction\nappears in 8+ places across 5 files:\n\n1. secure-dispatcher.go:66,127\n2. rate-limit.go:132,145\n3. throttle.go:46\n4. access-log-dispatcher.go:89\n5. core/interface/http/middleware.go:144\n\nThis is a mechanical pattern that should be a shared helper. The existing\ndevnotes #review-20260821-006 and #review-20260821-007 call for a helper\nlike `GetIdentityProperty[T](ctx, key)` or a typed `IdentityProperties` struct.\n\nResolution: Create a `runtime/identity` helper package with generic functions\nlike `GetProperty[T](ctx, key) (T, bool)` to eliminate all copies.",
       "location": {
         "file": "core/runtime/secure-dispatcher.go",
         "startLine": 0,
@@ -82,7 +82,7 @@
         "endLine": 20,
         "endCol": 3
       },
-      "hash": "f46421e44f80d6b4"
+      "hash": "34d7d48f11829817"
     },
     "arch-20260821-004": {
       "id": "arch-20260821-004",
@@ -94,7 +94,7 @@
         "duplication"
       ],
       "title": "Separate rate store instances per dispatcher",
-      "body": "\nRateLimitDispatcher creates its own ratestore.New() instance at line 61.\nThrottleDispatcher (throttle.go:78) creates a separate ratestore.New() instance.\n\nEach dispatcher creates an independent InMemoryStore instance with its own\neviction goroutine and shard array. This doubles memory usage and means\nrate limits and throttles are tracked in separate stores even when they\ncould share infrastructure.\n\nResolution: Pass the RateLimitStore via DI or constructor instead of creating\nnew instances internally in each dispatcher. This allows sharing a single\nstore instance across dispatchers.\n",
+      "body": "Shared single ratestore.InMemoryStore between RateLimitDispatcher and ThrottleDispatcher via ProviderSet.RateStore. Created once in DispatcherChain, closed on Stop().\n\nRateLimitDispatcher creates its own ratestore.New() instance at line 61.\nThrottleDispatcher (throttle.go:78) creates a separate ratestore.New() instance.\n\nEach dispatcher creates an independent InMemoryStore instance with its own\neviction goroutine and shard array. This doubles memory usage and means\nrate limits and throttles are tracked in separate stores even when they\ncould share infrastructure.\n\nResolution: Pass the RateLimitStore via DI or constructor instead of creating\nnew instances internally in each dispatcher. This allows sharing a single\nstore instance across dispatchers.",
       "assignee": "opencode",
       "references": [
         "#arch-20260821-003"
@@ -106,7 +106,7 @@
         "endLine": 18,
         "endCol": 3
       },
-      "hash": "eaf5810f9f6ce6df"
+      "hash": "deb8da2855cf5049"
     },
     "arch-20260821-005": {
       "id": "arch-20260821-005",
@@ -118,7 +118,7 @@
         "errors"
       ],
       "title": "Inconsistent error handling in dispatchers",
-      "body": "\nLocalDispatcher.Send uses fmt.Errorf for handler-not-found and disabled errors,\nbut the project convention is to use common.SystemError for consistency with\nthe rest of the codebase (see core/runtime/errors.go).\n\nThe same issue exists in bootstrap-dispatcher.go.\n\nMeanwhile, secure-dispatcher.go and rate-limit.go correctly use ErrAccessDenied,\nErrAuthRequired, ErrRateLimited etc.\n\nResolution: Replace all fmt.Errorf handler-dispatch errors in local-dispatcher.go\nand bootstrap-dispatcher.go with appropriate SystemError sentinels (ErrNotFound,\nErrValidation/ErrAccessDenied with WithOperation).\n",
+      "body": "Replaced fmt.Errorf in LocalDispatcher and BootstrapDispatcher with SystemError sentinels (ErrNotFound, ErrAccessDenied, ErrAlreadyExists, ErrValidation). All error paths now produce structured, chainable errors.\n\nLocalDispatcher.Send uses fmt.Errorf for handler-not-found and disabled errors,\nbut the project convention is to use common.SystemError for consistency with\nthe rest of the codebase (see core/runtime/errors.go).\n\nThe same issue exists in bootstrap-dispatcher.go.\n\nMeanwhile, secure-dispatcher.go and rate-limit.go correctly use ErrAccessDenied,\nErrAuthRequired, ErrRateLimited etc.\n\nResolution: Replace all fmt.Errorf handler-dispatch errors in local-dispatcher.go\nand bootstrap-dispatcher.go with appropriate SystemError sentinels (ErrNotFound,\nErrValidation/ErrAccessDenied with WithOperation).",
       "assignee": "opencode",
       "location": {
         "file": "core/runtime/local-dispatcher.go",
@@ -127,7 +127,7 @@
         "endLine": 18,
         "endCol": 3
       },
-      "hash": "9aef8b80d0cbfab7"
+      "hash": "ff840cdd1a8480ab"
     },
     "arch-20260821-008": {
       "id": "arch-20260821-008",
@@ -139,7 +139,7 @@
         "dependency"
       ],
       "title": "Subpackage imports parent runtime package",
-      "body": "notification/channel_email.go imports its own parent runtime package (for *runtime.Mailer).\nThis violates expected hierarchical dependency direction — subpackages should not import\ntheir parent.\n\nThe Mailer type (or its interface) should live in a shared location like:\n- A new `core/config` package (alongside other config types)\n- The `abstract` package (as an interface)\n- A dedicated `core/mailer` package\n\nResolution: Extract a Mailer interface in abstract or the new config package\nso notification does not need to import runtime.\n",
+      "body": "notification/channel_email.go imports its own parent runtime package (for *runtime.Mailer).\nThis violates expected hierarchical dependency direction — subpackages should not import\ntheir parent.\n\nThe Mailer type (or its interface) should live in a shared location like:\n- A new `core/config` package (alongside other config types)\n- The `abstract` package (as an interface)\n- A dedicated `core/mailer` package\n\nResolution: Extract a Mailer interface in abstract or the new config package\nso notification does not need to import runtime.",
       "location": {
         "file": "core/runtime/notification/channel_email.go",
         "startLine": 0,
@@ -147,7 +147,7 @@
         "endLine": 15,
         "endCol": 3
       },
-      "hash": "4834ebd62c164c78"
+      "hash": "6a1ee911d3862f0c"
     },
     "arch-20260821-009": {
       "id": "arch-20260821-009",
@@ -159,7 +159,7 @@
         "maintainability"
       ],
       "title": "Hardcoded HTML template in Go source",
-      "body": "The password reset email HTML template is a fmt.Sprintf string literal\n(mailer.go:89-98). This makes it difficult to maintain, test, and internationalize.\n\nThe existing TODO at line 83 acknowledges this issue.\n\nResolution: Move templates to a templates/ directory with .html files,\nuse Go's html/template package for rendering, support i18n for different\nlocales, and make the template configurable per deployment.\n",
+      "body": "The password reset email HTML template is a fmt.Sprintf string literal\n(mailer.go:89-98). This makes it difficult to maintain, test, and internationalize.\n\nThe existing TODO at line 83 acknowledges this issue.\n\nResolution: Move templates to a templates/ directory with .html files,\nuse Go's html/template package for rendering, support i18n for different\nlocales, and make the template configurable per deployment.",
       "location": {
         "file": "core/runtime/mailer.go",
         "startLine": 0,
@@ -167,7 +167,7 @@
         "endLine": 12,
         "endCol": 3
       },
-      "hash": "aa85b77ab469e238"
+      "hash": "7dcba27cee2de4fe"
     },
     "arch-20260821-010": {
       "id": "arch-20260821-010",
@@ -199,7 +199,7 @@
         "lifecycle"
       ],
       "title": "Scheduler jobs have no lifecycle context",
-      "body": "\nThe Register method wraps the job function with context.Background() (line 51),\nwhich means scheduled jobs have no access to the application's lifecycle context.\n\nThis could be problematic for:\n1. Graceful shutdown - jobs can't be cancelled\n2. Tracing - jobs can't be linked to the parent trace\n3. Timeout control - jobs run indefinitely\n\nResolution: Store the context passed to Start() and use it for job execution,\nor accept a context factory function at registration time.\n",
+      "body": "Scheduler now receives a cancellable context from ProviderSet. context.WithCancel created in initUpdates, cancel called in SystemModule.Stop(). Jobs receive the lifecycle context and are cancelled on shutdown.\n\nThe Register method wraps the job function with context.Background() (line 51),\nwhich means scheduled jobs have no access to the application's lifecycle context.\n\nThis could be problematic for:\n1. Graceful shutdown - jobs can't be cancelled\n2. Tracing - jobs can't be linked to the parent trace\n3. Timeout control - jobs run indefinitely\n\nResolution: Store the context passed to Start() and use it for job execution,\nor accept a context factory function at registration time.",
       "assignee": "opencode",
       "location": {
         "file": "core/runtime/scheduler/scheduler.go",
@@ -208,7 +208,7 @@
         "endLine": 16,
         "endCol": 3
       },
-      "hash": "00df9d04b170d048"
+      "hash": "8fdc36cca2fe1e46"
     },
     "arch-20260821-013": {
       "id": "arch-20260821-013",
@@ -220,7 +220,7 @@
         "placement"
       ],
       "title": "Domain types in leaf package",
-      "body": "runtime is a leaf package but contains domain types that other packages depend on:\n\n- Policy types (RateLimitPolicy, ThrottlePolicy, ThrottleActionPolicy) - stored\n  in the _operation_policy_ collection alongside each operation\n- Rate limit types (RateLimitError, RateLimitStore, MatchIdentity, RateLimitLookup)\n- Capability types (CapabilityItem, CapabilitiesDocument)\n- Permission types (PermissionManager, ReloadablePermissionManager, CapabilityMetadata)\n- Metadata types (RateLimitMeta)\n- Audit context keys (AuditActorIDKey, etc.)\n\nThese types are used extensively throughout the codebase (52+ files import runtime).\nThis creates a tight coupling between the runtime package and all other packages.\n\nResolution: Move domain types to proper packages:\n- RateLimitPolicy/ThrottlePolicy -\u003e operations/policy or similar model package\n- PermissionManager -\u003e permissions package\n- RateLimitStore -\u003e ratestore package\n- CapabilityItem/CapabilitiesDocument -\u003e capabilities package\n",
+      "body": "runtime is a leaf package but contains domain types that other packages depend on:\n\n- Policy types (RateLimitPolicy, ThrottlePolicy, ThrottleActionPolicy) - stored\n  in the _operation_policy_ collection alongside each operation\n- Rate limit types (RateLimitError, RateLimitStore, MatchIdentity, RateLimitLookup)\n- Capability types (CapabilityItem, CapabilitiesDocument)\n- Permission types (PermissionManager, ReloadablePermissionManager, CapabilityMetadata)\n- Metadata types (RateLimitMeta)\n- Audit context keys (AuditActorIDKey, etc.)\n\nThese types are used extensively throughout the codebase (52+ files import runtime).\nThis creates a tight coupling between the runtime package and all other packages.\n\nResolution: Move domain types to proper packages:\n- RateLimitPolicy/ThrottlePolicy -\u003e operations/policy or similar model package\n- PermissionManager -\u003e permissions package\n- RateLimitStore -\u003e ratestore package\n- CapabilityItem/CapabilitiesDocument -\u003e capabilities package",
       "location": {
         "file": "core/runtime/policytypes.go",
         "startLine": 0,
@@ -228,7 +228,7 @@
         "endLine": 22,
         "endCol": 3
       },
-      "hash": "6ffe609b52e2cb9d"
+      "hash": "99c406d05cd3a903"
     },
     "arch-20260821-014": {
       "id": "arch-20260821-014",
@@ -271,9 +271,9 @@
       ],
       "location": {
         "file": "core/system/auth/service.go",
-        "startLine": 311,
+        "startLine": 455,
         "startCol": 3,
-        "endLine": 334,
+        "endLine": 478,
         "endCol": 3
       },
       "hash": "3cd729a8c5d2e4c7"
@@ -297,9 +297,9 @@
       ],
       "location": {
         "file": "core/system/auth/service.go",
-        "startLine": 86,
+        "startLine": 95,
         "startCol": 3,
-        "endLine": 98,
+        "endLine": 107,
         "endCol": 3
       },
       "hash": "af553ddc20f362a0"
@@ -403,9 +403,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 245,
+        "startLine": 258,
         "startCol": 3,
-        "endLine": 259,
+        "endLine": 272,
         "endCol": 3
       },
       "hash": "faa5d8adcecc705d"
@@ -426,9 +426,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 207,
+        "startLine": 220,
         "startCol": 3,
-        "endLine": 220,
+        "endLine": 233,
         "endCol": 3
       },
       "hash": "9dc72d37f7808a4f"
@@ -453,9 +453,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 281,
+        "startLine": 294,
         "startCol": 3,
-        "endLine": 300,
+        "endLine": 313,
         "endCol": 3
       },
       "hash": "e6c29477277d03e6"
@@ -480,9 +480,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 222,
+        "startLine": 235,
         "startCol": 3,
-        "endLine": 235,
+        "endLine": 248,
         "endCol": 3
       },
       "hash": "ddb86e9f4428dbad"
@@ -533,9 +533,9 @@
       ],
       "location": {
         "file": "core/internal/boot/app.go",
-        "startLine": 86,
+        "startLine": 95,
         "startCol": 3,
-        "endLine": 90,
+        "endLine": 99,
         "endCol": 3
       },
       "hash": "9a66163bffa8dcbb"
@@ -550,7 +550,7 @@
         "performance"
       ],
       "title": "Rate limiting needs benchmarks",
-      "body": "Rate limiting is critical for HFT fair-use policies and IoT device\nmanagement. Current implementation lacks benchmarks for:\n\n1. CheckAndConsume under high concurrency (1000+ goroutines)\n2. Memory usage with millions of keys\n3. Eviction performance under load\n4. Comparison with Redis-backed rate limiting\n\nFor HFT: Rate limiting latency directly impacts trading performance.\nFor IoT: Rate limiting must handle thousands of devices simultaneously.\n\nResolution: Add benchmarks in ratestore/inmemory_bench_test.go:\n- BenchmarkCheckAndConsume_Serial\n- BenchmarkCheckAndConsume_Parallel\n- BenchmarkMemoryUsage_1MKeys\n- BenchmarkEviction_UnderLoad\n",
+      "body": "Rate limiting is critical for HFT fair-use policies and IoT device\nmanagement. Current implementation lacks benchmarks for:\n\n1. CheckAndConsume under high concurrency (1000+ goroutines)\n2. Memory usage with millions of keys\n3. Eviction performance under load\n4. Comparison with Redis-backed rate limiting\n\nFor HFT: Rate limiting latency directly impacts trading performance.\nFor IoT: Rate limiting must handle thousands of devices simultaneously.\n\nResolution: Add benchmarks in ratestore/inmemory_bench_test.go:\n- BenchmarkCheckAndConsume_Serial\n- BenchmarkCheckAndConsume_Parallel\n- BenchmarkMemoryUsage_1MKeys\n- BenchmarkEviction_UnderLoad",
       "assignee": "opencode",
       "location": {
         "file": "core/runtime/ratestore/inmemory.go",
@@ -559,7 +559,7 @@
         "endLine": 36,
         "endCol": 3
       },
-      "hash": "ef1818fb4419a428"
+      "hash": "cc13fe6485030f74"
     },
     "bench-20260821-002": {
       "id": "bench-20260821-002",
@@ -571,7 +571,7 @@
         "performance"
       ],
       "title": "Audit buffer needs throughput benchmarks",
-      "body": "Audit logging is critical for compliance and security monitoring.\nCurrent implementation lacks benchmarks for:\n\n1. Write throughput under high load (10000+ entries/second)\n2. Buffer full behavior and fail-open performance\n3. Memory usage with large entry sizes\n4. Comparison with async vs sync persistence\n\nFor IoT: Audit logs must not impact device performance.\nFor HFT: Audit logging must not add latency to trades.\n\nResolution: Add benchmarks in audit_buffer_bench_test.go:\n- BenchmarkWrite_Throughput\n- BenchmarkWrite_BufferFull\n- BenchmarkFlushLoop_Latency\n- BenchmarkMemoryUsage\n",
+      "body": "Audit logging is critical for compliance and security monitoring.\nCurrent implementation lacks benchmarks for:\n\n1. Write throughput under high load (10000+ entries/second)\n2. Buffer full behavior and fail-open performance\n3. Memory usage with large entry sizes\n4. Comparison with async vs sync persistence\n\nFor IoT: Audit logs must not impact device performance.\nFor HFT: Audit logging must not add latency to trades.\n\nResolution: Add benchmarks in audit_buffer_bench_test.go:\n- BenchmarkWrite_Throughput\n- BenchmarkWrite_BufferFull\n- BenchmarkFlushLoop_Latency\n- BenchmarkMemoryUsage",
       "location": {
         "file": "core/runtime/audit_buffer.go",
         "startLine": 21,
@@ -579,7 +579,7 @@
         "endLine": 41,
         "endCol": 3
       },
-      "hash": "d454eb4a8e989ec4"
+      "hash": "0ec98de74454f074"
     },
     "blob-20261029-001": {
       "id": "blob-20261029-001",
@@ -655,9 +655,9 @@
       ],
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 550,
+        "startLine": 557,
         "startCol": 3,
-        "endLine": 558,
+        "endLine": 565,
         "endCol": 3
       },
       "hash": "e439e5fba03fedeb"
@@ -665,15 +665,15 @@
     "blob-20261029-004": {
       "id": "blob-20261029-004",
       "category": "todo",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "blobs",
         "performance",
         "ergonomics"
       ],
-      "title": "Download buffers the whole blob; upload and chunk handlers copy their payloads",
-      "body": "NewDownloadBlobHandler still does Head then Get and io.ReadAll into abstract.Blob.Data for full downloads, so memory per request equals the blob size. Ranged downloads are now supported and bounded to a 4 MiB window, but the store reader is only occasionally seekable: otherwise the server reads and discards up to the start offset. No streaming yet. Resumable uploads can create blobs far beyond maxDirectUploadBytes (16 MiB), so a file that uploads fine can be impractical to read back. Head+Get is also two lookups, so the content type can describe a replaced body.\nRelated copies: NewUploadBlobHandler and NewUploadChunkHandler do append([]byte(nil), input.Payload...) before Release(), and a chunk may be up to 256 MiB (maxUploadChunkBytes), times the client's chunk concurrency (up to 6). Every system:blobs:* route also gets the large body limit (register.go, S-8), including JSON-only ones (list, update, begin, rename, namespace:create) that only need the small default.\nserializeResponse answers a BlobChannel result with an empty 200, so a streaming blob result exists in the model but is not wired through HTTP. Range is now honoured; the remaining work is to stream downloads (ideally via GetRange in the blobs library) and apply the large body limit only to upload and chunk. Header gaps are in #blob-20261029-003.",
+      "title": "Chunk uploads still copy their payloads; downloads now stream",
+      "body": "Resolved for downloads: NewDownloadBlobHandler hands the store reader to the\ntransport as Blob.Stream for both full and ranged responses instead of\nio.ReadAll into Blob.Data. HTTP writers copy with io.Copy and native save\npaths copy straight to disk, so memory per request no longer equals the blob\nsize and an open-ended Range streams to EOF. Remaining: NewUploadChunkHandler\nstill does append([]byte(nil), input.Payload...) (a chunk may be up to\n256 MiB, times client concurrency), and every system:blobs:* route still gets\nthe large body limit.",
       "authors": [
         "claude"
       ],
@@ -682,12 +682,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 247,
+        "startLine": 272,
         "startCol": 3,
-        "endLine": 255,
+        "endLine": 286,
         "endCol": 3
       },
-      "hash": "4a877f608cdd18bd"
+      "hash": "bc59cba49af2153b"
     },
     "blob-20261029-005": {
       "id": "blob-20261029-005",
@@ -708,9 +708,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 207,
+        "startLine": 208,
         "startCol": 3,
-        "endLine": 214,
+        "endLine": 215,
         "endCol": 3
       },
       "hash": "366bc5ec5deb35d0"
@@ -734,9 +734,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 553,
+        "startLine": 582,
         "startCol": 3,
-        "endLine": 560,
+        "endLine": 589,
         "endCol": 3
       },
       "hash": "5116ec0bad574645"
@@ -761,9 +761,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 154,
+        "startLine": 155,
         "startCol": 3,
-        "endLine": 161,
+        "endLine": 162,
         "endCol": 3
       },
       "hash": "60b365de54b910eb"
@@ -841,9 +841,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 61,
+        "startLine": 62,
         "startCol": 3,
-        "endLine": 69,
+        "endLine": 70,
         "endCol": 3
       },
       "hash": "f66e9c1aebfc36a6"
@@ -867,9 +867,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 111,
+        "startLine": 112,
         "startCol": 3,
-        "endLine": 118,
+        "endLine": 119,
         "endCol": 3
       },
       "hash": "23c50a3025a5e7a3"
@@ -894,9 +894,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 600,
+        "startLine": 629,
         "startCol": 3,
-        "endLine": 608,
+        "endLine": 637,
         "endCol": 3
       },
       "hash": "50c7b23a7d7f26a9"
@@ -917,9 +917,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 626,
+        "startLine": 655,
         "startCol": 3,
-        "endLine": 632,
+        "endLine": 661,
         "endCol": 3
       },
       "hash": "5ee8902532b2a667"
@@ -933,8 +933,8 @@
         "blobs",
         "cruft"
       ],
-      "title": "Resolved note claims delete triggers compaction, but no such call exists, and the note's body is lost",
-      "body": "The note #storage-leak-blobs-never-compact-ad27adbb is marked resolved and says NewDeleteBlobHandler \"now triggers async compaction after successful deletion\". In this tree that handler only does Head and Delete, and the only caller of Compact is the root-only namespace:compact handler (grep over core/). Either compaction happens inside the blobs library or the fix was lost; stats().dead_bytes will show which.\nSeparately, that note has a directive line immediately followed by body text with no blank comment line, so under the devnotes grammar its entire body is silently discarded. Suggest re-verifying (and re-opening if needed) and adding the separator.",
+      "title": "Resolved note claims delete triggers compaction, but no such call exists in this tree",
+      "body": "The note #storage-leak-blobs-never-compact-ad27adbb is marked resolved and says NewDeleteBlobHandler \"now triggers async compaction after successful deletion\". In this tree that handler only does Head and Delete, and the only caller of Compact is the root-only namespace:compact handler (grep over core/). Either compaction happens inside the blobs library or the fix was lost; stats().dead_bytes will show which.\nThe note was also written with the legacy positional header, which the current `devnotes check` rejects (INVALID_HEADER) while the index builder still reads it; `devnotes migrate` converts it. Its body is intact (confirmed with `devnotes show`). Suggest re-verifying the compaction claim and re-opening the note if it does not hold.",
       "authors": [
         "claude"
       ],
@@ -948,7 +948,7 @@
         "endLine": 297,
         "endCol": 3
       },
-      "hash": "9dd354c1aee41c56"
+      "hash": "81af617a03b82eb0"
     },
     "blob-20261029-015": {
       "id": "blob-20261029-015",
@@ -998,9 +998,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 834,
+        "startLine": 903,
         "startCol": 3,
-        "endLine": 842,
+        "endLine": 911,
         "endCol": 3
       },
       "hash": "6fc4ea657134c958"
@@ -1025,9 +1025,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 816,
+        "startLine": 885,
         "startCol": 3,
-        "endLine": 823,
+        "endLine": 892,
         "endCol": 3
       },
       "hash": "128a7f4d43d71714"
@@ -1053,9 +1053,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1173,
+        "startLine": 1490,
         "startCol": 3,
-        "endLine": 1181,
+        "endLine": 1498,
         "endCol": 3
       },
       "hash": "e33bc2ca6c553861"
@@ -1071,7 +1071,7 @@
         "ergonomics"
       ],
       "title": "upload() requires options.key at runtime but types it as optional",
-      "body": "upload({ file, options }) throws \"options.key is required\" although UploadOptions.key is optional; the value is cast with `as string` in upload(), createUpload() and UploadQueue.enqueue(). Proposal: upload(key, file, options), or default the key to file.name, and make the type say so. The return type Promise\u003cDocument | undefined\u003e is explained in #blob-20261029-020.",
+      "body": "Resolved by the source-based API: the key now defaults to a sanitised source name,\nand a single upload() accepts one source or an array of sources.",
       "authors": [
         "claude"
       ],
@@ -1080,12 +1080,12 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1138,
+        "startLine": 1208,
         "startCol": 3,
-        "endLine": 1144,
+        "endLine": 1215,
         "endCol": 3
       },
-      "hash": "3dcb9e5ab6e912f9"
+      "hash": "6ac0c6f4b6c3b075"
     },
     "blob-20261029-020": {
       "id": "blob-20261029-020",
@@ -1107,9 +1107,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 473,
+        "startLine": 538,
         "startCol": 3,
-        "endLine": 480,
+        "endLine": 545,
         "endCol": 3
       },
       "hash": "d2d4cd375c65e35e"
@@ -1135,9 +1135,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1021,
+        "startLine": 1091,
         "startCol": 3,
-        "endLine": 1029,
+        "endLine": 1099,
         "endCol": 3
       },
       "hash": "b908c62dd5e6973a"
@@ -1161,9 +1161,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1069,
+        "startLine": 1139,
         "startCol": 3,
-        "endLine": 1076,
+        "endLine": 1146,
         "endCol": 3
       },
       "hash": "c0e661fa3328a35b"
@@ -1188,9 +1188,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1300,
+        "startLine": 1723,
         "startCol": 3,
-        "endLine": 1307,
+        "endLine": 1730,
         "endCol": 3
       },
       "hash": "ec3d96755ac3ceea"
@@ -1212,9 +1212,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 986,
+        "startLine": 1055,
         "startCol": 3,
-        "endLine": 992,
+        "endLine": 1061,
         "endCol": 3
       },
       "hash": "262e813fffd0027c"
@@ -1240,9 +1240,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1089,
+        "startLine": 1159,
         "startCol": 3,
-        "endLine": 1097,
+        "endLine": 1167,
         "endCol": 3
       },
       "hash": "e7d4ab80d2239c42"
@@ -1258,7 +1258,7 @@
         "types"
       ],
       "title": "Naming and typing drift between client and server",
-      "body": "One concept, three spellings: ns (CreateNamespaceRequest, route arguments), id (NamespaceInfo), namespace_id (BlobMeta, NamespaceStats). NamespaceInfo.custom is Record\u003cstring, string\u003e but BlobMeta.custom is Record\u003cstring, any\u003e, while the server uses map[string]string for both (#blob-20261029-022 shows the consequence). NamespaceInfo and CreateNamespaceRequest lack the server's public field (#blob-20261029-009). BlobMeta timestamps are strings while Document metadata uses created/updated, and UploadJobSnapshot.name/type duplicate the File.\nFix: one spelling per concept, and generate these types from the server schemas, which are already derived with SchemaFromType.\n",
+      "body": "One concept, three spellings: ns (CreateNamespaceRequest, route arguments), id (NamespaceInfo), namespace_id (BlobMeta, NamespaceStats). NamespaceInfo.custom is Record\u003cstring, string\u003e but BlobMeta.custom is Record\u003cstring, any\u003e, while the server uses map[string]string for both (#blob-20261029-022 shows the consequence). NamespaceInfo and CreateNamespaceRequest lack the server's public field (#blob-20261029-009). BlobMeta timestamps are strings while Document metadata uses created/updated, and UploadJobSnapshot.name/type duplicate the File.\nFix: one spelling per concept, and generate these types from the server schemas, which are already derived with SchemaFromType.",
       "authors": [
         "claude"
       ],
@@ -1273,7 +1273,7 @@
         "endLine": 10,
         "endCol": 3
       },
-      "hash": "5bec9e877e287809"
+      "hash": "b4fc2ff91f6cb62c"
     },
     "cruft-20260821-013": {
       "id": "cruft-20260821-013",
@@ -1285,7 +1285,7 @@
         "note"
       ],
       "title": "Canonical input types for auth",
-      "body": "\nThis is the canonical location for auth input types. The duplicate\ndefinitions in auth/inputs.go should be deleted (see #cruft-20260821-001).\nThe generated registrations and service methods import from this package.\n",
+      "body": "Duplicate auth/inputs.go deleted. auth/model/inputs.go is now the sole source.\n\nThis is the canonical location for auth input types. The duplicate\ndefinitions in auth/inputs.go should be deleted (see #cruft-20260821-001).\nThe generated registrations and service methods import from this package.",
       "references": [
         "#cruft-20260821-001"
       ],
@@ -1296,7 +1296,7 @@
         "endLine": 9,
         "endCol": 3
       },
-      "hash": "8edcb7cabdeb9279"
+      "hash": "9eba45985af51786"
     },
     "cruft-20260821-014": {
       "id": "cruft-20260821-014",
@@ -1308,7 +1308,7 @@
         "note"
       ],
       "title": "Canonical output types for auth",
-      "body": "\nThis is the canonical location for auth output types. The duplicate\ndefinitions in auth/outputs.go should be deleted (see #cruft-20260821-002).\nThe generated registrations and service methods import from this package.\n",
+      "body": "Duplicate auth/outputs.go deleted. auth/model/outputs.go is now the sole source.\n\nThis is the canonical location for auth output types. The duplicate\ndefinitions in auth/outputs.go should be deleted (see #cruft-20260821-002).\nThe generated registrations and service methods import from this package.",
       "references": [
         "#cruft-20260821-002"
       ],
@@ -1319,7 +1319,7 @@
         "endLine": 9,
         "endCol": 3
       },
-      "hash": "1c2a05a34c740aeb"
+      "hash": "bcc1dc900a52fb03"
     },
     "cruft-20260821-020": {
       "id": "cruft-20260821-020",
@@ -1365,9 +1365,9 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 544,
+        "startLine": 625,
         "startCol": 3,
-        "endLine": 559,
+        "endLine": 640,
         "endCol": 3
       },
       "hash": "87263095e388dc00"
@@ -1392,9 +1392,9 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 638,
+        "startLine": 719,
         "startCol": 3,
-        "endLine": 651,
+        "endLine": 732,
         "endCol": 3
       },
       "hash": "3ce95efba285537e"
@@ -1446,9 +1446,9 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 223,
+        "startLine": 260,
         "startCol": 3,
-        "endLine": 234,
+        "endLine": 271,
         "endCol": 3
       },
       "hash": "e6cbb63fe89d4d39"
@@ -1464,7 +1464,7 @@
         "collections"
       ],
       "title": "Collections are not \"schema-less\", docs say otherwise",
-      "body": "Collection creation requires a valid Anansi schema (checked here and\nwith ValidateSchema below), so runtime collections are\nruntime-declared schemas, not schema-less. README.md (\"schema-less\ndocument CRUD, like Firestore\") and skills/SKILL.md use the\nmisleading term; \"dynamic schema\" / \"schema-flexible\" is accurate\nand avoids inviting users who expect zero validation.\n",
+      "body": "Collection creation requires a valid Anansi schema (checked here and\nwith ValidateSchema below), so runtime collections are\nruntime-declared schemas, not schema-less. README.md (\"schema-less\ndocument CRUD, like Firestore\") and skills/SKILL.md use the\nmisleading term; \"dynamic schema\" / \"schema-flexible\" is accurate\nand avoids inviting users who expect zero validation.",
       "authors": [
         "ai-code-reviewer"
       ],
@@ -1475,7 +1475,7 @@
         "endLine": 53,
         "endCol": 3
       },
-      "hash": "206a235793bdfe3d"
+      "hash": "77595876ffb30285"
     },
     "err-20261103-7": {
       "id": "err-20261103-7",
@@ -1500,9 +1500,9 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 524,
+        "startLine": 605,
         "startCol": 3,
-        "endLine": 542,
+        "endLine": 623,
         "endCol": 3
       },
       "hash": "e46aa6c6dcf7d9b0"
@@ -1565,9 +1565,9 @@
       "body": "Resolved (S-10, security batch 1; S-19, security batch 2): streamChannel\nselects on the request context while draining the source channel and while\nforwarding to the response stream, so on client disconnect the producer\nreturns instead of blocking forever on a full buffer. S-19 additionally\nverified fasthttp's RequestCtx.Done() never fires on client disconnect\n(server-shutdown only) and moved SSE teardown to managedStream, whose\nwriter-owned done channel releases the producer on flush error or stream\nend — the transport, not the request context, owns stream shutdown.\n\nstreamChannel (line 171) creates a channel with buffer size 64. If the\nconsumer stops reading (e.g., client disconnects), the producer goroutine\nblocks indefinitely, causing a goroutine leak.\n\nFor IoT/HFT:\n- IoT devices may disconnect frequently\n- HFT systems need clean resource management\n- Goroutine leaks accumulate over time\n\nResolution:\n1. Use a select with context cancellation when sending\n2. Add a timeout or context to the producer goroutine\n3. Consider using a bounded buffer with overflow handling\n4. Monitor goroutine count for leak detection\nmanagedStream pairs the SSE body channel with a done channel that the\nfasthttp response writer owns. The producer cannot rely on the request\ncontext alone: fasthttp's RequestCtx.Done() returns the server-shutdown\nchannel (server.go: ctx.s.done) and never fires on client disconnect —\nwithout the writer-owned done channel, every aborted SSE request leaked\nthe producer goroutine and its upstream subscription until server\nshutdown (S-19).",
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 441,
+        "startLine": 448,
         "startCol": 3,
-        "endLine": 474,
+        "endLine": 481,
         "endCol": 3
       },
       "hash": "8a3de110cd72163f"
@@ -1580,9 +1580,9 @@
       "body": "once a client is created, it blocks the process from exiting, while this is\nfine in the browser, on node it means that applications will suspend\nindefinitely after completing it's main routine.\nWe should figure out where the hold up is to either eliminate it or provide\nmanual controls such as HestiaClient.release() or HestiaClient.close()\nKey areas to check are the notification streams, keep alive connections or\nheartbeats;\n\nResolved 2026-11-28: HestiaClient.close() now unsubscribes the identity\nwatcher, stops the heartbeat, closes the auth BroadcastChannel, calls\ntransport.close() (which aborts tracked SSE streams) and disposes the\nstore/persistence. Idempotent; MockHestia.destroy() uses it too.",
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 54,
+        "startLine": 61,
         "startCol": 3,
-        "endLine": 68,
+        "endLine": 75,
         "endCol": 3
       },
       "hash": "cacf524895c9c012"
@@ -1597,7 +1597,7 @@
         "refactor"
       ],
       "title": "Split module.go into focused files",
-      "body": "module.go currently contains 4 unrelated concerns in 175 lines:\n- Input, ArgumentDefinition (message input schema)\n- Module interface (lifecycle)\n- Capability, MessageRegistration (message registration)\n\nA human looking for Input would guess input.go, not module.go.\nThis hurts discoverability and increases modification risk.\n\nResolution:\n1. Create input.go with Input, ArgumentDefinition, and their methods\n2. Keep module.go with Module interface only\n3. Create registration.go with Capability and MessageRegistration\n\nFiles affected:\n- core/abstract/module.go (split into 3 files)\n- All files importing these types (no code changes needed, just file moves)\n",
+      "body": "module.go currently contains 4 unrelated concerns in 175 lines:\n- Input, ArgumentDefinition (message input schema)\n- Module interface (lifecycle)\n- Capability, MessageRegistration (message registration)\n\nA human looking for Input would guess input.go, not module.go.\nThis hurts discoverability and increases modification risk.\n\nResolution:\n1. Create input.go with Input, ArgumentDefinition, and their methods\n2. Keep module.go with Module interface only\n3. Create registration.go with Capability and MessageRegistration\n\nFiles affected:\n- core/abstract/module.go (split into 3 files)\n- All files importing these types (no code changes needed, just file moves)",
       "location": {
         "file": "core/abstract/module.go",
         "startLine": 0,
@@ -1605,7 +1605,7 @@
         "endLine": 20,
         "endCol": 3
       },
-      "hash": "a67ea43c36a4d75c"
+      "hash": "a97538b8f8a884d1"
     },
     "org-20260821-002": {
       "id": "org-20260821-002",
@@ -1617,7 +1617,7 @@
         "refactor"
       ],
       "title": "Split result.go into verb.go and result.go",
-      "body": "result.go contains 3 unrelated concerns in 136 lines:\n- Verb type and constants (message intent)\n- ResultKind type and constants (response type)\n- Result struct and Page (response envelope)\n\nA human looking for Verb would guess verb.go, not result.go.\nVerb is used by MessageRegistration and annotate package independently\nof Result.\n\nResolution:\n1. Create verb.go with Verb type, constants, String(), MarshalJSON, UnmarshalJSON\n2. Keep result.go with ResultKind, Result, Page, and releaseDocs\n\nFiles affected:\n- core/abstract/result.go (split into 2 files)\n- core/hestia/annotate/annotate.go (imports Verb)\n",
+      "body": "result.go contains 3 unrelated concerns in 136 lines:\n- Verb type and constants (message intent)\n- ResultKind type and constants (response type)\n- Result struct and Page (response envelope)\n\nA human looking for Verb would guess verb.go, not result.go.\nVerb is used by MessageRegistration and annotate package independently\nof Result.\n\nResolution:\n1. Create verb.go with Verb type, constants, String(), MarshalJSON, UnmarshalJSON\n2. Keep result.go with ResultKind, Result, Page, and releaseDocs\n\nFiles affected:\n- core/abstract/result.go (split into 2 files)\n- core/hestia/annotate/annotate.go (imports Verb)",
       "location": {
         "file": "core/abstract/result.go",
         "startLine": 0,
@@ -1625,7 +1625,7 @@
         "endLine": 20,
         "endCol": 3
       },
-      "hash": "0ddc08c9726c4fb3"
+      "hash": "d6ed9d034a320bed"
     },
     "org-20260821-003": {
       "id": "org-20260821-003",
@@ -1657,7 +1657,7 @@
         "refactor"
       ],
       "title": "Consolidate env.go into config.go",
-      "body": "env.go (243 lines) and config.go (321 lines) have near-identical env loading.\nBoth LoadConfig and ApplyEnvOverrides read the same env vars independently.\nThis is #arch-20260821-001's root cause.\n\nResolution:\n1. Merge ApplyEnvOverrides into LoadConfig as a single canonical function\n2. Move SelfUpdateConfig, CookieConfig to types.go\n3. Move providerFromEnv, parseRSAPublicKey to config.go (they're config loading)\n4. Delete env.go entirely\n\nThis eliminates the duplication and makes config.go the single source of\ntruth for all configuration loading.\n\nFiles affected:\n- core/runtime/env.go (delete)\n- core/runtime/config.go (absorb env.go contents)\n- core/hestia.go (calls ApplyEnvOverrides - update to use LoadConfig)\n",
+      "body": "env.go (243 lines) and config.go (321 lines) have near-identical env loading.\nBoth LoadConfig and ApplyEnvOverrides read the same env vars independently.\nThis is #arch-20260821-001's root cause.\n\nResolution:\n1. Merge ApplyEnvOverrides into LoadConfig as a single canonical function\n2. Move SelfUpdateConfig, CookieConfig to types.go\n3. Move providerFromEnv, parseRSAPublicKey to config.go (they're config loading)\n4. Delete env.go entirely\n\nThis eliminates the duplication and makes config.go the single source of\ntruth for all configuration loading.\n\nFiles affected:\n- core/runtime/env.go (delete)\n- core/runtime/config.go (absorb env.go contents)\n- core/hestia.go (calls ApplyEnvOverrides - update to use LoadConfig)",
       "location": {
         "file": "core/runtime/env.go",
         "startLine": 0,
@@ -1665,7 +1665,7 @@
         "endLine": 21,
         "endCol": 3
       },
-      "hash": "3d1710d9e213e49a"
+      "hash": "3e80c377d072de5a"
     },
     "perf-20260821-001": {
       "id": "perf-20260821-001",
@@ -1677,7 +1677,7 @@
         "struct-packing"
       ],
       "title": "Request struct has poor field ordering",
-      "body": "Request struct (line 9) has suboptimal field ordering for memory alignment:\n\nCurrent layout (64-bit):\n- Operation: string (16 bytes)\n- Body: []byte (24 bytes)\n- PathParams: map (8 bytes)\n- Query: map (8 bytes)\n- Headers: map (8 bytes)\n- Cookies: map (8 bytes)\n- ClientIP: string (16 bytes)\n- UserAgent: string (16 bytes)\n- RequestID: string (16 bytes)\n\nTotal: ~120 bytes with possible padding\n\nBetter ordering (group by size):\n- Body: []byte (24 bytes)\n- Operation: string (16 bytes)\n- ClientIP: string (16 bytes)\n- UserAgent: string (16 bytes)\n- RequestID: string (16 bytes)\n- PathParams: map (8 bytes)\n- Query: map (8 bytes)\n- Headers: map (8 bytes)\n- Cookies: map (8 bytes)\n\nFor IoT/HFT: Every byte matters on memory-constrained devices.\nThis struct is created for every HTTP request.\n\nResolution: Reorder fields to minimize padding. Consider using a pool\nfor Request objects to reduce allocations.\n",
+      "body": "Request struct (line 9) has suboptimal field ordering for memory alignment:\n\nCurrent layout (64-bit):\n- Operation: string (16 bytes)\n- Body: []byte (24 bytes)\n- PathParams: map (8 bytes)\n- Query: map (8 bytes)\n- Headers: map (8 bytes)\n- Cookies: map (8 bytes)\n- ClientIP: string (16 bytes)\n- UserAgent: string (16 bytes)\n- RequestID: string (16 bytes)\n\nTotal: ~120 bytes with possible padding\n\nBetter ordering (group by size):\n- Body: []byte (24 bytes)\n- Operation: string (16 bytes)\n- ClientIP: string (16 bytes)\n- UserAgent: string (16 bytes)\n- RequestID: string (16 bytes)\n- PathParams: map (8 bytes)\n- Query: map (8 bytes)\n- Headers: map (8 bytes)\n- Cookies: map (8 bytes)\n\nFor IoT/HFT: Every byte matters on memory-constrained devices.\nThis struct is created for every HTTP request.\n\nResolution: Reorder fields to minimize padding. Consider using a pool\nfor Request objects to reduce allocations.",
       "location": {
         "file": "core/abstract/transport.go",
         "startLine": 9,
@@ -1685,7 +1685,7 @@
         "endLine": 44,
         "endCol": 3
       },
-      "hash": "aa65397ebe1408f5"
+      "hash": "a075b6984f481bdd"
     },
     "perf-20260821-002": {
       "id": "perf-20260821-002",
@@ -1697,7 +1697,7 @@
         "struct-packing"
       ],
       "title": "Response struct has mixed pointer/value types",
-      "body": "Response struct (line 42) mixes pointer and value types inefficiently:\n\n- Status: int (8 bytes)\n- Headers: map (8 bytes)\n- Body: any (16 bytes - interface)\n- Cookies: []Cookie (24 bytes - slice)\n- Page: *query.PaginationInfo (8 bytes - pointer)\n- Metadata: map (8 bytes)\n\nThe Body field is an interface, which means it can hold any type.\nThis causes boxing/unboxing overhead and prevents compiler optimizations.\n\nFor IoT/HFT: Interface types cause GC pressure and prevent inlining.\n\nResolution:\n1. Consider using concrete types instead of interface{} for Body\n2. Group pointer types together to minimize padding\n3. Consider using a pool for Response objects\n",
+      "body": "Response struct (line 42) mixes pointer and value types inefficiently:\n\n- Status: int (8 bytes)\n- Headers: map (8 bytes)\n- Body: any (16 bytes - interface)\n- Cookies: []Cookie (24 bytes - slice)\n- Page: *query.PaginationInfo (8 bytes - pointer)\n- Metadata: map (8 bytes)\n\nThe Body field is an interface, which means it can hold any type.\nThis causes boxing/unboxing overhead and prevents compiler optimizations.\n\nFor IoT/HFT: Interface types cause GC pressure and prevent inlining.\n\nResolution:\n1. Consider using concrete types instead of interface{} for Body\n2. Group pointer types together to minimize padding\n3. Consider using a pool for Response objects",
       "location": {
         "file": "core/abstract/transport.go",
         "startLine": 97,
@@ -1705,7 +1705,7 @@
         "endLine": 119,
         "endCol": 3
       },
-      "hash": "3d07b605c080ea99"
+      "hash": "2bfe49e514c4d550"
     },
     "perf-20260821-003": {
       "id": "perf-20260821-003",
@@ -1717,7 +1717,7 @@
         "struct-packing"
       ],
       "title": "trieNode uses slice for children",
-      "body": "trieNode struct (line 8) uses a slice for children:\n\n- segment: string (16 bytes)\n- children: []*trieNode (24 bytes - slice)\n- paramChild: *trieNode (8 bytes)\n- paramName: string (16 bytes)\n- handlers: map (8 bytes)\n\nMost trie nodes have 1-2 children. Using a slice causes:\n1. Heap allocation for the slice header\n2. Indirection for each child access\n3. GC pressure from small allocations\n\nFor IoT/HFT: Route lookup is on the hot path for every request.\n\nResolution:\n1. Use [2]*trieNode for small child counts with fallback to slice\n2. Or use a fixed-size array with linear search for 1-2 children\n3. Consider embedding the first child inline\n",
+      "body": "trieNode struct (line 8) uses a slice for children:\n\n- segment: string (16 bytes)\n- children: []*trieNode (24 bytes - slice)\n- paramChild: *trieNode (8 bytes)\n- paramName: string (16 bytes)\n- handlers: map (8 bytes)\n\nMost trie nodes have 1-2 children. Using a slice causes:\n1. Heap allocation for the slice header\n2. Indirection for each child access\n3. GC pressure from small allocations\n\nFor IoT/HFT: Route lookup is on the hot path for every request.\n\nResolution:\n1. Use [2]*trieNode for small child counts with fallback to slice\n2. Or use a fixed-size array with linear search for 1-2 children\n3. Consider embedding the first child inline",
       "location": {
         "file": "core/interface/http/router.go",
         "startLine": 7,
@@ -1725,7 +1725,7 @@
         "endLine": 30,
         "endCol": 3
       },
-      "hash": "3682253a443419e6"
+      "hash": "7a64d9b28210e18c"
     },
     "perf-20260821-004": {
       "id": "perf-20260821-004",
@@ -1799,9 +1799,9 @@
       ],
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 632,
+        "startLine": 666,
         "startCol": 3,
-        "endLine": 639,
+        "endLine": 673,
         "endCol": 3
       },
       "hash": "071cefb3f8364606"
@@ -1852,7 +1852,7 @@
         "errors"
       ],
       "title": "Use SystemError for handler dispatch errors",
-      "body": "but the review guide recommends using common.SystemError for consistency with\nthe rest of the codebase (see core/runtime/errors.go).\n\nConsider using ErrNotFound and ErrValidation/ErrAccessDenied with WithOperation\nfor better error classification and client-facing error codes.\n\nSend accepts the message for asynchronous execution: the handler runs on a\ndedicated goroutine and onComplete is invoked exactly once with its outcome.\nHandler panics are recovered here and delivered as *PanicError, so no link\nin the chain needs its own recovery wrapper.\n",
+      "body": "LocalDispatcher.Send uses fmt.Errorf for handler-not-found and disabled errors,\nbut the review guide recommends using common.SystemError for consistency with\nthe rest of the codebase (see core/runtime/errors.go).\n\nConsider using ErrNotFound and ErrValidation/ErrAccessDenied with WithOperation\nfor better error classification and client-facing error codes.\n\nSend accepts the message for asynchronous execution: the handler runs on a\ndedicated goroutine and onComplete is invoked exactly once with its outcome.\nHandler panics are recovered here and delivered as *PanicError, so no link\nin the chain needs its own recovery wrapper.",
       "location": {
         "file": "core/runtime/local-dispatcher.go",
         "startLine": 81,
@@ -1860,7 +1860,7 @@
         "endLine": 95,
         "endCol": 3
       },
-      "hash": "6438b065bc37909f"
+      "hash": "c5b849732acbb494"
     },
     "review-20260821-002": {
       "id": "review-20260821-002",
@@ -1872,7 +1872,7 @@
         "errors"
       ],
       "title": "Use SystemError for duplicate handler registration",
-      "body": "ErrAlreadyExists (or a similar SystemError) instead of fmt.Errorf for\nconsistent error handling across the codebase.\n",
+      "body": "The error returned when a handler is already registered should use\nErrAlreadyExists (or a similar SystemError) instead of fmt.Errorf for\nconsistent error handling across the codebase.",
       "location": {
         "file": "core/runtime/local-dispatcher.go",
         "startLine": 153,
@@ -1880,7 +1880,7 @@
         "endLine": 159,
         "endCol": 3
       },
-      "hash": "6291f50679e5ab06"
+      "hash": "b1e33bb6000b9b9c"
     },
     "review-20260821-005": {
       "id": "review-20260821-005",
@@ -1892,7 +1892,7 @@
         "maintainability"
       ],
       "title": "Extract email templates to separate files",
-      "body": "This makes it difficult to maintain, test, and internationalize.\n\nConsider:\n1. Moving templates to a templates/ directory with .html files\n2. Using Go's html/template package for rendering\n3. Supporting i18n for different locales\n4. Making the template configurable per deployment\n",
+      "body": "The HTML template in SendPasswordReset is hardcoded as a string literal.\nThis makes it difficult to maintain, test, and internationalize.\n\nConsider:\n1. Moving templates to a templates/ directory with .html files\n2. Using Go's html/template package for rendering\n3. Supporting i18n for different locales\n4. Making the template configurable per deployment",
       "location": {
         "file": "core/runtime/mailer.go",
         "startLine": 106,
@@ -1900,7 +1900,7 @@
         "endLine": 117,
         "endCol": 3
       },
-      "hash": "56fd1096957dbeb7"
+      "hash": "eef2b9cd0623eac8"
     },
     "review-20260821-006": {
       "id": "review-20260821-006",
@@ -1912,7 +1912,7 @@
         "security"
       ],
       "title": "Deeply nested identity property access",
-      "body": "(ident.Properties.(map[string]any) then props[\"operations\"]). This pattern is\nrepeated in several places (rate-limit.go, throttle.go, access-log-dispatcher.go).\nFixed: replaced deeply nested identity access with GetIdentityProperty[T] helper calls.\n\nConsider extracting a helper function like `GetIdentityProperty[T](ctx, key)` or\ndefining a typed IdentityProperties struct to reduce duplication and improve type safety.\n",
+      "body": "The code accesses iam.Identity.Properties through multiple nested type assertions\n(ident.Properties.(map[string]any) then props[\"operations\"]). This pattern is\nrepeated in several places (rate-limit.go, throttle.go, access-log-dispatcher.go).\nFixed: replaced deeply nested identity access with GetIdentityProperty[T] helper calls.\n\nConsider extracting a helper function like `GetIdentityProperty[T](ctx, key)` or\ndefining a typed IdentityProperties struct to reduce duplication and improve type safety.",
       "location": {
         "file": "core/runtime/secure-dispatcher.go",
         "startLine": 63,
@@ -1920,7 +1920,7 @@
         "endLine": 73,
         "endCol": 3
       },
-      "hash": "41d15442077974a1"
+      "hash": "1fb7706e418813b9"
     },
     "review-20260821-007": {
       "id": "review-20260821-007",
@@ -1932,7 +1932,7 @@
         "consolidation"
       ],
       "title": "Duplicate identity property extraction",
-      "body": "nested type assertion pattern found in extractUserID (rate-limit.go),\nextractAPIKeyID (rate-limit.go), and deriveActorType (access-log-dispatcher.go).\nFixed: consolidated duplicate identity extraction into GetUserID, GetTokenID helpers in runtime/identity.go.\n\nConsider consolidating these into a single helper function in a shared package\n(e.g., runtime/identity) to reduce duplication and ensure consistent behavior.\n",
+      "body": "isAnonymous extracts user_id from iam.Identity.Properties using the same\nnested type assertion pattern found in extractUserID (rate-limit.go),\nextractAPIKeyID (rate-limit.go), and deriveActorType (access-log-dispatcher.go).\nFixed: consolidated duplicate identity extraction into GetUserID, GetTokenID helpers in runtime/identity.go.\n\nConsider consolidating these into a single helper function in a shared package\n(e.g., runtime/identity) to reduce duplication and ensure consistent behavior.",
       "location": {
         "file": "core/runtime/secure-dispatcher.go",
         "startLine": 149,
@@ -1940,7 +1940,7 @@
         "endLine": 159,
         "endCol": 3
       },
-      "hash": "ffa71cc13fa2cc7f"
+      "hash": "d908b1b35e6974cc"
     },
     "review-20260821-009": {
       "id": "review-20260821-009",
@@ -1952,7 +1952,7 @@
         "concurrency"
       ],
       "title": "Race condition in AuditBuffer circuit breaker",
-      "body": "to true in the default branch without holding the mutex consistently. While\nthe current code does acquire the mutex before setting b.failed, the check\nand the wg.Add(1) are not atomic — a concurrent Close() could interleave.\n\nAdditionally, the circuit breaker is only reset on successful persist in\nflushLoop, but if the buffer is full and the circuit opens, entries are\ndropped permanently until a successful persist occurs. Consider adding a\ntimeout-based circuit breaker reset or a maximum drop count before recovery.\n",
+      "body": "The Write method reads b.failed under mutex, but the circuit breaker is set\nto true in the default branch without holding the mutex consistently. While\nthe current code does acquire the mutex before setting b.failed, the check\nand the wg.Add(1) are not atomic — a concurrent Close() could interleave.\n\nAdditionally, the circuit breaker is only reset on successful persist in\nflushLoop, but if the buffer is full and the circuit opens, entries are\ndropped permanently until a successful persist occurs. Consider adding a\ntimeout-based circuit breaker reset or a maximum drop count before recovery.",
       "location": {
         "file": "core/runtime/audit_buffer.go",
         "startLine": 94,
@@ -1960,7 +1960,7 @@
         "endLine": 106,
         "endCol": 3
       },
-      "hash": "2ebad7f25be0e2f6"
+      "hash": "d5949fac92accf04"
     },
     "review-20260821-018": {
       "id": "review-20260821-018",
@@ -1972,7 +1972,7 @@
         "concurrency"
       ],
       "title": "Potential deadlock in evictStale",
-      "body": "methods acquire bucket.mu first (e.g., CheckAndConsume, Increment). This\nlock ordering inconsistency could lead to deadlocks if concurrent operations\nare happening.\n\nConsider using a consistent lock ordering throughout, or using a different\neviction strategy that doesn't require holding both locks simultaneously.\n",
+      "body": "The evictStale method acquires shard.mu and then bucket.mu, while other\nmethods acquire bucket.mu first (e.g., CheckAndConsume, Increment). This\nlock ordering inconsistency could lead to deadlocks if concurrent operations\nare happening.\n\nConsider using a consistent lock ordering throughout, or using a different\neviction strategy that doesn't require holding both locks simultaneously.",
       "location": {
         "file": "core/runtime/ratestore/inmemory.go",
         "startLine": 178,
@@ -1980,7 +1980,7 @@
         "endLine": 188,
         "endCol": 3
       },
-      "hash": "f0835d4b53bc33df"
+      "hash": "d3cd4849ce9ba495"
     },
     "review-20260821-020": {
       "id": "review-20260821-020",
@@ -1992,7 +1992,7 @@
         "design"
       ],
       "title": "Abstraction leak in Input struct",
-      "body": "binding) flagged \"THIS IS AN ABSTRACTION LEAK\". It has been removed:\ntransport-context fields are now declared in the input schema itself under\na \"context\" root section (`input:\"context.session_id\"` tags); the HTTP\ninterface lifts matching headers into them deterministically. The\ndeprecated Arguments/Modifiers/Payload fields have been removed too —\nArguments(), Modifiers() and Payload() always derived from the schema.\nResolved in two steps. (1) HeaderFields — the flagged abstraction leak — was removed: transport-context bindings are declared by the input schema itself under a context root section (input:\"context.session_id\" tags); the HTTP interface derives header names deterministically (standard spelling first, then X-prefixed custom form, case-insensitive) and lifts them into the document's context section. The header_fields annotation attribute is removed and now fails codegen loudly. (2) The deprecated Arguments/Modifiers/Payload fields are deleted; Args(), Mods() and PayloadType() always derived from the schema, so the only production caller on the raw field (wails DeriveRoute) moved to Args(). Input is now just Schema + ResourceIDField. Streaming (2026-08-31) re-added one orthogonal flag: Streaming marks operations whose input arrives as a document stream (NDJSON body), independent of Verb — a bulk import is Create + Streaming.\n",
+      "body": "The Input struct contained a HeaderFields map (an HTTP header → field\nbinding) flagged \"THIS IS AN ABSTRACTION LEAK\". It has been removed:\ntransport-context fields are now declared in the input schema itself under\na \"context\" root section (`input:\"context.session_id\"` tags); the HTTP\ninterface lifts matching headers into them deterministically. The\ndeprecated Arguments/Modifiers/Payload fields have been removed too —\nArguments(), Modifiers() and Payload() always derived from the schema.\nResolved in two steps. (1) HeaderFields — the flagged abstraction leak — was removed: transport-context bindings are declared by the input schema itself under a context root section (input:\"context.session_id\" tags); the HTTP interface derives header names deterministically (standard spelling first, then X-prefixed custom form, case-insensitive) and lifts them into the document's context section. The header_fields annotation attribute is removed and now fails codegen loudly. (2) The deprecated Arguments/Modifiers/Payload fields are deleted; Args(), Mods() and PayloadType() always derived from the schema, so the only production caller on the raw field (wails DeriveRoute) moved to Args(). Input is now just Schema + ResourceIDField. Streaming (2026-08-31) re-added one orthogonal flag: Streaming marks operations whose input arrives as a document stream (NDJSON body), independent of Verb — a bulk import is Create + Streaming.",
       "location": {
         "file": "core/abstract/module.go",
         "startLine": 40,
@@ -2000,7 +2000,7 @@
         "endLine": 51,
         "endCol": 3
       },
-      "hash": "0c3a42a36123918e"
+      "hash": "d450821ff0c8cc05"
     },
     "review2-20260821-001": {
       "id": "review2-20260821-001",
@@ -2041,9 +2041,9 @@
       ],
       "location": {
         "file": "utils/wails/dispatch.go",
-        "startLine": 245,
+        "startLine": 551,
         "startCol": 3,
-        "endLine": 253,
+        "endLine": 559,
         "endCol": 3
       },
       "hash": "8a4bd8d7adfef603"
@@ -2124,7 +2124,7 @@
         "auth"
       ],
       "title": "No rate limiting on authentication attempts",
-      "body": "Resolved (S-3, security batch 1): authMiddleware throttles unauthenticated\nauthentication attempts per source IP through authRateLimiter (a shared\nratestore) via CheckAndConsume with authRateLimitBurst/authRateLimitPeriod\nbefore any credential validation runs; once the bucket is empty the\nrequest is rejected with 429. The gate covers the credential-carrying\nmessages listed in authRateLimitedMessages (login, elevate, confirm, ...).\nThe per-operation RateLimitPolicy on the dispatch path remains the second\nlayer (see the ratelimit dispatcher link).\n",
+      "body": "Resolved (S-3, security batch 1): authMiddleware throttles unauthenticated\nauthentication attempts per source IP through authRateLimiter (a shared\nratestore) via CheckAndConsume with authRateLimitBurst/authRateLimitPeriod\nbefore any credential validation runs; once the bucket is empty the\nrequest is rejected with 429. The gate covers the credential-carrying\nmessages listed in authRateLimitedMessages (login, elevate, confirm, ...).\nThe per-operation RateLimitPolicy on the dispatch path remains the second\nlayer (see the ratelimit dispatcher link).",
       "location": {
         "file": "core/interface/http/middleware.go",
         "startLine": 26,
@@ -2132,7 +2132,7 @@
         "endLine": 38,
         "endCol": 3
       },
-      "hash": "dfa461c223a58955"
+      "hash": "aef702cc1b869379"
     },
     "so98l5": {
       "id": "so98l5",
@@ -2181,7 +2181,7 @@
         "anansi"
       ],
       "title": "hestia cannot embed the anansi CLI because its logic is unimportable",
-      "body": "anansi's commands live in go-anansi cmd/anansi/main.go (package main) and cmd/anansi/internal (schema new/normalize, migrate generate/squash, codegen golang/typescript/faker, scaffold, agents). Go forbids importing either from another module, so hestia can only call the public libraries it already uses (codegen/golang). Every other step is a separate binary: README and skills/SKILL.md tell users to run `anansi migrate generate --dry-run`, `anansi migrate generate` and `anansi codegen golang` by hand, then hestia's own generators (#tool-20261029-002).\nVersion drift: go.mod pins go-anansi v8.10.1 (latest tag is v8.10.2) while the CLI is installed independently, and the migration and model output depends on the CLI version that happened to run.\nEnd state: in go-anansi, move command construction out of main/internal into an importable package (for example .../cli returning the schema, migrate, codegen and agents cobra commands, taking the config location and writers), keep cmd/anansi as a thin main, and mount them in hestia (hestia schema|migrate|codegen|agents) so the binary is version-locked to go.mod. The logic already depends only on public packages (core/schema/definition, core/data, codegen/*, skills/anansi).\nInterim, no upstream change (not exercised): add `tool github.com/asaidimu/go-anansi/v8/cmd/anansi` to go.mod (this module is on Go 1.27) and make a hestia passthrough run `go tool anansi`. Do not exec whatever `anansi` is on PATH.\nSkills: `hestia agents` should install both the hestia and anansi skills; skills/SKILL.md currently says \"see the anansi skill\". Follow-ups: #tool-20261029-003 and #tool-20261029-004.\n",
+      "body": "anansi's commands live in go-anansi cmd/anansi/main.go (package main) and cmd/anansi/internal (schema new/normalize, migrate generate/squash, codegen golang/typescript/faker, scaffold, agents). Go forbids importing either from another module, so hestia can only call the public libraries it already uses (codegen/golang). Every other step is a separate binary: README and skills/SKILL.md tell users to run `anansi migrate generate --dry-run`, `anansi migrate generate` and `anansi codegen golang` by hand, then hestia's own generators (#tool-20261029-002).\nVersion drift: go.mod pins go-anansi v8.10.3 while the CLI is installed independently and moves on its own (v8.11.0 when this was checked), and the migration and model output depends on the CLI version that happened to run.\nEnd state: in go-anansi, move command construction out of main/internal into an importable package (for example .../cli returning the schema, migrate, codegen and agents cobra commands, taking the config location and writers), keep cmd/anansi as a thin main, and mount them in hestia (hestia schema|migrate|codegen|agents) so the binary is version-locked to go.mod. The logic already depends only on public packages (core/schema/definition, core/data, codegen/*, skills/anansi).\nInterim, no upstream change (not exercised): add `tool github.com/asaidimu/go-anansi/v8/cmd/anansi` to go.mod (this module is on Go 1.27) and make a hestia passthrough run `go tool anansi`. Do not exec whatever `anansi` is on PATH.\nSkills: `hestia agents` should install both the hestia and anansi skills; skills/SKILL.md currently says \"see the anansi skill\". Follow-ups: #tool-20261029-003 and #tool-20261029-004.\nStatus: the upstream half is written but not yet released. A go-anansi change, \"feat(cli): export the anansi CLI as an importable package\", adds the public package github.com/asaidimu/go-anansi/v8/cli (Commands, NewRootCommand, Options{Version, Release, Config}, ResolveConfig, DefaultConfig, GenerateMigrations, GenerateGo, GenerateTypeScript) and moves the implementation to cli/internal/schemagen. A separate consumer module that imports only that package builds and runs the migrate and codegen commands. Remaining here: once a go-anansi release contains it, bump go.mod, mount the commands (for example as `hestia db ...`) and supply Options.Config.\nCaveats found while building it (go-anansi notes cli-20261203-001 to -003): config-relative paths resolve against the working directory, not the config file's directory, so mounted commands must run from the project root; the Run* functions print straight to stdout and stderr; scaffold falls back to v8.4.7 when the release is unknown.",
       "authors": [
         "claude"
       ],
@@ -2194,10 +2194,10 @@
         "file": "cmd/hestia/main.go",
         "startLine": 10,
         "startCol": 3,
-        "endLine": 22,
+        "endLine": 24,
         "endCol": 3
       },
-      "hash": "37e940d431e29185"
+      "hash": "f843b65c1b0fdc6e"
     },
     "tool-20261029-002": {
       "id": "tool-20261029-002",
@@ -2236,7 +2236,7 @@
         "codegen"
       ],
       "title": "service new and anansi codegen write the same *.model.go with different options",
-      "body": "generateModel (used by `service new --model`) builds golang.GeneratorConfig from fixed values: PackageName \"model\", NameRules ^_(.+)_$ -\u003e System (hestia's own convention for _user_-style system schemas), DefaultTagConfig, no Mode and no ScopedPackages. `anansi codegen golang` (RunGoGen) reads tags, scoped, name_rules and mode from anansi.json, derives the package name from the directory, and writes the same \u003cschema\u003e.model.go next to the schema.\nWith a non-default anansi.json the next codegen run rewrites what service new produced (churn, possibly different type names), and user projects inherit the System rule meant for hestia's own schemas. Fix: one entry point (the embedded codegen, #tool-20261029-001) driven by the project's config (#tool-20261029-006); service new should call it for just that schema.\n",
+      "body": "generateModel (used by `service new --model`) builds golang.GeneratorConfig from fixed values: PackageName \"model\", NameRules ^_(.+)_$ -\u003e System (hestia's own convention for _user_-style system schemas), DefaultTagConfig, no Mode and no ScopedPackages. `anansi codegen golang` (RunGoGen) reads tags, scoped, name_rules and mode from anansi.json, derives the package name from the directory, and writes the same \u003cschema\u003e.model.go next to the schema.\nWith a non-default anansi.json the next codegen run rewrites what service new produced (churn, possibly different type names), and user projects inherit the System rule meant for hestia's own schemas. Fix: one entry point (the embedded codegen, #tool-20261029-001) driven by the project's config (#tool-20261029-006); service new should call it for just that schema.\nOnce the go-anansi cli package is released it offers cli.GenerateGo(cfg, dryRun, globs...) as that single entry point.",
       "authors": [
         "claude"
       ],
@@ -2248,10 +2248,10 @@
         "file": "cmd/hestia/core/service.go",
         "startLine": 210,
         "startCol": 3,
-        "endLine": 218,
+        "endLine": 219,
         "endCol": 3
       },
-      "hash": "4ed2f37cf5d6a697"
+      "hash": "cad62f0ad4bd8b4a"
     },
     "tool-20261029-004": {
       "id": "tool-20261029-004",
@@ -2263,7 +2263,7 @@
         "scaffold"
       ],
       "title": "init does not make the project anansi-ready",
-      "body": "init writes main.go, the Makefile, .env, .gitignore and hestia.json, but no anansi.json, schemas directory or lockfile. A fresh project cannot run migrate or codegen until the user runs `anansi scaffold --existing` separately, and anansi's default glob would not match hestia's core_dir/modules_dir layout.\nFix: once scaffold is importable (#tool-20261029-001), have init create anansi.json non-destructively, with the glob derived from core_dir and modules_dir, and add sync/check targets to the generated Makefile. Config overlap is #tool-20261029-006.\n",
+      "body": "init writes main.go, the Makefile, .env, .gitignore and hestia.json, but no anansi.json, schemas directory or lockfile. A fresh project cannot run migrate or codegen until the user runs `anansi scaffold --existing` separately, and anansi's default glob would not match hestia's core_dir/modules_dir layout.\nFix: once scaffold is importable (#tool-20261029-001), have init create anansi.json non-destructively, with the glob derived from core_dir and modules_dir, and add sync/check targets to the generated Makefile. Config overlap is #tool-20261029-006.\nOnce released, the go-anansi cli package's `scaffold` command (--existing --no-interactive, with --schemas-dir, --migrations-dir and --lockfile) creates anansi.json, the schemas and migrations directories and the lockfile for an existing module, so init can call it with hestia's directories instead of reimplementing it. Its glob comes from a single schemas directory, so core_dir and modules_dir still need a glob that covers both.",
       "authors": [
         "claude"
       ],
@@ -2275,10 +2275,10 @@
         "file": "cmd/hestia/core/init.go",
         "startLine": 12,
         "startCol": 3,
-        "endLine": 20,
+        "endLine": 21,
         "endCol": 3
       },
-      "hash": "38c46da5cb5a5297"
+      "hash": "9c0fa03582fe8624"
     },
     "tool-20261029-005": {
       "id": "tool-20261029-005",
@@ -2316,7 +2316,7 @@
         "config"
       ],
       "title": "Two config files describe overlapping layout and nothing checks they agree",
-      "body": "hestia.json (module, core_dir, modules_dir, autogen, commands) and anansi.json (schema.glob, lockfile, migrations_dir, tsgen.out, gogen, metadata) both encode where things live, for example whether the schema glob covers core_dir and modules_dir, and where migrations go (#tool-20261029-005).\nOptions: keep both files but derive anansi defaults from hestia.json when keys are absent and report disagreement; or accept an \"anansi\" section in hestia.json while still honouring anansi.json for standalone use (precedence: explicit anansi.json, then the hestia.json section, then derived defaults). Avoid a third file or flag-only configuration. Depends on the embedding in #tool-20261029-001.\n",
+      "body": "hestia.json (module, core_dir, modules_dir, autogen, commands) and anansi.json (schema.glob, lockfile, migrations_dir, tsgen.out, gogen, metadata) both encode where things live, for example whether the schema glob covers core_dir and modules_dir, and where migrations go (#tool-20261029-005).\nOptions: keep both files but derive anansi defaults from hestia.json when keys are absent and report disagreement; or accept an \"anansi\" section in hestia.json while still honouring anansi.json for standalone use (precedence: explicit anansi.json, then the hestia.json section, then derived defaults). Avoid a third file or flag-only configuration. Depends on the embedding in #tool-20261029-001.\nOnce released, cli.Options.Config in the go-anansi cli package lets hestia supply the anansi settings from hestia.json directly, so the embedded commands need no anansi.json; the file stays for standalone anansi use.",
       "authors": [
         "claude"
       ],
@@ -2328,10 +2328,10 @@
         "file": "cmd/hestia/core/config.go",
         "startLine": 9,
         "startCol": 3,
-        "endLine": 17,
+        "endLine": 18,
         "endCol": 3
       },
-      "hash": "1fd6758fc4ec972f"
+      "hash": "9554c2f6130e943e"
     },
     "update-hash-verify": {
       "id": "update-hash-verify",
@@ -2375,12 +2375,27 @@
       "body": "Opening two tabs on the same browser client causes the user to be\ndeauthenticated",
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 47,
+        "startLine": 54,
         "startCol": 3,
-        "endLine": 50,
+        "endLine": 57,
         "endCol": 3
       },
       "hash": "b15d13dce96fd4b0"
+    },
+    "xsq85p": {
+      "id": "xsq85p",
+      "category": "issue",
+      "status": "open",
+      "title": "Redundant work",
+      "body": "Somehow we have to marshal the body map back to json so that we can parse it\nproperly. Why not just pass the json through directly and avoid the\nredundancy and overhead?",
+      "location": {
+        "file": "core/system/collections/handler.go",
+        "startLine": 176,
+        "startCol": 3,
+        "endLine": 179,
+        "endCol": 3
+      },
+      "hash": "fbcb66865e09262c"
     },
     "z3g2cp": {
       "id": "z3g2cp",
@@ -2406,7 +2421,7 @@
       "hash": "46a0039f89e7b6e3"
     },
     "client/packages/core/container.ts": {
-      "hash": "3f8cc818fd9845dc",
+      "hash": "87c40e2959d918ce",
       "noteIds": [
         "auth-20261029-006",
         "auth-20261029-007",
@@ -2420,7 +2435,7 @@
       "hash": "08e68d157f760279"
     },
     "client/packages/core/core/client.ts": {
-      "hash": "f1ddd10a0bd8a5ae"
+      "hash": "65409d5ecd58aa1d"
     },
     "client/packages/core/core/collection.test.ts": {
       "hash": "7bba16ad71244ae7"
@@ -2462,16 +2477,22 @@
       "hash": "0c13e405a926bfa3"
     },
     "client/packages/core/core/wails-transport.ts": {
-      "hash": "caf8d2e4c19fc9a8"
+      "hash": "85aee7d9956ac3ea"
     },
     "client/packages/core/dist/index.cjs": {
-      "hash": "674673c21dd368dc"
+      "hash": "c61f9f83e077528f"
     },
     "client/packages/core/dist/index.mjs": {
-      "hash": "0b4c460f1cbf8634"
+      "hash": "98c9a454472b915f"
+    },
+    "client/packages/core/dist/wails.cjs": {
+      "hash": "963ed86841cd910e"
+    },
+    "client/packages/core/dist/wails.mjs": {
+      "hash": "73ca5ed9a7580f80"
     },
     "client/packages/core/index.ts": {
-      "hash": "7ffb1cfd45317d47"
+      "hash": "aa709be37f321b8a"
     },
     "client/packages/core/system/apikeys/store.test.ts": {
       "hash": "836600c3a693bcda"
@@ -2519,13 +2540,16 @@
       "hash": "caeb4c48011e740e"
     },
     "client/packages/core/system/blobs/blobs.test.ts": {
-      "hash": "27eaf170b996a8be"
+      "hash": "47a972fbb8244686"
     },
     "client/packages/core/system/blobs/compaction.test.ts": {
-      "hash": "08ab414f6c42f581"
+      "hash": "3e682f2fb642d6c6"
+    },
+    "client/packages/core/system/blobs/source.ts": {
+      "hash": "433c9052aa4908aa"
     },
     "client/packages/core/system/blobs/store.ts": {
-      "hash": "5cbd27290258db08",
+      "hash": "115432744b04aff4",
       "noteIds": [
         "blob-20261029-016",
         "blob-20261029-017",
@@ -2540,7 +2564,7 @@
       ]
     },
     "client/packages/core/system/blobs/types.ts": {
-      "hash": "5c9b7d53b58d850f",
+      "hash": "9e533cdc8ec31801",
       "noteIds": [
         "blob-20261029-026"
       ]
@@ -2657,13 +2681,19 @@
       "hash": "f1ce3df03714019d"
     },
     "client/packages/core/tests/shutdown.test.ts": {
-      "hash": "d87f0eb083c6f2ad"
+      "hash": "0eadddb9102912e0"
+    },
+    "client/packages/core/tests/wails-client.test.ts": {
+      "hash": "d42dad20a06fae68"
     },
     "client/packages/core/tests/wails-transport.test.ts": {
-      "hash": "ac16fd0788503505"
+      "hash": "3d1ce3a95fb8b180"
     },
     "client/packages/core/tsdown.config.ts": {
-      "hash": "94cedbd0237ea4bb"
+      "hash": "5dae823592df84ae"
+    },
+    "client/packages/core/tsdown.wails.config.ts": {
+      "hash": "7e69576ed8d2b543"
     },
     "client/packages/core/utils/crypto.ts": {
       "hash": "572196cac4855602"
@@ -2676,6 +2706,9 @@
     },
     "client/packages/core/vitest.config.ts": {
       "hash": "2259acbdfc5b92d2"
+    },
+    "client/packages/core/wails/index.ts": {
+      "hash": "0c54e46bbadecb12"
     },
     "client/packages/mock/.sync-package.ts": {
       "hash": "46a0039f89e7b6e3"
@@ -2903,7 +2936,7 @@
       "hash": "15e34abab0201b6e"
     },
     "cmd/hestia/core/config.go": {
-      "hash": "7e131ff5e66349e9",
+      "hash": "f53ea4417b0930ba",
       "noteIds": [
         "tool-20261029-006"
       ]
@@ -2927,7 +2960,7 @@
       ]
     },
     "cmd/hestia/core/init.go": {
-      "hash": "bde0691071483dc1",
+      "hash": "2431df9bca217022",
       "noteIds": [
         "tool-20261029-004"
       ]
@@ -2948,7 +2981,7 @@
       "hash": "1fb5bb51cd3ec45d"
     },
     "cmd/hestia/core/service.go": {
-      "hash": "39777b017c34d3f6",
+      "hash": "7d8160dc5d5f85eb",
       "noteIds": [
         "tool-20261029-003"
       ]
@@ -2960,7 +2993,7 @@
       "hash": "d59343ffdac0e198"
     },
     "cmd/hestia/main.go": {
-      "hash": "38697ff51e820eea",
+      "hash": "32f49d245b81138c",
       "noteIds": [
         "tool-20261029-001"
       ]
@@ -2974,6 +3007,9 @@
     "core/abstract/blob.go": {
       "hash": "3d004307999458d7"
     },
+    "core/abstract/blobsource.go": {
+      "hash": "098372ba0956c6b8"
+    },
     "core/abstract/claims.go": {
       "hash": "283e8b140c593d70"
     },
@@ -2986,11 +3022,17 @@
         "review2-20260821-005"
       ]
     },
+    "core/abstract/identity_style.go": {
+      "hash": "32328a00313da528"
+    },
+    "core/abstract/identity_style_test.go": {
+      "hash": "444cf2d2fb0260ab"
+    },
     "core/abstract/message.go": {
       "hash": "cee394a7aee36cf5"
     },
     "core/abstract/module.go": {
-      "hash": "8339c2e0e7d0cee7",
+      "hash": "dff13f8f9f9dc063",
       "noteIds": [
         "org-20260821-001",
         "review-20260821-020"
@@ -3006,13 +3048,13 @@
       "hash": "c3a6682d2d7ab2a7"
     },
     "core/abstract/result.go": {
-      "hash": "0aab2da9be870202",
+      "hash": "bdce1495b1e9838b",
       "noteIds": [
         "org-20260821-002"
       ]
     },
     "core/abstract/runmode.go": {
-      "hash": "74e0088f6d75e547"
+      "hash": "4608387bb4d5b8c5"
     },
     "core/abstract/runmode_test.go": {
       "hash": "85faaee187c091c3"
@@ -3021,14 +3063,14 @@
       "hash": "367ab8304294a021"
     },
     "core/abstract/transport.go": {
-      "hash": "651d50e82e3a17b0",
+      "hash": "e057d685bd4aed1c",
       "noteIds": [
         "perf-20260821-001",
         "perf-20260821-002"
       ]
     },
     "core/hestia.go": {
-      "hash": "e9324a0c09eac421"
+      "hash": "9c3e3bea754ceea0"
     },
     "core/hestia_runmode_test.go": {
       "hash": "a58e2a6116e5bbcc"
@@ -3043,7 +3085,7 @@
       "hash": "36823746aa140df5"
     },
     "core/interface/http/config.go": {
-      "hash": "b09dade6b09b403a"
+      "hash": "2a53758784654fbc"
     },
     "core/interface/http/cookie.go": {
       "hash": "9bde3d725c9d75db"
@@ -3055,7 +3097,7 @@
       "hash": "c223742ae14470a9"
     },
     "core/interface/http/doc.go": {
-      "hash": "432f8673cc21d96e",
+      "hash": "d1d624031e62897a",
       "noteIds": [
         "perf-20260821-004"
       ]
@@ -3074,14 +3116,14 @@
       "hash": "d99ac4c50978e4dd"
     },
     "core/interface/http/middleware.go": {
-      "hash": "cacb4c20a42e13f2",
+      "hash": "6379f9ded0215f34",
       "noteIds": [
         "l2z9mr",
         "sec-20260821-003"
       ]
     },
     "core/interface/http/register.go": {
-      "hash": "01ffb7d451ec8137",
+      "hash": "eec7a35fdac27d0f",
       "noteIds": [
         "blob-20261029-003",
         "mem-20260821-003",
@@ -3092,7 +3134,7 @@
       "hash": "11087c99b7c5d692"
     },
     "core/interface/http/router.go": {
-      "hash": "99faea80880f8489",
+      "hash": "aea1b1bf2c096042",
       "noteIds": [
         "perf-20260821-003"
       ]
@@ -3101,7 +3143,7 @@
       "hash": "1bc0b2ca44f779ac"
     },
     "core/interface/http/server.go": {
-      "hash": "4704e54e0d91c08d"
+      "hash": "67043389dd3bcfb9"
     },
     "core/interface/http/sse_disconnect_test.go": {
       "hash": "3e72195d90c4e579"
@@ -3110,7 +3152,7 @@
       "hash": "1ec0f70a01ba67a1"
     },
     "core/interface/http/transport_fasthttp.go": {
-      "hash": "2bdfe7f56f16542c",
+      "hash": "ddf703e3d7d9c9e0",
       "noteIds": [
         "err-20261103-1",
         "err-20261103-2",
@@ -3119,13 +3161,13 @@
       ]
     },
     "core/interface/http/transport_fasthttp_test.go": {
-      "hash": "007d83fa5f37d550"
+      "hash": "10900772f56ea433"
     },
     "core/interface/http/types.go": {
       "hash": "dc38ce022dd27c9e"
     },
     "core/internal/boot/app.go": {
-      "hash": "ab46c39df9e8adc0",
+      "hash": "32f7df15e4691068",
       "noteIds": [
         "b3muvk"
       ]
@@ -3205,6 +3247,9 @@
     "core/internal/migrations/01a22387-6c7d-75cf-85ed-772b319c3a57__notifications__major.go": {
       "hash": "243ee0c45bb90779"
     },
+    "core/internal/migrations/01a23754-3794-7023-ad5e-b03e4afecea7__sessions__major.go": {
+      "hash": "1cd4180435af11f1"
+    },
     "core/internal/migrations/metadata.go": {
       "hash": "79a8efe0c7e6789a"
     },
@@ -3212,7 +3257,7 @@
       "hash": "b5ff54e27c32f36c"
     },
     "core/internal/migrations/registry.go": {
-      "hash": "25e2d84968a8c4fe"
+      "hash": "f3afefe69a3ccbe4"
     },
     "core/internal/testutil/inputdoc.go": {
       "hash": "de71045bbc3b290f"
@@ -3245,7 +3290,7 @@
       "hash": "be1d7d0cbff97c81"
     },
     "core/runtime/audit_buffer.go": {
-      "hash": "fa0806db4626728c",
+      "hash": "24bb555b9709ffe0",
       "noteIds": [
         "arch-20260821-010",
         "bench-20260821-002",
@@ -3268,7 +3313,7 @@
       "hash": "c5bb826c4ebc4a33"
     },
     "core/runtime/chain.go": {
-      "hash": "acd9d300b437c8f3"
+      "hash": "736379c6f85046d8"
     },
     "core/runtime/chain_test.go": {
       "hash": "8e73c9ed687de77e"
@@ -3277,7 +3322,7 @@
       "hash": "7c9fb12750303012"
     },
     "core/runtime/config.go": {
-      "hash": "5cd2e4385e31e9ec",
+      "hash": "ddac631513da7525",
       "noteIds": [
         "org-20260821-003",
         "so98l5"
@@ -3285,6 +3330,9 @@
     },
     "core/runtime/config_test.go": {
       "hash": "d4626b15cf4fdcc1"
+    },
+    "core/runtime/context/blobsource.go": {
+      "hash": "cd01e72b270bf011"
     },
     "core/runtime/context/context.go": {
       "hash": "6bb87816884d471d"
@@ -3341,13 +3389,13 @@
       "hash": "0809b7d51766c4ce"
     },
     "core/runtime/dispatch/system.go": {
-      "hash": "fb096b15c107fa1c"
+      "hash": "743c98edd53dc76f"
     },
     "core/runtime/dispatch_bench_test.go": {
       "hash": "7d3c9cb464a8f0f6"
     },
     "core/runtime/env.go": {
-      "hash": "613e9bbfeaee1efa",
+      "hash": "83348d8535360993",
       "noteIds": [
         "org-20260821-004"
       ]
@@ -3358,6 +3406,9 @@
     "core/runtime/identity.go": {
       "hash": "b8c1faf455064e81"
     },
+    "core/runtime/identity_style.go": {
+      "hash": "73e63d6abaf54594"
+    },
     "core/runtime/input.go": {
       "hash": "9e87a58f3d8a1a32"
     },
@@ -3365,7 +3416,7 @@
       "hash": "b5c3e9870328e2d4"
     },
     "core/runtime/local-dispatcher.go": {
-      "hash": "4638da91e8ed635e",
+      "hash": "721679489435cf81",
       "noteIds": [
         "arch-20260821-005",
         "review-20260821-001",
@@ -3373,10 +3424,10 @@
       ]
     },
     "core/runtime/local-identity-dispatcher.go": {
-      "hash": "a7672e0609e175e1"
+      "hash": "64d30a67c83780eb"
     },
     "core/runtime/local_identity_test.go": {
-      "hash": "a019c1f51b141fc9"
+      "hash": "7b3f214d27e52f47"
     },
     "core/runtime/logsink/ring.go": {
       "hash": "f776c3f5b357db06"
@@ -3388,7 +3439,7 @@
       "hash": "fd7fe7a293e07e84"
     },
     "core/runtime/mailer.go": {
-      "hash": "76f9e652a809e259",
+      "hash": "0b4398738db84c7e",
       "noteIds": [
         "arch-20260821-009",
         "review-20260821-005"
@@ -3410,7 +3461,7 @@
       "hash": "a2db6a088334093e"
     },
     "core/runtime/notification/channel_email.go": {
-      "hash": "0ff6575165313301",
+      "hash": "cbd06c44123f8c1e",
       "noteIds": [
         "arch-20260821-008"
       ]
@@ -3440,7 +3491,7 @@
       "hash": "c6aa83e431f59eec"
     },
     "core/runtime/policytypes.go": {
-      "hash": "f2cd59be04a002b0",
+      "hash": "fda8d701614abfa9",
       "noteIds": [
         "arch-20260821-013"
       ]
@@ -3449,7 +3500,7 @@
       "hash": "7ea6bc08185a1e23"
     },
     "core/runtime/rate-limit.go": {
-      "hash": "8893d05313f9004c",
+      "hash": "4a1322a56ea3feab",
       "noteIds": [
         "arch-20260821-004"
       ]
@@ -3458,7 +3509,7 @@
       "hash": "4d9f639a3b2a7695"
     },
     "core/runtime/ratestore/inmemory.go": {
-      "hash": "2e937988dd320ff4",
+      "hash": "ac7e11f739faefa4",
       "noteIds": [
         "arch-20260821-014",
         "bench-20260821-001",
@@ -3496,7 +3547,7 @@
       "hash": "da4284f6c42ebb11"
     },
     "core/runtime/scheduler/scheduler.go": {
-      "hash": "614af98847e89544",
+      "hash": "280148db54595af4",
       "noteIds": [
         "arch-20260821-011"
       ]
@@ -3508,7 +3559,7 @@
       "hash": "e6b25cc6fa121a6a"
     },
     "core/runtime/secure-dispatcher.go": {
-      "hash": "0267c9e5ae59427c",
+      "hash": "af557f82e1c76e43",
       "noteIds": [
         "83l69u",
         "arch-20260821-003",
@@ -3607,28 +3658,31 @@
       "hash": "cded71d68faa967d"
     },
     "core/system/auth/credential_provider.go": {
-      "hash": "a06a5d36d30a1c02"
+      "hash": "96e93891a337c1f3"
     },
     "core/system/auth/model/inputs.go": {
-      "hash": "e71c88e114ce9aae",
+      "hash": "4c2d3d3827664d15",
       "noteIds": [
         "cruft-20260821-013"
       ]
     },
     "core/system/auth/model/outputs.go": {
-      "hash": "6a896251568bbefd",
+      "hash": "acaa1c45e942bf48",
       "noteIds": [
         "cruft-20260821-014"
       ]
+    },
+    "core/system/auth/model/sessions.schema.model.go": {
+      "hash": "e1676d064935bc29"
     },
     "core/system/auth/model/token_blocklist.schema.model.go": {
       "hash": "d8b0186fe2495b84"
     },
     "core/system/auth/policies.go": {
-      "hash": "407f3c12b6f712ec"
+      "hash": "773bc0e7f2a5d9fd"
     },
     "core/system/auth/registrations.go": {
-      "hash": "3b75e387547bf0d3"
+      "hash": "26f65a2ebb3aa62e"
     },
     "core/system/auth/registrations_test.go": {
       "hash": "a4dbbb86b832162f"
@@ -3640,7 +3694,7 @@
       "hash": "c2d6bfae84e5fd00"
     },
     "core/system/auth/service.go": {
-      "hash": "59ff36562a5decfd",
+      "hash": "7ad4219006d4ce1d",
       "noteIds": [
         "8uuufn",
         "auth-20261029-001",
@@ -3653,6 +3707,15 @@
         "review2-20260821-001"
       ]
     },
+    "core/system/auth/session_store.go": {
+      "hash": "b3ed03e74075b41e"
+    },
+    "core/system/auth/session_store_test.go": {
+      "hash": "5ff9af49711dd33e"
+    },
+    "core/system/auth/session_tracking_test.go": {
+      "hash": "b73711dde821ac51"
+    },
     "core/system/auth/testutil.go": {
       "hash": "46c71df9d3435bb9"
     },
@@ -3663,10 +3726,10 @@
       "hash": "bb43fe1ce7b05b3f"
     },
     "core/system/blobs/blobs_test.go": {
-      "hash": "57af76bcb5663260"
+      "hash": "711b10e770d0e178"
     },
     "core/system/blobs/handler.go": {
-      "hash": "42c7f86852c64d1e",
+      "hash": "edb6287f2503ccdb",
       "noteIds": [
         "blob-20261029-004",
         "blob-20261029-005",
@@ -3704,7 +3767,7 @@
       "hash": "569497ce08f2cd73"
     },
     "core/system/blobs/service.go": {
-      "hash": "d8f6634c3fc3dd4c",
+      "hash": "29bc9235742b74f6",
       "noteIds": [
         "blob-20261029-014",
         "storage-leak-blobs-never-compact-ad27adbb"
@@ -3749,10 +3812,14 @@
       "hash": "53ceb1aed53f3b58"
     },
     "core/system/collections/handler.go": {
-      "hash": "015910a89d38b57a",
+      "hash": "9d56a8dc91135fa8",
       "noteIds": [
-        "err-20261103-6"
+        "err-20261103-6",
+        "xsq85p"
       ]
+    },
+    "core/system/collections/handler_coercion_test.go": {
+      "hash": "3284170997552e64"
     },
     "core/system/collections/inputs.go": {
       "hash": "9e5cf52f150bfe9e"
@@ -3833,7 +3900,7 @@
       "hash": "9bc1d3921e9224ac"
     },
     "core/system/module.go": {
-      "hash": "e99d13afe60434c3"
+      "hash": "23d29edd51710707"
     },
     "core/system/notifications/cleanup_test.go": {
       "hash": "c13c4006aff44000"
@@ -3968,7 +4035,7 @@
       "hash": "ce1052193fa3ff27"
     },
     "core/system/provider.go": {
-      "hash": "a0464102d1a580bb"
+      "hash": "dde7f63b2379a184"
     },
     "core/system/schedules/authorizer.go": {
       "hash": "cf6c8d4086821a28"
@@ -4170,17 +4237,302 @@
     "examples/basic/main.go": {
       "hash": "d18a1bb7e0687b01"
     },
+    "examples/player/frontend/bindings/events/index.ts": {
+      "hash": "b103683f94ec8779"
+    },
+    "examples/player/frontend/bindings/github.com/asaidimu/hestia/core/abstract/index.ts": {
+      "hash": "abfae3ab850af676"
+    },
+    "examples/player/frontend/bindings/github.com/asaidimu/hestia/core/abstract/models.ts": {
+      "hash": "cc91f3a26d75e5b2"
+    },
+    "examples/player/frontend/bindings/github.com/asaidimu/hestia/utils/wails/index.ts": {
+      "hash": "a8bdceb6a0be58e0"
+    },
+    "examples/player/frontend/bindings/github.com/asaidimu/hestia/utils/wails/models.ts": {
+      "hash": "06772b3d893bc2a8"
+    },
+    "examples/player/frontend/bindings/github.com/asaidimu/hestia/utils/wails/v3service.ts": {
+      "hash": "e106eeb9f26f1676"
+    },
+    "examples/player/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventcreate.ts": {
+      "hash": "6eaeafcf797a1670"
+    },
+    "examples/player/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventdata.d.ts": {
+      "hash": "1d7b9f4209d8cb01"
+    },
+    "examples/player/frontend/dist/assets/index-Vsz4CdkT.js": {
+      "hash": "023b55fb2f49767a"
+    },
+    "examples/player/frontend/scripts/smoke.ts": {
+      "hash": "0ff5785cb4b7ea17"
+    },
+    "examples/player/frontend/src/App.tsx": {
+      "hash": "07046f35f66720b7"
+    },
+    "examples/player/frontend/src/components/Brand.tsx": {
+      "hash": "dab6db63f5157423"
+    },
+    "examples/player/frontend/src/components/Cover.tsx": {
+      "hash": "b0a48aefb60b08ec"
+    },
+    "examples/player/frontend/src/components/DropZone.tsx": {
+      "hash": "c4a38659667d2be5"
+    },
+    "examples/player/frontend/src/components/EpisodeRow.tsx": {
+      "hash": "f3a18f785f090f0c"
+    },
+    "examples/player/frontend/src/components/Equalizer.tsx": {
+      "hash": "b4c147b510df5365"
+    },
+    "examples/player/frontend/src/components/Hero.tsx": {
+      "hash": "c772caae8eab3a34"
+    },
+    "examples/player/frontend/src/components/MediaCard.tsx": {
+      "hash": "e2a652a9e94753ff"
+    },
+    "examples/player/frontend/src/components/NowPlaying.tsx": {
+      "hash": "4c634ef994e0ceae"
+    },
+    "examples/player/frontend/src/components/PageHeader.tsx": {
+      "hash": "6d64eb03f187d639"
+    },
+    "examples/player/frontend/src/components/PlayButton.tsx": {
+      "hash": "c4da61de901224c7"
+    },
+    "examples/player/frontend/src/components/PlaybackControls.tsx": {
+      "hash": "9767382df060050f"
+    },
+    "examples/player/frontend/src/components/PlaybackDialog.tsx": {
+      "hash": "700a5519b457ca15"
+    },
+    "examples/player/frontend/src/components/PlayerBar.tsx": {
+      "hash": "f5ec24038204dce5"
+    },
+    "examples/player/frontend/src/components/PlayerEffects.tsx": {
+      "hash": "ab2c0dc1dfe868d5"
+    },
+    "examples/player/frontend/src/components/QueueList.tsx": {
+      "hash": "e757739c9b66dd81"
+    },
+    "examples/player/frontend/src/components/QueuePanel.tsx": {
+      "hash": "b9cbe015eab29f5d"
+    },
+    "examples/player/frontend/src/components/SeekBar.tsx": {
+      "hash": "0aaf28b9f222261b"
+    },
+    "examples/player/frontend/src/components/SelectionBar.tsx": {
+      "hash": "525683c0b8960b29"
+    },
+    "examples/player/frontend/src/components/Sidebar.tsx": {
+      "hash": "99612ed8347eebaf"
+    },
+    "examples/player/frontend/src/components/SongsTab.tsx": {
+      "hash": "d4e68ed1b7a21b5c"
+    },
+    "examples/player/frontend/src/components/States.tsx": {
+      "hash": "b717156176df1c2b"
+    },
+    "examples/player/frontend/src/components/TopBar.tsx": {
+      "hash": "46f545e0a7f1b122"
+    },
+    "examples/player/frontend/src/components/TrackRow.tsx": {
+      "hash": "e1fc6ad4d50ffe58"
+    },
+    "examples/player/frontend/src/components/TrackSelectionBar.tsx": {
+      "hash": "1a264b7489ad1f69"
+    },
+    "examples/player/frontend/src/components/Transport.tsx": {
+      "hash": "abc1ec797bd1be86"
+    },
+    "examples/player/frontend/src/components/VirtualList.tsx": {
+      "hash": "24131215c01f0cd2"
+    },
+    "examples/player/frontend/src/components/VolumeControl.tsx": {
+      "hash": "e3b616d92c6a84bd"
+    },
+    "examples/player/frontend/src/domain/names.ts": {
+      "hash": "a33477fbc5a6867e"
+    },
+    "examples/player/frontend/src/domain/types.ts": {
+      "hash": "dad33059408aab1a"
+    },
+    "examples/player/frontend/src/env.d.ts": {
+      "hash": "e6d835b2d06e66a2"
+    },
+    "examples/player/frontend/src/lib/batch.ts": {
+      "hash": "5ad149b1151dbb51"
+    },
+    "examples/player/frontend/src/lib/color.ts": {
+      "hash": "d358bcfd7d3af80b"
+    },
+    "examples/player/frontend/src/lib/entity.ts": {
+      "hash": "14772811a331a564"
+    },
+    "examples/player/frontend/src/lib/format.ts": {
+      "hash": "54c35aeb9d2b120a"
+    },
+    "examples/player/frontend/src/lib/gradient.ts": {
+      "hash": "2258f69a256830bb"
+    },
+    "examples/player/frontend/src/lib/queue.ts": {
+      "hash": "89624d5ed3a098aa"
+    },
+    "examples/player/frontend/src/lib/uploads.ts": {
+      "hash": "9593d6608c4d6ada"
+    },
+    "examples/player/frontend/src/main.tsx": {
+      "hash": "b78ba6aeed8b30cb"
+    },
+    "examples/player/frontend/src/pages/AlbumPage.tsx": {
+      "hash": "c7d3a026992ba29e"
+    },
+    "examples/player/frontend/src/pages/ArtistPage.tsx": {
+      "hash": "da492c1513a3287a"
+    },
+    "examples/player/frontend/src/pages/HomePage.tsx": {
+      "hash": "e10f164de2ea9f0f"
+    },
+    "examples/player/frontend/src/pages/LibraryPage.tsx": {
+      "hash": "d0829341445c2c34"
+    },
+    "examples/player/frontend/src/pages/LoginPage.tsx": {
+      "hash": "0164d27a0dc31c2d"
+    },
+    "examples/player/frontend/src/pages/PlaylistPage.tsx": {
+      "hash": "efcb8c7e2233d81e"
+    },
+    "examples/player/frontend/src/pages/SearchPage.tsx": {
+      "hash": "a812ff6b59f5b7ab"
+    },
+    "examples/player/frontend/src/pages/ShowPage.tsx": {
+      "hash": "2226368905ddd6c8"
+    },
+    "examples/player/frontend/src/services/audio-source.ts": {
+      "hash": "8914e73129319df6"
+    },
+    "examples/player/frontend/src/services/hestia.ts": {
+      "hash": "35c668b75f28637c"
+    },
+    "examples/player/frontend/src/services/playback.ts": {
+      "hash": "30b2b081c483d6ed"
+    },
+    "examples/player/frontend/src/services/schemas.ts": {
+      "hash": "6dd64775a8c8ce66"
+    },
+    "examples/player/frontend/src/services/seed.ts": {
+      "hash": "c0f9c6d177008b03"
+    },
+    "examples/player/frontend/src/services/stats.ts": {
+      "hash": "50a7ed8cfe4e4eaf"
+    },
+    "examples/player/frontend/src/state/PlayerProvider.tsx": {
+      "hash": "e2f04eeffaea99f9"
+    },
+    "examples/player/frontend/src/state/backend.ts": {
+      "hash": "2da918eb02c5e705"
+    },
+    "examples/player/frontend/src/state/catalog.tsx": {
+      "hash": "88cf559c982b6b29"
+    },
+    "examples/player/frontend/src/state/eq.ts": {
+      "hash": "269879a8c6f738a8"
+    },
+    "examples/player/frontend/src/state/player.ts": {
+      "hash": "65136354e4387da5"
+    },
+    "examples/player/frontend/src/state/scroll.ts": {
+      "hash": "8caffd9c63383a3b"
+    },
+    "examples/player/frontend/src/state/settings.ts": {
+      "hash": "4213cb0eebdf0232"
+    },
+    "examples/player/frontend/src/state/useCoverColor.ts": {
+      "hash": "07e559c3113d47e5"
+    },
+    "examples/player/frontend/src/state/useLikes.ts": {
+      "hash": "a844f24be4aaf389"
+    },
+    "examples/player/frontend/src/state/useMedia.ts": {
+      "hash": "d3149f44a1318015"
+    },
+    "examples/player/frontend/src/state/usePlaylists.ts": {
+      "hash": "f581bdb34cba51e5"
+    },
+    "examples/player/frontend/src/state/useSelection.ts": {
+      "hash": "8ed2fe278328b95d"
+    },
+    "examples/player/frontend/src/studio/BulkEditTracksDialog.tsx": {
+      "hash": "81a90ed83de79304"
+    },
+    "examples/player/frontend/src/studio/EditDialogs.tsx": {
+      "hash": "3cc31f3961a189e7"
+    },
+    "examples/player/frontend/src/studio/EpisodeDialog.tsx": {
+      "hash": "8cac96fa5d6feef6"
+    },
+    "examples/player/frontend/src/studio/ImagePicker.tsx": {
+      "hash": "0ce0d0eb5828fec5"
+    },
+    "examples/player/frontend/src/studio/MusicStudio.tsx": {
+      "hash": "a5eca48c498bc8cc"
+    },
+    "examples/player/frontend/src/studio/PodcastStudio.tsx": {
+      "hash": "269062913cc6555e"
+    },
+    "examples/player/frontend/src/studio/ShowDialog.tsx": {
+      "hash": "e118baa167e9ce77"
+    },
+    "examples/player/frontend/src/studio/StudioPage.tsx": {
+      "hash": "f95ec18f8f3cf14f"
+    },
+    "examples/player/frontend/src/studio/UploadTracksDialog.tsx": {
+      "hash": "8f07224479fd6ce1"
+    },
+    "examples/player/frontend/src/ui/ErrorBoundary.tsx": {
+      "hash": "622dd4c6faf69a25"
+    },
+    "examples/player/frontend/src/ui/Field.tsx": {
+      "hash": "ed1ffbb24c43c89e"
+    },
+    "examples/player/frontend/src/ui/Menu.tsx": {
+      "hash": "4c19460efa9434ff"
+    },
+    "examples/player/frontend/src/ui/Modal.tsx": {
+      "hash": "716c3c9c7cc655ec"
+    },
+    "examples/player/frontend/src/ui/ProgressBar.tsx": {
+      "hash": "1d10bfeafa3a449a"
+    },
+    "examples/player/frontend/src/ui/ShortcutsDialog.tsx": {
+      "hash": "78305695e4271c2a"
+    },
+    "examples/player/frontend/src/ui/dialogs.tsx": {
+      "hash": "cba809a408698530"
+    },
+    "examples/player/frontend/src/ui/toast.tsx": {
+      "hash": "f70e2e41a31c1159"
+    },
+    "examples/player/frontend/src/ui/useShortcuts.ts": {
+      "hash": "be602c3b95d5ab8c"
+    },
+    "examples/player/frontend/vite.config.ts": {
+      "hash": "5fb5d7e44dbafb6d"
+    },
+    "examples/player/main.go": {
+      "hash": "4c8df24259ebbdf5"
+    },
     "examples/wails-test/frontend/bindings/events/index.ts": {
       "hash": "b103683f94ec8779"
     },
     "examples/wails-test/frontend/bindings/github.com/asaidimu/hestia/utils/wails/index.ts": {
-      "hash": "c89766f45a9b715c"
+      "hash": "8cda86e462b28fe8"
     },
     "examples/wails-test/frontend/bindings/github.com/asaidimu/hestia/utils/wails/models.ts": {
-      "hash": "816a69d0a0f39386"
+      "hash": "9dea6aac77fe40bd"
     },
     "examples/wails-test/frontend/bindings/github.com/asaidimu/hestia/utils/wails/v3service.ts": {
-      "hash": "27421d69c3e39f2f"
+      "hash": "8351c7f3909c7379"
     },
     "examples/wails-test/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventcreate.ts": {
       "hash": "6eaeafcf797a1670"
@@ -4188,17 +4540,17 @@
     "examples/wails-test/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventdata.d.ts": {
       "hash": "1d7b9f4209d8cb01"
     },
-    "examples/wails-test/frontend/dist/assets/index-CFagm0b3.js": {
-      "hash": "684911271eaf48f1"
+    "examples/wails-test/frontend/dist/assets/index-DyusTiOt.js": {
+      "hash": "45182a30ed394be3"
     },
     "examples/wails-test/frontend/src/main.ts": {
-      "hash": "ba193b817b4669d7"
+      "hash": "08ee515940a3d672"
     },
     "examples/wails-test/frontend/vite.config.ts": {
       "hash": "d948f09b75640a96"
     },
     "examples/wails-test/main.go": {
-      "hash": "8692d0b7c1169c23"
+      "hash": "32a95078c35c0d2c"
     },
     "scripts/generate-docs.ts": {
       "hash": "a55ef94a02e587cf"
@@ -4218,14 +4570,32 @@
     "tmp/prebootstrap/main.go": {
       "hash": "9c58d07a4340ac03"
     },
+    "utils/wails/blobs.go": {
+      "hash": "4012c247287e2884"
+    },
+    "utils/wails/blobs_test.go": {
+      "hash": "3c9851695ee76087"
+    },
     "utils/wails/dispatch.go": {
-      "hash": "c5d7ca1bf0133546",
+      "hash": "aeee13de11f568f8",
       "noteIds": [
         "review2-20260821-002"
       ]
     },
+    "utils/wails/dispatch_input_test.go": {
+      "hash": "0014965a7b3e0b56"
+    },
+    "utils/wails/identity_test.go": {
+      "hash": "0377a28a29eed402"
+    },
+    "utils/wails/setup.go": {
+      "hash": "c403b205bbc6fb03"
+    },
+    "utils/wails/setup_test.go": {
+      "hash": "1ca85a3e76071473"
+    },
     "utils/wails/v3.go": {
-      "hash": "13d244d9e3fa5cc4"
+      "hash": "5cc1b95d9789a659"
     }
   }
 }

@@ -26,9 +26,12 @@ type Config struct {
 	TrustedProxyHops  int
 }
 
+// Addr returns the listen address. A negative Port selects the default port;
+// Port 0 asks the OS for an ephemeral port (useful for loopback-only shims),
+// discoverable through Interface.Addr/BaseURL after Start.
 func (c Config) Addr() string {
 	port := c.Port
-	if port <= 0 {
+	if port < 0 {
 		port = runtime.DefaultPort
 	}
 	return net.JoinHostPort(c.Host, strconv.Itoa(port))

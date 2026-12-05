@@ -48,6 +48,11 @@ type Options struct {
 	// available in RunModeLocal; the zero value (RunModeRemote) keeps them off.
 	Mode abstract.RunMode
 
+	// IdentityStyle selects how identity is applied in the local chain. Empty
+	// resolves from Mode: local -> local_open. Session-required styles make the
+	// loopback server follow the adapter's active desktop session.
+	IdentityStyle abstract.IdentityStyle
+
 	// SourceIP is the audit source IP label for in-process Dispatch calls.
 	// Default: "wails".
 	SourceIP string
@@ -84,6 +89,20 @@ type Adapter struct {
 	// files is the opaque token registry for native-dialog picks. Paths never
 	// cross into JavaScript; the pick returns a single-use token instead.
 	files *localFiles
+
+	// app is the booted Hestia application. It is used to mint the one-shot
+	// local API key that authenticates the loopback HTTP server.
+	app *hestia.Application
+
+	// loopback is Hestia's real HTTP server, bound to a random port on
+	// 127.0.0.1. Blob bodies, media streams and other operations that cannot
+	// cross a JSON binding use it instead of the in-process bridge.
+	loopback loopbackServer
+
+	// shimMu guards lazy local-key creation for the loopback server.
+	shimMu     sync.Mutex
+	shimKey    string
+	shimKeySet bool
 }
 
 func New(opts Options) *Adapter {
@@ -124,12 +143,153 @@ func NewForApp(app *hestia.Application, opts Options) (*Adapter, error) {
 	if opts.Mode == "" {
 		opts.Mode = app.RunMode()
 	}
-	return New(opts), nil
+	if opts.IdentityStyle == "" {
+		opts.IdentityStyle = app.IdentityStyle()
+	}
+	adapter := New(opts)
+	adapter.app = app
+	return adapter, nil
+}
+
+// SetLoopback attaches Hestia's real HTTP server. It is called by Setup after
+// Hestia boots; callers that build the adapter themselves may call it too.
+func (a *Adapter) SetLoopback(server loopbackServer) {
+	a.mu.Lock()
+	a.loopback = server
+	a.mu.Unlock()
+}
+
+// ConnectionInfo is the WebView-facing description of Hestia's loopback HTTP
+// server. A JSON binding cannot carry raw bodies or media, so the frontend
+// sends those requests directly to this base URL.
+type ConnectionInfo struct {
+	BaseURL   string `json:"baseUrl"`
+	APIPrefix string `json:"apiPrefix"`
+	// APIKey authenticates fetch/XHR requests that can set a header. Media
+	// elements cannot, and local mode authenticates loopback requests through
+	// localIdentity instead. Empty when key minting was unavailable.
+	APIKey string `json:"apiKey,omitempty"`
+
+	// IdentityStyle is the host-declared usage style. The webview uses it to
+	// decide whether to show login UI and whether user switching is available.
+	IdentityStyle abstract.IdentityStyle `json:"identityStyle"`
+	// RequiresLogin is true for remote, local_auth and local_switch apps.
+	RequiresLogin bool `json:"requiresLogin"`
+	// SupportsSwitch is true only for local_switch apps.
+	SupportsSwitch bool `json:"supportsSwitch"`
+}
+
+// Connection reports the loopback server address and a local API key. It is
+// called once by the packaged Wails client during transport initialization.
+//
+// Identity metadata is always returned, even when the host did not expose a
+// loopback server: the webview still needs to know whether to show login UI,
+// and an empty BaseURL simply leaves its HTTP client on the Wails origin.
+func (a *Adapter) Connection() (ConnectionInfo, error) {
+	a.mu.RLock()
+	server := a.loopback
+	prefix := a.prefix
+	a.mu.RUnlock()
+
+	base := ""
+	if server != nil {
+		base = server.BaseURL()
+	}
+	apiKey := ""
+	if base != "" {
+		apiKey = a.localAPIKey()
+	}
+	style := a.identityStyle()
+	return ConnectionInfo{
+		BaseURL:        base,
+		APIPrefix:      prefix,
+		APIKey:         apiKey,
+		IdentityStyle:  style,
+		RequiresLogin:  style.RequiresLogin(),
+		SupportsSwitch: style.AllowsUserSwitch(),
+	}, nil
+}
+
+const loopbackKeyName = "wails-loopback"
+
+// localAPIKey creates a fresh API key for the local user on first use. The raw
+// key is never persisted by Hestia, so it only lives in the adapter and the
+// created key row. A previous key with the same name is deleted first, which
+// keeps repeated boots from accumulating credentials.
+func (a *Adapter) localAPIKey() string {
+	// Session-required styles authenticate loopback requests with the adapter's
+	// active session (see LoopbackAuthMiddleware), not a standing local key.
+	if !a.localMode() || !a.identityStyle().AllowsImplicitIdentity() || a.app == nil || a.opts.Internal == nil {
+		return ""
+	}
+
+	a.shimMu.Lock()
+	defer a.shimMu.Unlock()
+	if a.shimKeySet {
+		return a.shimKey
+	}
+	a.shimKeySet = true
+
+	mod := a.app.SystemModule()
+	if mod == nil {
+		return ""
+	}
+	userID := mod.LocalUserID()
+	if userID == "" {
+		return ""
+	}
+
+	ctx := runtimecontext.ContextWithClaims(context.Background(), &abstract.Claims{
+		UserID:    userID,
+		Email:     mod.AdminEmail(),
+		TokenType: "local",
+	})
+
+	a.deleteLoopbackKeys(ctx)
+
+	doc := data.MustNewDocument(map[string]any{}, ctx)
+	doc.Set("payload", map[string]any{"name": loopbackKeyName})
+	msg := dispatch.NewMessage("system:apikeys:key:create", ctx, doc)
+	result, err := dispatch.Await(ctx, a.opts.Internal, msg)
+	if err != nil || result == nil || result.Document == nil {
+		return ""
+	}
+	key, _ := result.Document.GetString("key")
+	a.shimKey = key
+	return key
+}
+
+func (a *Adapter) deleteLoopbackKeys(ctx context.Context) {
+	doc := data.MustNewDocument(map[string]any{}, ctx)
+	msg := dispatch.NewMessage("system:apikeys:key:list", ctx, doc)
+	result, err := dispatch.Await(ctx, a.opts.Internal, msg)
+	if err != nil || result == nil {
+		return
+	}
+	for _, d := range result.Documents {
+		name, _ := d.GetString("name")
+		if name != loopbackKeyName {
+			continue
+		}
+		id, _ := d.GetString("_id_")
+		if id == "" {
+			continue
+		}
+		delDoc := data.MustNewDocument(map[string]any{}, ctx)
+		delDoc.Set("arguments", map[string]any{"key_id": id})
+		delMsg := dispatch.NewMessage("system:apikeys:key:delete", ctx, delDoc)
+		_, _ = dispatch.Await(ctx, a.opts.Internal, delMsg)
+	}
 }
 
 // localMode reports whether native-dialog blob transfer is allowed.
 func (a *Adapter) localMode() bool {
 	return a.opts.Mode.IsLocal()
+}
+
+// identityStyle returns the effective host-declared identity style.
+func (a *Adapter) identityStyle() runtime.IdentityStyle {
+	return a.opts.IdentityStyle.Effective(a.opts.Mode)
 }
 
 func (a *Adapter) Start(bootstrapped bool) {
@@ -142,6 +302,36 @@ func (a *Adapter) Restart(bootstrapped bool) {
 }
 
 func (a *Adapter) Login(email, password string) (map[string]any, error) {
+	token, userID, claims, data, err := a.authenticate(email, password)
+	if err != nil {
+		return nil, err
+	}
+	a.setSession(token, userID, claims)
+	return data, nil
+}
+
+// SwitchUser replaces the active desktop session without a logged-out gap. It
+// is only meaningful for the local_switch usage style; a failed login leaves
+// the previous session intact.
+func (a *Adapter) SwitchUser(email, password string) (map[string]any, error) {
+	if !a.identityStyle().AllowsUserSwitch() {
+		return nil, common.NewSystemError("USER_SWITCH_DISABLED", "this app does not support user switching").
+			WithMessagef("identity style %q only supports login/logout", a.identityStyle())
+	}
+
+	token, userID, claims, data, err := a.authenticate(email, password)
+	if err != nil {
+		return nil, err
+	}
+	a.setSession(token, userID, claims)
+	return data, nil
+}
+
+func (a *Adapter) authenticate(email, password string) (string, string, *abstract.Claims, map[string]any, error) {
+	if a.opts.Internal == nil || a.opts.CredProvider == nil {
+		return "", "", nil, nil, common.NewSystemError("ADAPTER_NOT_READY", "the Wails adapter has no auth dispatcher")
+	}
+
 	ctx := context.Background()
 	doc := data.MustNewDocument(map[string]any{}, ctx)
 	doc.Set("payload", map[string]any{"email": email, "password": password})
@@ -149,34 +339,40 @@ func (a *Adapter) Login(email, password string) (map[string]any, error) {
 	msg := dispatch.NewMessage("system:auth:session:create", ctx, doc)
 	result, err := dispatch.Await(ctx, a.opts.Internal, msg)
 	if err != nil {
-		return nil, err
+		return "", "", nil, nil, err
+	}
+	if result == nil {
+		return "", "", nil, nil, common.NewSystemError("AUTHENTICATION_FAILED", "authentication returned no result")
 	}
 
 	token := result.SessionToken
 	if token == "" {
-		return nil, fmt.Errorf("authentication succeeded but no session token was returned")
+		return "", "", nil, nil, common.NewSystemError("AUTHENTICATION_FAILED", "authentication succeeded but no session token was returned")
 	}
 
 	info, err := a.opts.CredProvider.ValidateSession(token)
 	if err != nil {
-		return nil, fmt.Errorf("failed to validate new session: %w", err)
+		return "", "", nil, nil, common.NewSystemError("AUTHENTICATION_FAILED", "failed to validate the new session").
+			WithCause(err)
 	}
 
 	claims := a.resolveClaims(ctx, info.UserID)
 
-	a.mu.Lock()
-	a.sessionToken = token
-	a.userID = info.UserID
-	a.claims = claims
-	a.mu.Unlock()
-
+	data := map[string]any{}
 	if result.Document != nil {
-		sane, _ := result.Document.Sanitize()
-		if sane != nil {
-			return sane.ToMap(), nil
+		if sane, _ := result.Document.Sanitize(); sane != nil {
+			data = sane.ToMap()
 		}
 	}
-	return map[string]any{}, nil
+	return token, info.UserID, claims, data, nil
+}
+
+func (a *Adapter) setSession(token, userID string, claims *abstract.Claims) {
+	a.mu.Lock()
+	a.sessionToken = token
+	a.userID = userID
+	a.claims = claims
+	a.mu.Unlock()
 }
 
 func (a *Adapter) Logout() error {
@@ -239,6 +435,70 @@ func (a *Adapter) Dispatch(req Request) (Response, error) {
 	return buildResponse(result), nil
 }
 
+// buildInputDocument builds the dispatch input envelope. When the operation
+// declares an input schema, the envelope goes through that schema's document
+// pool so JSON numbers (which arrive as float64 from a Wails binding) are
+// coerced into their declared integer/number fields. A schema-free document
+// would keep float64 and fail validation for typed inputs such as a blob's
+// `size` or `block_size`.
+func buildInputDocument(ctx context.Context, schema *definition.Schema, args, mods map[string]any, payload any) (data.Documenter, error) {
+	input := map[string]any{}
+
+	// Mirror the HTTP transport: only materialise sections the input schema
+	// declares. A schema-bound pool rejects unknown root fields, while the old
+	// schema-free document silently accepted them.
+	hasField := func(name string) bool {
+		if schema == nil {
+			return true
+		}
+		_, field := schema.FindField(name)
+		return field != nil
+	}
+
+	if hasField("arguments") {
+		input["arguments"] = args
+	}
+	if hasField("modifiers") {
+		input["modifiers"] = mods
+	}
+	if ct, ok := mods["content_type"]; ok && hasField("context") {
+		// Declared context fields bind from the document's "context" section
+		// (that is where the HTTP transport lifts them from headers).
+		input["context"] = map[string]any{"content_type": ct}
+	}
+
+	if payload != nil && hasField("payload") {
+		if s, ok := payload.(string); ok {
+			if decoded, err := base64.StdEncoding.DecodeString(s); err == nil && len(decoded) > 0 {
+				payload = decoded
+			}
+		}
+		input["payload"] = payload
+	}
+
+	if schema == nil {
+		doc := data.MustNewDocument(map[string]any{}, ctx)
+		for k, v := range input {
+			doc.Set(k, v)
+		}
+		return doc, nil
+	}
+
+	pool, err := document.NewDocumentPool(schema)
+	if err != nil {
+		return nil, fmt.Errorf("build input pool: %w", err)
+	}
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return nil, common.NewSystemError("VALIDATION_ERROR", "input is not JSON-serialisable").WithCause(err)
+	}
+	doc, err := pool.FromJSON(raw)
+	if err != nil {
+		return nil, common.NewSystemError("VALIDATION_ERROR", "input validation failed").WithCause(err)
+	}
+	return doc, nil
+}
+
 // DispatchResult runs req through the chain and returns the raw result.
 // Transports that can move bytes outside JSON (the native save path, a future
 // streamed HTTP response) use this instead of Dispatch.
@@ -255,40 +515,28 @@ func (a *Adapter) DispatchResultWithContext(base context.Context, req Request) (
 	}
 	ctx := base
 
-	doc := data.MustNewDocument(map[string]any{}, ctx)
-	args := make(map[string]any)
+	args := make(map[string]any, len(req.Arguments))
 	for k, v := range req.Arguments {
 		args[k] = v
 	}
-	doc.Set("arguments", args)
 
-	mods := make(map[string]any)
+	mods := make(map[string]any, len(req.Modifiers))
 	for k, vals := range req.Modifiers {
 		if len(vals) > 0 {
 			mods[k] = vals[0]
 		}
 	}
-	doc.Set("modifiers", mods)
-	if ct, ok := mods["content_type"]; ok {
-		// Declared context fields bind from the document's "context" section
-		// (that is where the HTTP transport lifts them from headers).
-		doc.Set("context", map[string]any{"content_type": ct})
-	}
-
-	if req.Payload != nil {
-		payload := req.Payload
-		if s, ok := payload.(string); ok {
-			if decoded, err := base64.StdEncoding.DecodeString(s); err == nil && len(decoded) > 0 {
-				payload = decoded
-			}
-		}
-		doc.Set("payload", payload)
-	}
 
 	// Transport context (in-process, so use static descriptors)
 	ctx = a.nativeContext(ctx)
 
-	if schema := a.lookupSchema(req.Name); schema != nil {
+	schema := a.lookupSchema(req.Name)
+	doc, err := buildInputDocument(ctx, schema, args, mods, req.Payload)
+	if err != nil {
+		return nil, err
+	}
+
+	if schema != nil {
 		if issues, ok := dispatch.ValidateInputDocument(schema, doc); !ok {
 			return nil, common.NewSystemError("VALIDATION_ERROR", "input validation failed").WithIssues(issues)
 		}
@@ -410,9 +658,27 @@ func (a *Adapter) authenticatedContext(ctx context.Context, claims *abstract.Cla
 	return ctx
 }
 
+// LoopbackAuthMiddleware overlays the adapter's active desktop session onto
+// requests sent to Hestia's loopback HTTP server. Media elements cannot set
+// headers and the webview cannot read the HTTP-only session cookie set by a
+// binding-based login, so without this a teller's blob/media requests would
+// look anonymous. With no active session the middleware leaves the context
+// untouched and the normal HTTP auth path decides.
+func (a *Adapter) LoopbackAuthMiddleware() httpapi.Middleware {
+	return func(ctx context.Context, req httpapi.Request, next httpapi.HandlerFunc) (httpapi.Response, error) {
+		if claims := a.sessionClaims(ctx); claims != nil {
+			ctx = a.authenticatedContext(ctx, claims)
+		}
+		return next(ctx, req)
+	}
+}
+
 // sessionClaims resolves the desktop session's user claims, or nil when there
 // is no live session.
 func (a *Adapter) sessionClaims(ctx context.Context) *abstract.Claims {
+	if a.opts.CredProvider == nil {
+		return nil
+	}
 	a.mu.RLock()
 	token := a.sessionToken
 	a.mu.RUnlock()
@@ -586,7 +852,11 @@ func buildDoc(ctx context.Context, r *http.Request, pathParams map[string]string
 		Body:       body,
 		PathParams: pathParams,
 		Query:      r.URL.Query(),
-		Headers:    map[string][]string{"Content-Type": {r.Header.Get("Content-Type")}},
+		// Pass every header, not just Content-Type: staged uploads lift
+		// X-Session-ID, X-Offset and X-Chunk-SHA256 into the declared context
+		// fields. Dropping them makes blob:chunk fail with "X-Session-ID header
+		// is required".
+		Headers: r.Header,
 	}
 	return httpapi.BuildInputDocument(pool, input, req)
 }

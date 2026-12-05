@@ -1,0 +1,44 @@
+version: '3'
+
+vars:
+  APP_NAME: hestia-music-player
+  BIN_DIR: build
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9240}}'
+  GOTAGS: sqlite_fts5
+
+tasks:
+  generate:bindings:
+    summary: Generate Wails v3 bindings from the Hestia service
+    sources:
+      - "**/*.go"
+      - go.mod
+      - go.sum
+    generates:
+      - frontend/bindings/**/*
+    cmds:
+      - wails3 generate bindings -ts -names
+
+  build:frontend:
+    summary: Build the frontend
+    dir: frontend
+    sources:
+      - "**/*"
+      - exclude: node_modules/**/*
+    generates:
+      - dist/*
+    cmds:
+      - bun install
+      - bun run build
+
+  build:
+    summary: Build the desktop application
+    deps:
+      - generate:bindings
+      - build:frontend
+    cmds:
+      - go build -tags {{.GOTAGS}} -o {{.BIN_DIR}}/{{.APP_NAME}} .
+
+  dev:
+    summary: Run in development mode
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
