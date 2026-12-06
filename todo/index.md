@@ -94,6 +94,7 @@ startup recovery) is next.
 | [`pending/persistence-events-stream.md`](pending/persistence-events-stream.md) | Expose go-anansi persistence events over SSE. Guide written in `docs/guide/streaming.md`; design questions and implementation tasks are open. |
 | [`pending/resource-level-security.md`](pending/resource-level-security.md) | Epic A (planned): resource Ref/scope descriptors, durable grants and quotas, `Authorizer.Decide` returning allow/deny + query predicate + quota claims, and persistence/blob decorators rolled out shadow → strict. Prerequisite for workflow-runtime hardening. |
 | [`pending/sanitize_type_blindness_followups.md`](pending/sanitize_type_blindness_followups.md) | Surface document sanitization failures instead of dropping rows; make the upstream sanitizer type-aware. |
+| [`pending/updater-keychain-token.md`](pending/updater-keychain-token.md) | Resolve self-update provider secrets (e.g. GitHub PAT) from the OS keychain so desktop apps can use the same update path as servers without embedding tokens. |
 | [`pending/user_query_filter.md`](pending/user_query_filter.md) | QDSL `filter`/`filters` fix landed; follow-ups: reject unknown top-level query keys upstream, restart the `:8090` dev server. |
 
 ## Done

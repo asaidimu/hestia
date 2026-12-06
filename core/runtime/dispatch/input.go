@@ -7,6 +7,7 @@ import (
 	"github.com/asaidimu/go-anansi/v8/core/cache"
 	"github.com/asaidimu/go-anansi/v8/core/common"
 	"github.com/asaidimu/go-anansi/v8/core/data"
+	"github.com/asaidimu/go-anansi/v8/core/schema"
 	"github.com/asaidimu/go-anansi/v8/core/schema/definition"
 	"github.com/asaidimu/go-anansi/v8/core/schema/meta"
 )
@@ -80,7 +81,7 @@ func MustFromJSON(data []byte) *definition.Schema {
 // SchemaFromType generates a meta-schema from any Go struct type using anansi
 // struct tags, then parses it into a *definition.Schema. Panics on error.
 func SchemaFromType[T any]() *definition.Schema {
-	b, err := data.SchemaFrom[T]()
+	b, err := schema.SchemaFrom[T]()
 	if err != nil {
 		panic(err)
 	}
@@ -91,7 +92,7 @@ func SchemaFromType[T any]() *definition.Schema {
 // anansi struct tags for field metadata and the given tag for field name/path
 // resolution, then parses it into a *definition.Schema. Panics on error.
 func SchemaFromTypeWithTag[T any](tag string, omitSystemFields ...bool) *definition.Schema {
-	b, err := data.SchemaFromWithTag[T](tag, omitSystemFields...)
+	b, err := schema.SchemaFromWithTag[T](tag, omitSystemFields...)
 	if err != nil {
 		panic(err)
 	}

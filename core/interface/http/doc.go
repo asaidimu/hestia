@@ -9,6 +9,7 @@ import (
 
         "github.com/asaidimu/go-anansi/v8/core/common"
         "github.com/asaidimu/go-anansi/v8/core/document"
+        cjson "github.com/asaidimu/go-anansi/v8/core/encoding/json"
         "github.com/asaidimu/go-anansi/v8/core/schema/definition"
 
         "github.com/asaidimu/hestia/core/runtime"
@@ -217,8 +218,11 @@ func (e *streamEnvelope) itemDocument(pool *document.DocumentPool, input runtime
         buf.Write(payload)
         buf.WriteByte('}')
 
-        doc, err := pool.FromJSON(buf.Bytes())
+        doc, err := pool.New()
         if err != nil {
+                return nil, err
+        }
+        if err := cjson.Unmarshal(buf.Bytes(), doc); err != nil {
                 return nil, err
         }
         if issues, ok := dispatch.ValidateInputDocument(input.Schema, doc); !ok {
@@ -271,5 +275,12 @@ func BuildInputDocument(pool *document.DocumentPool, input runtime.Input, req Re
 
         buf.WriteByte('}')
 
-        return pool.FromJSON(buf.Bytes())
+        doc, err := pool.New()
+        if err != nil {
+                return nil, err
+        }
+        if err := cjson.Unmarshal(buf.Bytes(), doc); err != nil {
+                return nil, err
+        }
+        return doc, nil
 }

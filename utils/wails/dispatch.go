@@ -15,6 +15,7 @@ import (
 	"github.com/asaidimu/go-anansi/v8/core/common"
 	"github.com/asaidimu/go-anansi/v8/core/data"
 	"github.com/asaidimu/go-anansi/v8/core/document"
+	cjson "github.com/asaidimu/go-anansi/v8/core/encoding/json"
 	"github.com/asaidimu/go-anansi/v8/core/schema/definition"
 	hestia "github.com/asaidimu/hestia/core"
 	"github.com/asaidimu/hestia/core/abstract"
@@ -492,8 +493,11 @@ func buildInputDocument(ctx context.Context, schema *definition.Schema, args, mo
 	if err != nil {
 		return nil, common.NewSystemError("VALIDATION_ERROR", "input is not JSON-serialisable").WithCause(err)
 	}
-	doc, err := pool.FromJSON(raw)
+	doc, err := pool.New()
 	if err != nil {
+		return nil, common.NewSystemError("VALIDATION_ERROR", "input validation failed").WithCause(err)
+	}
+	if err := cjson.Unmarshal(raw, doc); err != nil {
 		return nil, common.NewSystemError("VALIDATION_ERROR", "input validation failed").WithCause(err)
 	}
 	return doc, nil

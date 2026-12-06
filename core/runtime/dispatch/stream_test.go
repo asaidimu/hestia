@@ -8,6 +8,7 @@ import (
 
         "github.com/asaidimu/go-anansi/v8/core/data"
         "github.com/asaidimu/go-anansi/v8/core/document"
+        cjson "github.com/asaidimu/go-anansi/v8/core/encoding/json"
 
         "github.com/asaidimu/hestia/core/abstract"
 )
@@ -41,9 +42,12 @@ func (m *chanMessage) SessionID() string                      { return "" }
 
 func makeItemDoc(t *testing.T, pool *document.DocumentPool, payload string) *document.Document {
         t.Helper()
-        doc, err := pool.FromJSON([]byte(`{"payload":` + payload + `}`))
+        doc, err := pool.New()
         if err != nil {
-                t.Fatalf("FromJSON: %v", err)
+                t.Fatalf("New: %v", err)
+        }
+        if err := cjson.Unmarshal([]byte(`{"payload":`+payload+`}`), doc); err != nil {
+                t.Fatalf("Unmarshal: %v", err)
         }
         return doc
 }

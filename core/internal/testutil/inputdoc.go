@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/asaidimu/go-anansi/v8/core/document"
+	cjson "github.com/asaidimu/go-anansi/v8/core/encoding/json"
 	"github.com/asaidimu/go-anansi/v8/core/schema/definition"
 )
 
@@ -18,7 +19,21 @@ var inputPoolCache sync.Map // schema name -> *document.DocumentPool
 func InputDoc(t *testing.T, s *definition.Schema, j string) *document.Document {
 	t.Helper()
 	pool := InputDocPool(t, s)
-	return pool.MustFromJSON([]byte(j))
+	d, err := pool.New()
+	if err != nil {
+		t.Fatalf("New(%s): %v", schemaName(s), err)
+	}
+	if err := cjson.Unmarshal([]byte(j), d); err != nil {
+		t.Fatalf("Unmarshal(%s): %v", schemaName(s), err)
+	}
+	return d
+}
+
+func schemaName(s *definition.Schema) string {
+	if s == nil {
+		return "<nil>"
+	}
+	return s.Name
 }
 
 // InputDocPool returns the cached schema-bound DocumentPool for s, building

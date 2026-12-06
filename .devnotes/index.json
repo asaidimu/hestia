@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-05T01:52:35.962664736Z",
+  "generatedAt": "2026-12-06T20:26:57.296340409Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -1743,9 +1743,9 @@
       ],
       "location": {
         "file": "core/interface/http/doc.go",
-        "startLine": 46,
+        "startLine": 47,
         "startCol": 3,
-        "endLine": 94,
+        "endLine": 95,
         "endCol": 3
       },
       "hash": "a5e4a60554c961dc"
@@ -1762,9 +1762,9 @@
       ],
       "location": {
         "file": "core/runtime/dispatch/input.go",
-        "startLine": 138,
+        "startLine": 139,
         "startCol": 3,
-        "endLine": 146,
+        "endLine": 147,
         "endCol": 3
       },
       "hash": "733ac8271abb6a2f"
@@ -2041,9 +2041,9 @@
       ],
       "location": {
         "file": "utils/wails/dispatch.go",
-        "startLine": 551,
+        "startLine": 555,
         "startCol": 3,
-        "endLine": 559,
+        "endLine": 563,
         "endCol": 3
       },
       "hash": "8a4bd8d7adfef603"
@@ -2181,7 +2181,7 @@
         "anansi"
       ],
       "title": "hestia cannot embed the anansi CLI because its logic is unimportable",
-      "body": "anansi's commands live in go-anansi cmd/anansi/main.go (package main) and cmd/anansi/internal (schema new/normalize, migrate generate/squash, codegen golang/typescript/faker, scaffold, agents). Go forbids importing either from another module, so hestia can only call the public libraries it already uses (codegen/golang). Every other step is a separate binary: README and skills/SKILL.md tell users to run `anansi migrate generate --dry-run`, `anansi migrate generate` and `anansi codegen golang` by hand, then hestia's own generators (#tool-20261029-002).\nVersion drift: go.mod pins go-anansi v8.10.3 while the CLI is installed independently and moves on its own (v8.11.0 when this was checked), and the migration and model output depends on the CLI version that happened to run.\nEnd state: in go-anansi, move command construction out of main/internal into an importable package (for example .../cli returning the schema, migrate, codegen and agents cobra commands, taking the config location and writers), keep cmd/anansi as a thin main, and mount them in hestia (hestia schema|migrate|codegen|agents) so the binary is version-locked to go.mod. The logic already depends only on public packages (core/schema/definition, core/data, codegen/*, skills/anansi).\nInterim, no upstream change (not exercised): add `tool github.com/asaidimu/go-anansi/v8/cmd/anansi` to go.mod (this module is on Go 1.27) and make a hestia passthrough run `go tool anansi`. Do not exec whatever `anansi` is on PATH.\nSkills: `hestia agents` should install both the hestia and anansi skills; skills/SKILL.md currently says \"see the anansi skill\". Follow-ups: #tool-20261029-003 and #tool-20261029-004.\nStatus: the upstream half is written but not yet released. A go-anansi change, \"feat(cli): export the anansi CLI as an importable package\", adds the public package github.com/asaidimu/go-anansi/v8/cli (Commands, NewRootCommand, Options{Version, Release, Config}, ResolveConfig, DefaultConfig, GenerateMigrations, GenerateGo, GenerateTypeScript) and moves the implementation to cli/internal/schemagen. A separate consumer module that imports only that package builds and runs the migrate and codegen commands. Remaining here: once a go-anansi release contains it, bump go.mod, mount the commands (for example as `hestia db ...`) and supply Options.Config.\nCaveats found while building it (go-anansi notes cli-20261203-001 to -003): config-relative paths resolve against the working directory, not the config file's directory, so mounted commands must run from the project root; the Run* functions print straight to stdout and stderr; scaffold falls back to v8.4.7 when the release is unknown.",
+      "body": "anansi's commands live in go-anansi cmd/anansi/main.go (package main) and cmd/anansi/internal (schema new/normalize, migrate generate/squash, codegen golang/typescript/faker, scaffold, agents). Go forbids importing either from another module, so hestia can only call the public libraries it already uses (codegen/golang). Every other step is a separate binary: README and skills/SKILL.md tell users to run `anansi migrate generate --dry-run`, `anansi migrate generate` and `anansi codegen golang` by hand, then hestia's own generators (#tool-20261029-002).\nVersion drift: go.mod pins go-anansi v8.10.3 while the CLI is installed independently and moves on its own (v8.11.0 when this was checked), and the migration and model output depends on the CLI version that happened to run.\nEnd state: in go-anansi, move command construction out of main/internal into an importable package (for example .../cli returning the schema, migrate, codegen and agents cobra commands, taking the config location and writers), keep cmd/anansi as a thin main, and mount them in hestia (hestia schema|migrate|codegen|agents) so the binary is version-locked to go.mod. The logic already depends only on public packages (core/schema/definition, core/data, codegen/*, skills/anansi).\nInterim, no upstream change (not exercised): add `tool github.com/asaidimu/go-anansi/v8/cmd/anansi` to go.mod (this module is on Go 1.27) and make a hestia passthrough run `go tool anansi`. Do not exec whatever `anansi` is on PATH.\nSkills: `hestia agents` should install both the hestia and anansi skills; skills/SKILL.md currently says \"see the anansi skill\". Follow-ups: #tool-20261029-003 and #tool-20261029-004.\nStatus: go-anansi v8.12.0 released the public package github.com/asaidimu/go-anansi/v8/cli (Commands, NewRootCommand, Options{Version, Release, Config}, ResolveConfig, DefaultConfig, GenerateMigrations, GenerateGo, GenerateTypeScript). The commands are mounted here (hestia schema|migrate|codegen|agents, plus hestia sync) with their settings derived from hestia.json. Remaining: this code also needs cli.LoadConfigOver, cli.ErrNoSchemas and two fixes (the generated-code header was written after the package clause, and migrate generate --check/--dry-run wrote to the project) that are in a later go-anansi release; bump go.mod from v8.10.3 to it, until which this code does not build.\nCaveats from that work (go-anansi notes cli-20261203-001 to -003): config-relative paths resolve against the working directory, not the config file's directory (hestia commands already run from the project root); the Run* functions print straight to stdout and stderr; scaffold falls back to v8.4.7 when the release is unknown.",
       "authors": [
         "claude"
       ],
@@ -2197,19 +2197,19 @@
         "endLine": 24,
         "endCol": 3
       },
-      "hash": "f843b65c1b0fdc6e"
+      "hash": "408b3f453583505f"
     },
     "tool-20261029-002": {
       "id": "tool-20261029-002",
       "category": "todo",
-      "status": "open",
+      "status": "resolved",
       "priority": "high",
       "tags": [
         "tooling",
         "ergonomics"
       ],
       "title": "No single command runs the whole schema-to-service pipeline",
-      "body": "After a schema change the documented sequence (README, skills/SKILL.md) is: anansi migrate generate --dry-run, anansi migrate generate, anansi codegen golang, then hestia generate modules and hestia service generate \u003cmodule\u003e \u003cname\u003e for each affected service. Order matters (models before service registrations) and each step is a different tool with its own config.\nProposal: `hestia sync` = migrate generate, then codegen golang (and typescript when configured), then service generate for every service, then generate modules. Flags: --dry-run, and --check that exits non-zero when anything would change (anansi already has --check for migrations) so CI can gate on it, plus one summary of changed files. The individual verbs stay available once embedded (#tool-20261029-001). Option drift between generators is #tool-20261029-003.\n",
+      "body": "Implemented as hestia sync (cmd/hestia/core/sync.go): migrations, models, service wiring, module registry, in that order, with --dry-run and --check. A project with no schemas or modules yet is a normal state, not a failure. --check covers migrations only (see tool-20261203-001). Upstream fixes found while building it: the generated-code header was placed after the package clause, and --check/--dry-run wrote to the project.\n\nAfter a schema change the documented sequence (README, skills/SKILL.md) is: anansi migrate generate --dry-run, anansi migrate generate, anansi codegen golang, then hestia generate modules and hestia service generate \u003cmodule\u003e \u003cname\u003e for each affected service. Order matters (models before service registrations) and each step is a different tool with its own config.\nProposal: `hestia sync` = migrate generate, then codegen golang (and typescript when configured), then service generate for every service, then generate modules. Flags: --dry-run, and --check that exits non-zero when anything would change (anansi already has --check for migrations) so CI can gate on it, plus one summary of changed files. The individual verbs stay available once embedded (#tool-20261029-001). Option drift between generators is #tool-20261029-003.",
       "authors": [
         "claude"
       ],
@@ -2221,22 +2221,22 @@
         "file": "cmd/hestia/core/generate.go",
         "startLine": 26,
         "startCol": 3,
-        "endLine": 34,
+        "endLine": 36,
         "endCol": 3
       },
-      "hash": "771fca058dbcbf66"
+      "hash": "d5669dfcfadbfb38"
     },
     "tool-20261029-003": {
       "id": "tool-20261029-003",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "tooling",
         "codegen"
       ],
       "title": "service new and anansi codegen write the same *.model.go with different options",
-      "body": "generateModel (used by `service new --model`) builds golang.GeneratorConfig from fixed values: PackageName \"model\", NameRules ^_(.+)_$ -\u003e System (hestia's own convention for _user_-style system schemas), DefaultTagConfig, no Mode and no ScopedPackages. `anansi codegen golang` (RunGoGen) reads tags, scoped, name_rules and mode from anansi.json, derives the package name from the directory, and writes the same \u003cschema\u003e.model.go next to the schema.\nWith a non-default anansi.json the next codegen run rewrites what service new produced (churn, possibly different type names), and user projects inherit the System rule meant for hestia's own schemas. Fix: one entry point (the embedded codegen, #tool-20261029-001) driven by the project's config (#tool-20261029-006); service new should call it for just that schema.\nOnce the go-anansi cli package is released it offers cli.GenerateGo(cfg, dryRun, globs...) as that single entry point.",
+      "body": "service new now calls cli.GenerateGo with the project's configuration (derived from hestia.json, plus any anansi.json), so it and hestia codegen golang cannot disagree. The generated file is byte-identical to the previous hard-coded generator's output (diffed on a scaffolded project). Correction to this note: the ^_(.+)_$ -\u003e System rule is hestia's convention for every service (the service template refers to model.SystemX), not something specific to hestia's own schemas; it is part of the derived configuration.\n\ngenerateModel (used by `service new --model`) builds golang.GeneratorConfig from fixed values: PackageName \"model\", NameRules ^_(.+)_$ -\u003e System (hestia's own convention for _user_-style system schemas), DefaultTagConfig, no Mode and no ScopedPackages. `anansi codegen golang` (RunGoGen) reads tags, scoped, name_rules and mode from anansi.json, derives the package name from the directory, and writes the same \u003cschema\u003e.model.go next to the schema.\nWith a non-default anansi.json the next codegen run rewrites what service new produced (churn, possibly different type names), and user projects inherit the System rule meant for hestia's own schemas. Fix: one entry point (the embedded codegen, #tool-20261029-001) driven by the project's config (#tool-20261029-006); service new should call it for just that schema.",
       "authors": [
         "claude"
       ],
@@ -2246,24 +2246,24 @@
       ],
       "location": {
         "file": "cmd/hestia/core/service.go",
-        "startLine": 210,
+        "startLine": 222,
         "startCol": 3,
-        "endLine": 219,
+        "endLine": 232,
         "endCol": 3
       },
-      "hash": "cad62f0ad4bd8b4a"
+      "hash": "0de5de1bca374844"
     },
     "tool-20261029-004": {
       "id": "tool-20261029-004",
       "category": "todo",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "tooling",
         "scaffold"
       ],
       "title": "init does not make the project anansi-ready",
-      "body": "init writes main.go, the Makefile, .env, .gitignore and hestia.json, but no anansi.json, schemas directory or lockfile. A fresh project cannot run migrate or codegen until the user runs `anansi scaffold --existing` separately, and anansi's default glob would not match hestia's core_dir/modules_dir layout.\nFix: once scaffold is importable (#tool-20261029-001), have init create anansi.json non-destructively, with the glob derived from core_dir and modules_dir, and add sync/check targets to the generated Makefile. Config overlap is #tool-20261029-006.\nOnce released, the go-anansi cli package's `scaffold` command (--existing --no-interactive, with --schemas-dir, --migrations-dir and --lockfile) creates anansi.json, the schemas and migrations directories and the lockfile for an existing module, so init can call it with hestia's directories instead of reimplementing it. Its glob comes from a single schemas directory, so core_dir and modules_dir still need a glob that covers both.",
+      "body": "No anansi.json is needed: the settings are derived from hestia.json, and an anansi.json is optional and overrides only the fields it sets. init's Makefile gained sync and check targets.\n\ninit writes main.go, the Makefile, .env, .gitignore and hestia.json, but no anansi.json, schemas directory or lockfile. A fresh project cannot run migrate or codegen until the user runs `anansi scaffold --existing` separately, and anansi's default glob would not match hestia's core_dir/modules_dir layout.\nFix: once scaffold is importable (#tool-20261029-001), have init create anansi.json non-destructively, with the glob derived from core_dir and modules_dir, and add sync/check targets to the generated Makefile. Config overlap is #tool-20261029-006.",
       "authors": [
         "claude"
       ],
@@ -2275,22 +2275,22 @@
         "file": "cmd/hestia/core/init.go",
         "startLine": 12,
         "startCol": 3,
-        "endLine": 21,
+        "endLine": 22,
         "endCol": 3
       },
-      "hash": "9c0fa03582fe8624"
+      "hash": "2eda8bf427a3fca2"
     },
     "tool-20261029-005": {
       "id": "tool-20261029-005",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "tooling",
         "migrations"
       ],
       "title": "Per-module model/migrations directories are scaffolded but nothing populates them",
-      "body": "This (and `service new --model` in service.go) creates \u003cmodule\u003e/model/migrations, but anansi's config has a single schema.migrations_dir and lockfile, and hestia's own repo keeps all 16 migrations in core/internal/migrations (there are no per-service model/migrations directories). The scaffolded directories stay empty and imply a per-module layout the tooling cannot produce, since one run emits into one directory.\nDecide: (a) a project-level migrations directory and drop this scaffolding, or (b) teach anansi per-schema output (for example a schema-relative migrations_dir) so each module owns its migrations and lockfile entries. (b) matters if modules are meant to ship independently. Related config question: #tool-20261029-006.\n",
+      "body": "Chose option (a), project-level migrations: add module and service new no longer scaffold model/migrations. hestia sync and hestia migrate write one migrations/ package and schemas.lock.json at the project root, and an app applies them with Migrate: migrations.Apply. Removing the directory is a visible change for anyone using the per-service layout.\n\nThis (and `service new --model` in service.go) creates \u003cmodule\u003e/model/migrations, but anansi's config has a single schema.migrations_dir and lockfile, and hestia's own repo keeps all 16 migrations in core/internal/migrations (there are no per-service model/migrations directories). The scaffolded directories stay empty and imply a per-module layout the tooling cannot produce, since one run emits into one directory.\nDecide: (a) a project-level migrations directory and drop this scaffolding, or (b) teach anansi per-schema output (for example a schema-relative migrations_dir) so each module owns its migrations and lockfile entries. (b) matters if modules are meant to ship independently. Related config question: #tool-20261029-006.",
       "authors": [
         "claude"
       ],
@@ -2299,24 +2299,24 @@
       ],
       "location": {
         "file": "cmd/hestia/core/module.go",
-        "startLine": 56,
+        "startLine": 57,
         "startCol": 3,
-        "endLine": 63,
+        "endLine": 66,
         "endCol": 3
       },
-      "hash": "f2cd2a6c67418704"
+      "hash": "c311cca5c28f22f8"
     },
     "tool-20261029-006": {
       "id": "tool-20261029-006",
       "category": "todo",
-      "status": "open",
+      "status": "resolved",
       "priority": "low",
       "tags": [
         "tooling",
         "config"
       ],
       "title": "Two config files describe overlapping layout and nothing checks they agree",
-      "body": "hestia.json (module, core_dir, modules_dir, autogen, commands) and anansi.json (schema.glob, lockfile, migrations_dir, tsgen.out, gogen, metadata) both encode where things live, for example whether the schema glob covers core_dir and modules_dir, and where migrations go (#tool-20261029-005).\nOptions: keep both files but derive anansi defaults from hestia.json when keys are absent and report disagreement; or accept an \"anansi\" section in hestia.json while still honouring anansi.json for standalone use (precedence: explicit anansi.json, then the hestia.json section, then derived defaults). Avoid a third file or flag-only configuration. Depends on the embedding in #tool-20261029-001.\nOnce released, cli.Options.Config in the go-anansi cli package lets hestia supply the anansi settings from hestia.json directly, so the embedded commands need no anansi.json; the file stays for standalone anansi use.",
+      "body": "hestia.json is the source: anansiConfigFor derives the schema glob (core_dir and modules_dir), hestia's naming rule and anansi's defaults, and an anansi.json is applied on top with cli.LoadConfigOver, which sets only the fields the file contains. Verified that hestia's own repository, which has both files, derives and overlays to exactly what anansi.json alone gives. A malformed hestia.json is an error for the anansi-backed commands (see tool-20261203-002 for the rest).\n\nhestia.json (module, core_dir, modules_dir, autogen, commands) and anansi.json (schema.glob, lockfile, migrations_dir, tsgen.out, gogen, metadata) both encode where things live, for example whether the schema glob covers core_dir and modules_dir, and where migrations go (#tool-20261029-005).\nOptions: keep both files but derive anansi defaults from hestia.json when keys are absent and report disagreement; or accept an \"anansi\" section in hestia.json while still honouring anansi.json for standalone use (precedence: explicit anansi.json, then the hestia.json section, then derived defaults). Avoid a third file or flag-only configuration. Depends on the embedding in #tool-20261029-001.",
       "authors": [
         "claude"
       ],
@@ -2328,10 +2328,114 @@
         "file": "cmd/hestia/core/config.go",
         "startLine": 9,
         "startCol": 3,
-        "endLine": 18,
+        "endLine": 19,
         "endCol": 3
       },
-      "hash": "9554c2f6130e943e"
+      "hash": "c769d922e20b3d19"
+    },
+    "tool-20261203-001": {
+      "id": "tool-20261203-001",
+      "category": "todo",
+      "status": "open",
+      "priority": "medium",
+      "tags": [
+        "tooling",
+        "ci"
+      ],
+      "title": "sync --check covers migrations only",
+      "body": "anansi has no check mode for code generation, so `hestia sync --check` verifies that migrations are current\nbut cannot tell whether the generated models, service registrations or module registry are stale. CI that\nneeds that has to regenerate and run `git diff --exit-code`. Fix upstream first (a --check for `codegen golang`\nthat compares output without writing, and a cli.GenerateGo variant that reports drift), then include models\nin the check; service wiring and the module registry would need the same in hestia's own generators.",
+      "authors": [
+        "claude"
+      ],
+      "references": [
+        "#tool-20261029-002"
+      ],
+      "location": {
+        "file": "cmd/hestia/core/sync.go",
+        "startLine": 20,
+        "startCol": 3,
+        "endLine": 30,
+        "endCol": 3
+      },
+      "hash": "9a0f2c1ad275749f"
+    },
+    "tool-20261203-002": {
+      "id": "tool-20261203-002",
+      "category": "todo",
+      "status": "open",
+      "priority": "low",
+      "tags": [
+        "tooling",
+        "config"
+      ],
+      "title": "Most commands still read a malformed hestia.json as an empty one",
+      "body": "sync, migrate, codegen, schema and the model generation in `service new` use readConfigStrict and fail on a\nhestia.json they cannot parse. Every other command still goes through readConfig, which falls back to\ndefaults without a word, so a typo there sends scaffolding to the legacy \"module\" directory instead of\nreporting the error. Make newProject strict once nothing relies on the fallback.",
+      "authors": [
+        "claude"
+      ],
+      "references": [
+        "#tool-20261029-006"
+      ],
+      "location": {
+        "file": "cmd/hestia/core/config.go",
+        "startLine": 122,
+        "startCol": 3,
+        "endLine": 131,
+        "endCol": 3
+      },
+      "hash": "3b135cfc0b0fe634"
+    },
+    "tool-20261203-003": {
+      "id": "tool-20261203-003",
+      "category": "todo",
+      "status": "open",
+      "priority": "low",
+      "tags": [
+        "tooling",
+        "agents"
+      ],
+      "title": "hestia agents installs only anansi's skill, not hestia's",
+      "body": "The mounted `agents` command installs anansi's bundled skill, so `hestia agents` does not install hestia's\nown skill (skills/SKILL.md). go:embed cannot reach ../../skills from cmd/hestia/core: the file would have to\nmove under cmd/hestia (leaving the repository-root copy as a link or generated), or be exposed through an\nexported embed in a package at the repository root. Until then hestia's skill is installed by hand.",
+      "authors": [
+        "claude"
+      ],
+      "references": [
+        "#tool-20261029-001"
+      ],
+      "location": {
+        "file": "cmd/hestia/core/anansi.go",
+        "startLine": 17,
+        "startCol": 3,
+        "endLine": 26,
+        "endCol": 3
+      },
+      "hash": "8becd5ae89f117d7"
+    },
+    "tool-20261203-004": {
+      "id": "tool-20261203-004",
+      "category": "todo",
+      "status": "open",
+      "priority": "low",
+      "tags": [
+        "tooling",
+        "codegen"
+      ],
+      "title": "generateModel passes the schema path to anansi as a glob pattern",
+      "body": "cli.GenerateGo takes patterns, so a module or service name containing a glob metacharacter (* ? [ ] { })\nwould be interpreted rather than matched literally. Names are not validated against those characters here.\nFix: escape the path with doublestar.Escape, or add a path-based entry point upstream\n(cli.GenerateGoFiles(cfg, dryRun, paths...)) so no pattern is involved.",
+      "authors": [
+        "claude"
+      ],
+      "references": [
+        "#tool-20261029-003"
+      ],
+      "location": {
+        "file": "cmd/hestia/core/service.go",
+        "startLine": 234,
+        "startCol": 3,
+        "endLine": 243,
+        "endCol": 3
+      },
+      "hash": "06658d39f8ac9344"
     },
     "update-hash-verify": {
       "id": "update-hash-verify",
@@ -2351,6 +2455,28 @@
         "endCol": 3
       },
       "hash": "370a419c1ee8b81a"
+    },
+    "validatesession-must-reject-miss-c4110758": {
+      "id": "validatesession-must-reject-miss-c4110758",
+      "category": "issue",
+      "status": "open",
+      "priority": "high",
+      "tags": [
+        "auth",
+        "sessions",
+        "desktop",
+        "security"
+      ],
+      "title": "ValidateSession must reject missing SessionStore records",
+      "body": "ValidateSession currently accepts a signed token when a SessionStore is configured but no record exists (it only rejects records that are present and revoked). This makes the in-memory SessionStore non-authoritative: after a desktop/process restart the memory store is empty but previously issued tokens remain valid until expiry (\"stale session\" after app kill).\n\nFix (Hestia, not cookie/token storage): when p.sessionStore != nil, treat missing record as invalid/revoked (fail closed; also fail closed on store lookup errors), then Touch and accept only active records. Apply the same rule on refresh so stale tokens cannot be rotated back into a live session. Keep access tokens/cookies as transport only.\n\nStore selection: use ephemeral (memory) SessionStore for local/desktop runs so process exit de-auths; use a persistent SessionStore for remote/server mode once _sessions_ is implemented so admin list/revoke survives server restart. Do not conflate with token blocklist or cookie persistence.\nPositive store check: if the store is present and the session is\nmarked revoked there, reject even if the blocklist was missed.",
+      "location": {
+        "file": "core/system/auth/credential_provider.go",
+        "startLine": 167,
+        "startCol": 3,
+        "endLine": 177,
+        "endCol": 3
+      },
+      "hash": "82d035c0f4d11f1c"
     },
     "w1k50b": {
       "id": "w1k50b",
@@ -2468,7 +2594,7 @@
       "hash": "3edda2b41145c7bd"
     },
     "client/packages/core/core/routes.gen.ts": {
-      "hash": "353f9cb31049e9db"
+      "hash": "58c7b330556484e9"
     },
     "client/packages/core/core/routes.test.ts": {
       "hash": "4b5b62ffc30fb8bf"
@@ -2912,7 +3038,16 @@
       "hash": "ea5454b8269d3a4e"
     },
     "cmd/gen-routes/main.go": {
-      "hash": "739b68ff4854c172"
+      "hash": "dc456d16073d5c5c"
+    },
+    "cmd/hestia/core/anansi.go": {
+      "hash": "191a8dfacb25b99a",
+      "noteIds": [
+        "tool-20261203-003"
+      ]
+    },
+    "cmd/hestia/core/anansi_test.go": {
+      "hash": "09fcf7153a091638"
     },
     "cmd/hestia/core/annotate/annotate.go": {
       "hash": "888333b88314a89f"
@@ -2936,9 +3071,10 @@
       "hash": "15e34abab0201b6e"
     },
     "cmd/hestia/core/config.go": {
-      "hash": "f53ea4417b0930ba",
+      "hash": "edb320cab30e7363",
       "noteIds": [
-        "tool-20261029-006"
+        "tool-20261029-006",
+        "tool-20261203-002"
       ]
     },
     "cmd/hestia/core/gen/gen.go": {
@@ -2954,19 +3090,19 @@
       "hash": "8f456c43507df9bf"
     },
     "cmd/hestia/core/generate.go": {
-      "hash": "96fc49110643491a",
+      "hash": "e5dfd9eebdcf7a96",
       "noteIds": [
         "tool-20261029-002"
       ]
     },
     "cmd/hestia/core/init.go": {
-      "hash": "2431df9bca217022",
+      "hash": "ff50e5c7e81a9dd5",
       "noteIds": [
         "tool-20261029-004"
       ]
     },
     "cmd/hestia/core/module.go": {
-      "hash": "741352a7c1467075",
+      "hash": "2b9f36ca9ce7faea",
       "noteIds": [
         "tool-20261029-005"
       ]
@@ -2981,19 +3117,29 @@
       "hash": "1fb5bb51cd3ec45d"
     },
     "cmd/hestia/core/service.go": {
-      "hash": "7d8160dc5d5f85eb",
+      "hash": "ce68be9c8ddc344f",
       "noteIds": [
-        "tool-20261029-003"
+        "tool-20261029-003",
+        "tool-20261203-004"
       ]
     },
     "cmd/hestia/core/service_test.go": {
-      "hash": "12582c64deb7fd3d"
+      "hash": "4e499f911656b9ac"
+    },
+    "cmd/hestia/core/sync.go": {
+      "hash": "dd9f7aec09da02f3",
+      "noteIds": [
+        "tool-20261203-001"
+      ]
+    },
+    "cmd/hestia/core/sync_test.go": {
+      "hash": "9e8f36fc086667f0"
     },
     "cmd/hestia/core/use.go": {
       "hash": "d59343ffdac0e198"
     },
     "cmd/hestia/main.go": {
-      "hash": "32f49d245b81138c",
+      "hash": "207cc5c344978855",
       "noteIds": [
         "tool-20261029-001"
       ]
@@ -3097,7 +3243,7 @@
       "hash": "c223742ae14470a9"
     },
     "core/interface/http/doc.go": {
-      "hash": "d1d624031e62897a",
+      "hash": "d6e73b9f735ab179",
       "noteIds": [
         "perf-20260821-004"
       ]
@@ -3260,7 +3406,7 @@
       "hash": "f3afefe69a3ccbe4"
     },
     "core/internal/testutil/inputdoc.go": {
-      "hash": "de71045bbc3b290f"
+      "hash": "4d10fb029217b86f"
     },
     "core/internal/testutil/pagination_test.go": {
       "hash": "4b3a29b355eac2e7"
@@ -3368,7 +3514,7 @@
       "hash": "30a3a3bdae2070eb"
     },
     "core/runtime/dispatch/input.go": {
-      "hash": "4572bdfef7ee0841",
+      "hash": "6b4da31c5ed6c6a1",
       "noteIds": [
         "perf-20261129-001"
       ]
@@ -3386,7 +3532,7 @@
       "hash": "1ac9c29bb6e3c462"
     },
     "core/runtime/dispatch/stream_test.go": {
-      "hash": "0809b7d51766c4ce"
+      "hash": "2a8760bbca6b4151"
     },
     "core/runtime/dispatch/system.go": {
       "hash": "743c98edd53dc76f"
@@ -3658,7 +3804,10 @@
       "hash": "cded71d68faa967d"
     },
     "core/system/auth/credential_provider.go": {
-      "hash": "96e93891a337c1f3"
+      "hash": "b2afc11dd927bb4c",
+      "noteIds": [
+        "validatesession-must-reject-miss-c4110758"
+      ]
     },
     "core/system/auth/model/inputs.go": {
       "hash": "4c2d3d3827664d15",
@@ -4261,12 +4410,6 @@
     "examples/player/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventdata.d.ts": {
       "hash": "1d7b9f4209d8cb01"
     },
-    "examples/player/frontend/dist/assets/index-Vsz4CdkT.js": {
-      "hash": "023b55fb2f49767a"
-    },
-    "examples/player/frontend/scripts/smoke.ts": {
-      "hash": "0ff5785cb4b7ea17"
-    },
     "examples/player/frontend/src/App.tsx": {
       "hash": "07046f35f66720b7"
     },
@@ -4359,27 +4502,6 @@
     },
     "examples/player/frontend/src/env.d.ts": {
       "hash": "e6d835b2d06e66a2"
-    },
-    "examples/player/frontend/src/lib/batch.ts": {
-      "hash": "5ad149b1151dbb51"
-    },
-    "examples/player/frontend/src/lib/color.ts": {
-      "hash": "d358bcfd7d3af80b"
-    },
-    "examples/player/frontend/src/lib/entity.ts": {
-      "hash": "14772811a331a564"
-    },
-    "examples/player/frontend/src/lib/format.ts": {
-      "hash": "54c35aeb9d2b120a"
-    },
-    "examples/player/frontend/src/lib/gradient.ts": {
-      "hash": "2258f69a256830bb"
-    },
-    "examples/player/frontend/src/lib/queue.ts": {
-      "hash": "89624d5ed3a098aa"
-    },
-    "examples/player/frontend/src/lib/uploads.ts": {
-      "hash": "9593d6608c4d6ada"
     },
     "examples/player/frontend/src/main.tsx": {
       "hash": "b78ba6aeed8b30cb"
@@ -4564,12 +4686,6 @@
     "tests/integration/recovery_test.go": {
       "hash": "0c8b3f47892f908f"
     },
-    "tmp/bootstrap-repro/main.go": {
-      "hash": "beb0619e3eb4137f"
-    },
-    "tmp/prebootstrap/main.go": {
-      "hash": "9c58d07a4340ac03"
-    },
     "utils/wails/blobs.go": {
       "hash": "4012c247287e2884"
     },
@@ -4577,7 +4693,7 @@
       "hash": "3c9851695ee76087"
     },
     "utils/wails/dispatch.go": {
-      "hash": "aeee13de11f568f8",
+      "hash": "8f90b8b04f643d19",
       "noteIds": [
         "review2-20260821-002"
       ]

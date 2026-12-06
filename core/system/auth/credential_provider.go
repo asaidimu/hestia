@@ -165,6 +165,15 @@ func (p *credentialProvider) ValidateSession(tokenString string) (*abstract.Sess
 		return nil, common.NewSystemError("TOKEN_REVOKED", "session has been revoked")
 	}
 
+	// @note #validatesession-must-reject-miss-c4110758 issue : ValidateSession must reject missing SessionStore records
+	// @priority high
+	// @tags #auth #sessions #desktop #security
+	//
+	// ValidateSession currently accepts a signed token when a SessionStore is configured but no record exists (it only rejects records that are present and revoked). This makes the in-memory SessionStore non-authoritative: after a desktop/process restart the memory store is empty but previously issued tokens remain valid until expiry ("stale session" after app kill).
+	// 
+	// Fix (Hestia, not cookie/token storage): when p.sessionStore != nil, treat missing record as invalid/revoked (fail closed; also fail closed on store lookup errors), then Touch and accept only active records. Apply the same rule on refresh so stale tokens cannot be rotated back into a live session. Keep access tokens/cookies as transport only.
+	// 
+	// Store selection: use ephemeral (memory) SessionStore for local/desktop runs so process exit de-auths; use a persistent SessionStore for remote/server mode once _sessions_ is implemented so admin list/revoke survives server restart. Do not conflate with token blocklist or cookie persistence.
 	// Positive store check: if the store is present and the session is
 	// marked revoked there, reject even if the blocklist was missed.
 	if p.sessionStore != nil {

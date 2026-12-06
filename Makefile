@@ -17,13 +17,13 @@ all: build
 generate:
 	go generate ./...
 
-build: generate
+build:
 	go build -tags "$(GOTAGS)" -v ./cmd/hestia
 
-test: generate
+test:
 	go clean -testcache && go test -tags "$(GOTAGS)" -v ./...
 
-test-server: generate
+test-server:
 	go build -tags "$(GOTAGS)" -o test-server ./cmd/test-server
 
 test-client: test-server
