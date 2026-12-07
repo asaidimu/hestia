@@ -109,3 +109,73 @@ func TestBuildDetectsCycle(t *testing.T) {
 		t.Fatal("expected a dependency cycle error")
 	}
 }
+
+type reopenDep struct{}
+
+type reopenSvc struct{ dep *reopenDep }
+
+type reopenOther struct{}
+
+// TestReopenAllowsRegisteringAfterBuild covers the batch-module flow: Boot
+// registers the system module and seals the container, then a later
+// RegisterModules call must still be able to register providers during each
+// module's Setup. Reopen must keep already-built singleton instances intact.
+func TestReopenAllowsRegisteringAfterBuild(t *testing.T) {
+	c := New()
+	if err := c.Register(func(*Container) (*reopenDep, error) {
+		return &reopenDep{}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Build(); err != nil {
+		t.Fatalf("build: %v", err)
+	}
+
+	dep, err := c.Resolve[*reopenDep]()
+	if err != nil {
+		t.Fatalf("resolve dep: %v", err)
+	}
+
+	if err := c.Register(func(*Container) (*reopenSvc, error) {
+		return &reopenSvc{}, nil
+	}); err == nil {
+		t.Fatal("register after Build should fail while sealed")
+	}
+
+	if err := c.Reopen(); err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if err := c.Register(func(c *Container) (*reopenSvc, error) {
+		got, err := c.Resolve[*reopenDep]()
+		if err != nil {
+			return nil, err
+		}
+		if got != dep {
+			t.Fatal("Reopen must preserve the cached singleton instance")
+		}
+		return &reopenSvc{dep: got}, nil
+	}); err != nil {
+		t.Fatalf("register after reopen: %v", err)
+	}
+	if err := c.Rebuild(); err != nil {
+		t.Fatalf("rebuild: %v", err)
+	}
+
+	svc, err := c.Resolve[*reopenSvc]()
+	if err != nil {
+		t.Fatalf("resolve svc: %v", err)
+	}
+	if svc.dep != dep {
+		t.Fatal("service should hold the same singleton dependency")
+	}
+
+	if err := c.Reopen(); err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	_ = c.Build()
+	if err := c.Register(func(*Container) (*reopenOther, error) {
+		return nil, nil
+	}); err == nil {
+		t.Fatal("register after the rebuilt container should fail while sealed")
+	}
+}

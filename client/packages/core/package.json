@@ -86,12 +86,12 @@
     }
   },
   "dependencies": {
+    "@asaidimu/anansi": "^8.13.0",
     "@asaidimu/network-client": "^2.0.0",
     "@asaidimu/query": "^1.0.0",
     "@asaidimu/utils-artifacts": "^8.2.25",
     "@asaidimu/utils-error": "^1.1.10",
-    "@asaidimu/utils-schema": "^1.0.10",
-    "@asaidimu/utils-store": "^10.2.18",
+    "@asaidimu/utils-store": "^12.1.0",
     "@asaidimu/utils-sync": "^2.3.10",
     "uuid": "^14.0.1"
   }

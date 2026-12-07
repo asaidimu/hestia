@@ -2119,10 +2119,191 @@ kbd {
   font-size: 0.875rem;
 }
 
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.error-banner {
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 141, 141, 0.3);
+  border-radius: 12px;
+  background: rgba(70, 20, 24, 0.5);
+  color: #ffd6d6;
+  font-size: 0.9rem;
+}
+
+/* ------------------------------------------------------- youtube imports */
+
+.import-status {
+  gap: 10px;
+  min-width: 230px;
+  max-width: 340px;
+  justify-content: flex-start;
+  font-weight: 600;
+}
+
+.import-status-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-status-percent {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.import-status-track {
+  position: relative;
+  flex: 1;
+  min-width: 44px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.import-status-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ambient-lit);
+  transition: width 0.25s var(--ease);
+}
+
+.import-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.import-card .bar {
+  height: 8px;
+  margin-top: 0;
+}
+
+.import-card-error {
+  border-color: rgba(255, 141, 141, 0.35);
+  background: rgba(70, 20, 24, 0.28);
+}
+
+.import-card-done {
+  border-color: rgba(126, 224, 168, 0.35);
+  background: rgba(24, 58, 39, 0.28);
+}
+
+.import-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.import-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+
+.import-card-message {
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.import-card-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-history-title {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.import-row-icon {
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.import-row-icon-done {
+  color: #7ee0a8;
+}
+
+.import-row-icon-error {
+  color: var(--danger);
+}
+
+.import-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.import-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+
+.import-row-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+}
+
+.import-row-badge {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.import-footnote {
+  font-size: 0.8rem;
+}
+
 /* ----------------------------------------------------------------- studio */
 
 .studio-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;

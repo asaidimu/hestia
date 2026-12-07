@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -160,5 +161,42 @@ func TestCloseAfterShutdownStopsOnce(t *testing.T) {
 
 	if m.stops.Load() != 1 {
 		t.Fatalf("Shutdown followed by Close should stop the module once, got %d", m.stops.Load())
+	}
+}
+
+type batchService struct{ name string }
+
+type providerModule struct {
+	fakeModule
+}
+
+// Setup registers a provider, which is what every real module does. A later
+// RegisterModules batch must be able to do this even though the previous batch
+// already sealed the shared container.
+func (m *providerModule) Setup(ctx context.Context, rt abstract.Container) error {
+	return abstract.RegisterInstance[*batchService](rt, &batchService{name: m.name})
+}
+
+func (m *providerModule) Capabilities(rt abstract.Container) ([]abstract.Capability, error) {
+	svc, err := abstract.Resolve[*batchService](rt)
+	if err != nil {
+		return nil, err
+	}
+	if svc == nil || svc.name != m.name {
+		return nil, fmt.Errorf("resolved %v, want service for %q", svc, m.name)
+	}
+	return nil, nil
+}
+
+func TestRegisterModulesLaterBatchCanRegisterProviders(t *testing.T) {
+	app := newLifecycleApp(t)
+	app.Disp = runtime.NewLocalDispatcherWithLogger(app.Loggers.File)
+	defer app.Close()
+
+	if err := app.RegisterModules(&fakeModule{name: "first"}); err != nil {
+		t.Fatalf("first batch: %v", err)
+	}
+	if err := app.RegisterModules(&providerModule{fakeModule: fakeModule{name: "second"}}); err != nil {
+		t.Fatalf("second batch should be able to register a provider in Setup: %v", err)
 	}
 }

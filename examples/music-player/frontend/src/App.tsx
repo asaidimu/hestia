@@ -22,6 +22,7 @@ import { ScrollContext } from "./state/scroll";
 import { CatalogProvider, useCatalog } from "./state/catalog";
 import { PlayerProvider, usePlayerEngine, usePlayerSelector } from "./state/PlayerProvider";
 import { useCoverColor, useCoverSeed } from "./state/useCoverColor";
+import { YouTubeImportsProvider } from "./state/youtube-imports";
 import { StudioPage } from "./studio/StudioPage";
 import { DialogProvider } from "./ui/dialogs";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
@@ -233,9 +234,11 @@ export default function App() {
           <ToastProvider>
             <DialogProvider>
               <CatalogProvider>
-                <PlayerProvider>
-                  <Shell onSignOut={() => void signOut()} />
-                </PlayerProvider>
+                <YouTubeImportsProvider>
+                  <PlayerProvider>
+                    <Shell onSignOut={() => void signOut()} />
+                  </PlayerProvider>
+                </YouTubeImportsProvider>
               </CatalogProvider>
             </DialogProvider>
           </ToastProvider>

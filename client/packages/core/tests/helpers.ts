@@ -1,6 +1,5 @@
 import { HestiaClient } from "../container"
-import type { SchemaDefinition } from "@asaidimu/utils-schema"
-
+import { type SchemaDefinition } from "@asaidimu/anansi";
 export const BASE_URL = "http://localhost:8070"
 
 export function makeClient(): HestiaClient {

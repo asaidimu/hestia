@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Pencil, Trash2, Upload } from "lucide-react";
+import { Download, Pencil, Trash2, Upload } from "lucide-react";
 import { Cover } from "../components/Cover";
 import { SelectionBar } from "../components/SelectionBar";
 import { EmptyState } from "../components/States";
@@ -12,18 +12,24 @@ import { deleteBlob } from "../lib/uploads";
 import { useBackend } from "../state/backend";
 import { useCatalog } from "../state/catalog";
 import { useSelection } from "../state/useSelection";
+import { useYouTubeImports } from "../state/youtube-imports";
+import { importStatusLabel, progressFraction } from "../services/youtube";
 import { useDialogs } from "../ui/dialogs";
 import { useToast } from "../ui/toast";
 import { BulkEditTracksDialog } from "./BulkEditTracksDialog";
 import { EditAlbumDialog, EditTrackDialog } from "./EditDialogs";
 import { UploadTracksDialog } from "./UploadTracksDialog";
+import { ImportYouTubeDialog } from "./ImportYouTubeDialog";
 
 export function MusicStudio({ actionsSlot }: { actionsSlot: HTMLElement | null }) {
   const backend = useBackend();
   const catalog = useCatalog();
   const dialogs = useDialogs();
   const toast = useToast();
+  const imports = useYouTubeImports();
+  const activeImport = imports.active;
   const [uploading, setUploading] = useState(false);
+  const [importingYT, setImportingYT] = useState(false);
   const [editingTrack, setEditingTrack] = useState<Item<Track> | null>(null);
   const [editingAlbum, setEditingAlbum] = useState<Item<Album> | null>(null);
   const [bulkEditing, setBulkEditing] = useState(false);
@@ -115,10 +121,37 @@ export function MusicStudio({ actionsSlot }: { actionsSlot: HTMLElement | null }
     <div className="stack-lg">
       {actionsSlot &&
         createPortal(
-          <button className="btn btn-primary" onClick={() => setUploading(true)}>
-            <Upload size={18} />
-            Upload tracks
-          </button>,
+          <>
+            <button className="btn btn-primary" onClick={() => setUploading(true)}>
+              <Upload size={18} />
+              Upload tracks
+            </button>
+            {activeImport ? (
+              <button
+                className="btn btn-outline import-status"
+                onClick={() => setImportingYT(true)}
+                title="Show import progress"
+              >
+                <span className="spinner spinner-sm" aria-hidden="true" />
+                <span className="import-status-label">
+                  {importStatusLabel(activeImport.status)}
+                </span>
+                <span className="import-status-percent">
+                  {Math.round(progressFraction(activeImport.progress) * 100)}%
+                </span>
+                <span className="import-status-track" aria-hidden="true">
+                  <span
+                    style={{ width: `${progressFraction(activeImport.progress) * 100}%` }}
+                  />
+                </span>
+              </button>
+            ) : (
+              <button className="btn btn-outline" onClick={() => setImportingYT(true)}>
+                <Download size={18} />
+                Import YouTube
+              </button>
+            )}
+          </>,
           actionsSlot,
         )}
 
@@ -273,6 +306,7 @@ export function MusicStudio({ actionsSlot }: { actionsSlot: HTMLElement | null }
       </SelectionBar>
 
       {uploading && <UploadTracksDialog onClose={() => setUploading(false)} />}
+      {importingYT && <ImportYouTubeDialog onClose={() => setImportingYT(false)} />}
       {editingTrack && <EditTrackDialog track={editingTrack} onClose={() => setEditingTrack(null)} />}
       {editingAlbum && <EditAlbumDialog album={editingAlbum} onClose={() => setEditingAlbum(null)} />}
       {bulkEditing && (

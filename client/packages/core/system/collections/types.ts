@@ -1,4 +1,4 @@
-import type { SchemaDefinition } from "@asaidimu/utils-schema"
+import type { SchemaDefinition } from "@asaidimu/anansi"
 import type { Document } from "../../core/types"
 
 export interface CollectionMeta {

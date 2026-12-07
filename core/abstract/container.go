@@ -23,6 +23,12 @@ type Container interface {
 	// Build, then re-verifies the graph.
 	Rebuild() error
 
+	// Reopen makes the container writable again after a previous Build so
+	// additional providers can be registered. The graph is not validated
+	// until the next Build or Rebuild; until then resolutions keep working
+	// against the providers already registered.
+	Reopen() error
+
 	// RegisterType registers a constructor for the given type. The constructor
 	// receives the container so it can resolve its own dependencies.
 	RegisterType(t reflect.Type, ctor func(Container) (any, error)) error

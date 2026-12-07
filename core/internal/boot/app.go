@@ -191,7 +191,13 @@ func (a *Application) RegisterModules(modules ...abstract.Module) error {
 	// Phase 1: every module registers its service providers into the shared
 	// runtime container. The container is seeded with base providers first, so
 	// modules can resolve persistence/logger/dispatcher via abstract helpers.
+	// Reopen first: a later batch (e.g. user modules after Boot registered the
+	// system module) arrives with the container sealed by the previous batch,
+	// but every module's Setup must still be able to register providers.
 	rt := a.runtime()
+	if err := rt.Reopen(); err != nil {
+		return fmt.Errorf("runtime reopen: %w", err)
+	}
 	for _, mod := range sorted {
 		if err := mod.Setup(ctx, rt); err != nil {
 			return fmt.Errorf("module %s setup: %w", mod.Name(), err)

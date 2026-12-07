@@ -204,6 +204,20 @@ func (c *Container) Rebuild() error {
 	return c.Build()
 }
 
+// Reopen makes the container writable again after a Build, so providers can be
+// registered before the next Build/Rebuild re-validates and seals the graph.
+// Existing providers and their cached singleton instances are kept.
+func (c *Container) Reopen() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.building {
+		return fmt.Errorf("di: Reopen: container is being built")
+	}
+	c.built = false
+	return nil
+}
+
 // resolve constructs (or returns the cached instance of) provider for t.
 func (c *Container) resolve(t reflect.Type) (any, error) {
 	c.mu.Lock()
