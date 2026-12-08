@@ -1,3 +1,10 @@
+## [1.19.1](https://github.com/asaidimu/hestia/compare/v1.19.0...v1.19.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **wails:** resolve domain errors as structured data without returning go errors ([e2ff92a](https://github.com/asaidimu/hestia/commit/e2ff92a2964f0df37a4c23af02bb2fb14c2765c9))
+
 # [1.19.0](https://github.com/asaidimu/hestia/compare/v1.18.0...v1.19.0) (2026-12-08)
 
 
