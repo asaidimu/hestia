@@ -406,6 +406,25 @@ func (a *Adapter) IsAuthenticated() bool {
 // result into the JSON-only Response shape used by Wails bindings. Blob payloads
 // cannot cross a binding (they are streamed or written to disk), so a streamed
 // blob result is refused here rather than silently returning nil.
+//
+// @note #wails-dispatch-domain-errors-20261208-001 issue : Domain errors must resolve the Wails binding, not reject it
+// @status resolved
+// @priority P1
+// @tags #wails #transport #errors
+//
+// Wails v3 rejects the JavaScript promise whenever a bound Go method returns a
+// non-nil error. Dispatch already encodes domain failures as
+// Response{Status, Data.error} (the same status/code/message shape the HTTP
+// transport uses), but it also returned the Go error. The rejection discarded
+// that structured response, so the JS WailsTransport synthesised a generic
+// DISPATCH_ERROR from the error string. A 401 from
+// system:auth:session:get then looked like a transport outage, and clients
+// classified an anonymous user as "server unreachable".
+//
+// Dispatch now resolves with the structured Response and a nil error for every
+// dispatcher outcome. The client contract (wails-transport.ts) is: status >=
+// 400 -> throw SystemError{code, message}; 401 with notifyAuthStateChange ->
+// onUnauthorized.
 func (a *Adapter) Dispatch(req Request) (Response, error) {
 	result, err := a.DispatchResult(req)
 	if err != nil {
@@ -416,10 +435,12 @@ func (a *Adapter) Dispatch(req Request) (Response, error) {
 			status = httpapi.SystemErrorToStatus(sysErr)
 			code = sysErr.Code
 		}
+		// The error is data here, not a Go failure: returning it would make
+		// Wails reject the call and lose the status/code above.
 		return Response{
 			Data:   map[string]any{"data": nil, "metadata": map[string]any{}, "error": map[string]any{"code": code, "message": err.Error()}},
 			Status: status,
-		}, err
+		}, nil
 	}
 
 	if result != nil && result.Blob.Stream != nil {
@@ -430,7 +451,7 @@ func (a *Adapter) Dispatch(req Request) (Response, error) {
 				"code":    "BLOB_REQUIRES_STREAM_TRANSPORT",
 				"message": "blob bytes cannot cross a Wails binding; use the hestia:blob stream (pickAndSave) or HTTP",
 			}},
-		}, common.NewSystemError("BLOB_REQUIRES_STREAM_TRANSPORT", "blob bytes cannot cross a Wails binding; use the hestia:blob stream (pickAndSave) or HTTP")
+		}, nil
 	}
 
 	return buildResponse(result), nil
