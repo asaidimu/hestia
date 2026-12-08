@@ -1,3 +1,15 @@
+# [1.19.0](https://github.com/asaidimu/hestia/compare/v1.18.0...v1.19.0) (2026-12-08)
+
+
+### Bug Fixes
+
+* **core:** allow later RegisterModules batches to register providers ([59c5f67](https://github.com/asaidimu/hestia/commit/59c5f67453474beb5511df3e9772b94ed96ad019))
+
+
+### Features
+
+* **cli:** built-in anansi tooling and hestia sync ([02206af](https://github.com/asaidimu/hestia/commit/02206af0afa49ab380424fcf78314f4b2fbd5c55))
+
 # [1.18.0](https://github.com/asaidimu/hestia/compare/v1.17.2...v1.18.0) (2026-12-05)
 
 
