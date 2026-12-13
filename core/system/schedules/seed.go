@@ -32,6 +32,10 @@ func SeedSchedules(ctx context.Context, m *model.SystemScheduledMessagess) error
 	seeds := []systemSchedule{
 		{Message: "system:notifications:notification:cleanup", Cron: "@every 1h"},
 		{Message: "system:auth:token:blocklist:prune", Cron: "@every 1h"},
+		// Reclaim dead blob chunks nightly, off-peak. Compaction only runs for
+		// namespaces whose stats report dead bytes/chunks (see
+		// CompactAllNamespaces), so a quiet store pays almost nothing.
+		{Message: "system:blobs:namespace:compact:all", Cron: "0 3 * * *"},
 	}
 
 	for _, s := range seeds {

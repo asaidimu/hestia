@@ -54,6 +54,18 @@ The nearest in-flight workstream is **HandlerGenerics §2** — see
 standardization) has shipped; section 2 (struct-first output and registration)
 is next.
 
+The critical/high devnotes batch from 2026-12-13 is landed and the six notes are
+resolved in source: the `BuildInputDocument` JSON round-trip
+(`#perf-20260821-004`), resumable-upload namespace/principal binding and
+overwrite persistence (`#blob-20261029-001`/`-002`/`-016`), fail-closed
+`ValidateSession`/`RefreshSession`
+(`#validatesession-must-reject-miss-c4110758`), and partial policy-rule updates
+(`#policy-20261211-003`) — see
+[`done/critical-high-devnotes-fixes.md`](done/critical-high-devnotes-fixes.md).
+Blob space is now reclaimed by a protected nightly compaction job seeded at
+03:00 local time — see
+[`done/blob-namespace-compaction-schedule.md`](done/blob-namespace-compaction-schedule.md).
+
 The **secure workflow runtime** refactor spec was validated against the codebase
 and Hermes v1.3.0 on 2026-11-13 and adopted as
 [`active/secure-workflow-runtime.md`](active/secure-workflow-runtime.md). The
@@ -101,8 +113,10 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
+| [`done/blob-namespace-compaction-schedule.md`](done/blob-namespace-compaction-schedule.md) | Protected nightly (03:00) `system:blobs:namespace:compact:all` job that compacts namespaces with dead chunks and reports aggregated freed bytes. |
 | [`done/codegen-automatic.md`](done/codegen-automatic.md) | Run `cmd/gen-routes` via a `//go:generate` directive, a `make generate` target wired into `build`/`test`/`test-server`, and `go generate ./...` in CI; regenerated the stale route table. |
 | [`done/ci-wails-v3-deps.md`](done/ci-wails-v3-deps.md) | Install GTK4/WebKitGTK 6.0 build deps in CI and track a `frontend/dist` placeholder so `go vet`/`go test ./...` can compile the Wails v3 examples on a clean checkout. |
+| [`done/critical-high-devnotes-fixes.md`](done/critical-high-devnotes-fixes.md) | Critical/high devnotes batch: input-doc direct population, resumable-upload session binding + overwrite persistence, fail-closed session validation, partial policy-rule updates. Landed with regression tests. |
 | [`done/example-module-migration.md`](done/example-module-migration.md) | Music-player YouTube importer moved from a manual Wails service binding to a Hestia module (messages, DTOs, policies, blob service, non-blocking yt-dlp), plus the core DI fix that lets later `RegisterModules` batches register providers in `Setup`, and a progress UI that survives dismissing the dialog. |
 | [`done/identity-style.md`](done/identity-style.md) | Host-declared identity usage styles (`remote`, `local_open`, `local_auth`, `local_switch`), session-required local enforcement, Wails `ConnectionInfo` metadata, `SwitchUser`, and session-aware loopback requests. |
 | [`done/wails-player-runtime-fixes.md`](done/wails-player-runtime-fixes.md) | Wails demo runtime fixes: greedy catch-all matching, schema-bound numeric coercion, native desktop file picking, loopback HTTP for media/blobs, streamed blob ranges with correct `Content-Length`, and CORS preflight for resumable chunk uploads. |

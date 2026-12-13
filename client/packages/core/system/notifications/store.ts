@@ -1,11 +1,11 @@
-import type { Document } from "../../core/types"
+import { type StreamOptions, type Transport } from "../../core/client"
 import { strippedData } from "../../core/document"
-import { type Transport, type StreamHandlers, type StreamOptions } from "../../core/client"
+import type { Document } from "../../core/types"
 import type {
-  Notification,
-  NotificationAction,
-  UnreadCount,
-  CreateNotificationInput,
+    CreateNotificationInput,
+    Notification,
+    NotificationAction,
+    UnreadCount,
 } from "./types"
 
 export class HestiaNotificationStore {

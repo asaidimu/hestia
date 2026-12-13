@@ -32,16 +32,17 @@ import (
 	"time"
 
 	"github.com/asaidimu/go-anansi/v8/core/common"
+	"go.uber.org/zap"
 
 	bserrors "github.com/asaidimu/blobs/errors"
 	"github.com/asaidimu/blobs/staging"
 
 	"github.com/asaidimu/hestia/core/abstract"
-	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
-	"github.com/asaidimu/hestia/core/system/blobs/model"
 	"github.com/asaidimu/hestia/core/runtime"
-	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
 	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
+	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
+	"github.com/asaidimu/hestia/core/system/blobs/model"
+	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
 )
 
 func NewListNamespacesHandler(svc blobutil.BlobStore) abstract.MessageHandler {
@@ -527,14 +528,14 @@ func NewStatsNamespaceHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 		}
 
 		view := NamespaceStatsDocument{
-			NamespaceID:  stats.NamespaceID,
-			BlobCount:    stats.BlobCount,
-			BytesStored:  stats.BytesStored,
+			NamespaceID:   stats.NamespaceID,
+			BlobCount:     stats.BlobCount,
+			BytesStored:   stats.BytesStored,
 			BytesPhysical: stats.BytesPhysical,
-			ChunkCount:   stats.ChunkCount,
-			DeadBytes:    stats.DeadBytes,
-			DeadChunks:   stats.DeadChunks,
-			SegmentCount: stats.SegmentCount,
+			ChunkCount:    stats.ChunkCount,
+			DeadBytes:     stats.DeadBytes,
+			DeadChunks:    stats.DeadChunks,
+			SegmentCount:  stats.SegmentCount,
 		}
 		return dispatch.NewDocumentResultFrom(&view)
 	}
@@ -553,6 +554,62 @@ func NewVerifyNamespaceHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 		}
 
 		view := MessageOutput{Message: "ok"}
+		return dispatch.NewDocumentResultFrom(&view)
+	}
+}
+
+// NewCompactAllNamespacesHandler compacts every namespace that still holds
+// dead chunks. It is the target of the seeded nightly maintenance schedule and
+// is internal (no HTTP route). A failure in one namespace is recorded and does
+// not stop the pass, so a single corrupt namespace cannot block reclamation for
+// the rest.
+func NewCompactAllNamespacesHandler(svc blobutil.BlobStore, logger *zap.Logger) abstract.MessageHandler {
+	return func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
+		namespaces, err := svc.ListNamespaces(ctx)
+		if err != nil {
+			return nil, mapBlobError(err)
+		}
+
+		view := model.CompactAllResultDocument{}
+		for _, ns := range namespaces {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			stats, err := svc.Namespace(ns.ID).Stats(ctx)
+			if err != nil {
+				view.Failed++
+				view.Failures = append(view.Failures, fmt.Sprintf("%s: stats: %v", ns.ID, err))
+				logger.Warn("blobs: compact-all skipped namespace",
+					zap.String("namespace", ns.ID), zap.Error(err))
+				continue
+			}
+			if stats.DeadBytes == 0 && stats.DeadChunks == 0 {
+				view.NamespacesSkipped++
+				continue
+			}
+
+			result, err := svc.Namespace(ns.ID).Compact(ctx)
+			if err != nil {
+				view.Failed++
+				view.Failures = append(view.Failures, fmt.Sprintf("%s: compact: %v", ns.ID, err))
+				logger.Warn("blobs: compact-all failed for namespace",
+					zap.String("namespace", ns.ID), zap.Error(err))
+				continue
+			}
+
+			view.NamespacesCompacted++
+			view.BlobsRemoved += result.BlobsRemoved
+			view.ChunksRemoved += result.ChunksRemoved
+			view.BytesFreed += result.BytesFreed
+			view.SegmentsCompacted += result.SegmentsCompacted
+			logger.Info("blobs: compacted namespace",
+				zap.String("namespace", ns.ID),
+				zap.Int64("blobs_removed", result.BlobsRemoved),
+				zap.Int64("chunks_removed", result.ChunksRemoved),
+				zap.Int64("bytes_freed", result.BytesFreed),
+			)
+		}
+
 		return dispatch.NewDocumentResultFrom(&view)
 	}
 }
@@ -710,10 +767,10 @@ func RegisterBlobHandlers(registry abstract.Registry, svc blobutil.BlobStore, mg
 		{"stats", NewStatsNamespaceHandler(svc)},
 		{"verify", NewVerifyNamespaceHandler(svc)},
 		{"begin", NewBeginUploadHandler(svc, mgr)},
-		{"chunk", NewUploadChunkHandler(mgr)},
+		{"chunk", NewUploadChunkHandler(svc, mgr)},
 		{"complete", NewCompleteUploadHandler(svc, mgr)},
-		{"progress", NewProgressUploadHandler(mgr)},
-		{"abort", NewAbortUploadHandler(mgr)},
+		{"progress", NewProgressUploadHandler(svc, mgr)},
+		{"abort", NewAbortUploadHandler(svc, mgr)},
 	}
 	for _, e := range entries {
 		name := "system:blobs:" + nsID + ":" + e.suffix

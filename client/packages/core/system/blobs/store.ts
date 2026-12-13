@@ -32,6 +32,7 @@ import type {
     UploadJobSnapshot,
     UploadJobsState,
     UploadOptions,
+    UploadOptionsSnapshot,
     UploadPersistence,
     UploadProgressResult,
     UploadQueueOptions,
@@ -124,6 +125,18 @@ function genId(): string {
     return crypto.randomUUID();
   }
   return "upload_" + Date.now() + "_" + Math.random().toString(36).slice(2);
+}
+
+/** Capture the serialisable upload options for a persisted snapshot. */
+function snapshotOptions(options: UploadOptions): UploadOptionsSnapshot {
+  const snap: UploadOptionsSnapshot = {};
+  if (options.contentType !== undefined) snap.contentType = options.contentType;
+  if (options.overwrite !== undefined) snap.overwrite = options.overwrite;
+  if (options.threshold !== undefined) snap.threshold = options.threshold;
+  if (options.concurrency !== undefined) snap.concurrency = options.concurrency;
+  if (options.retries !== undefined) snap.retries = options.retries;
+  if (options.forceStaged !== undefined) snap.forceStaged = options.forceStaged;
+  return snap;
 }
 
 // getMissingRanges turns the server's received ranges into the gaps that
@@ -799,6 +812,7 @@ export class ResumableUpload {
       uploadedBytes: this.uploaded,
       status: this.status,
       error: this.error ? this.error.message : null,
+      options: snapshotOptions(this.options),
     };
   }
 
@@ -902,17 +916,27 @@ export class UploadQueue {
   }
 
   // @note #blob-20261029-016 issue : Restored uploads lose overwrite and other options, and can be discarded at completion
+  // @status resolved
   // @priority high
   // @tags #blobs #client #data-loss
   // @author claude
   // @see #blob-20261029-002
   // @see #blob-20261029-017
   //
-  // restoreAsync rebuilds each job with options { key, contentType: snap.type, overwrite: false }. UploadJobSnapshot persists neither overwrite, nor a caller's contentType override, nor anything else from UploadOptions. An upload started with overwrite: true and then resumed completes with overwrite: false; if the key exists the server answers ALREADY_EXISTS and aborts the session, discarding everything uploaded (#blob-20261029-002).
-  // Fix: persist the serialisable options (not onProgress/signal) in the snapshot and restore them, and let restoreAsync take per-job option overrides. The sibling stub is #blob-20261029-017.
+  // restoreAsync rebuilt each job with options { key, contentType: snap.type, overwrite: false }. UploadJobSnapshot persisted neither overwrite, nor a caller's contentType override, nor anything else from UploadOptions. An upload started with overwrite: true and then resumed completed with overwrite: false; if the key existed the server answered ALREADY_EXISTS, which used to abort the session and discard everything uploaded (#blob-20261029-002).
+  // Resolved: snapshots now carry an UploadOptionsSnapshot (contentType, overwrite, threshold, concurrency, retries, forceStaged), and restoreAsync(fileProvider?, optionOverrides?) restores it with per-job overrides. Older snapshots still fall back to { contentType: snap.type, overwrite: false }. Covered by "restores serialised upload options for a renewed session" in blobs.test.ts.
 
+  /**
+   * Rebuild queued uploads from persisted snapshots. Serialisable options
+   * captured at begin (overwrite, content type, thresholds) are restored so a
+   * resumed upload behaves like the original one; `optionOverrides` can layer
+   * caller decisions per job (for example forcing overwrite on retry).
+   */
   async restoreAsync(
     fileProvider?: (snapshot: UploadJobSnapshot) => File | undefined,
+    optionOverrides?: (
+      snapshot: UploadJobSnapshot,
+    ) => Partial<UploadOptions> | undefined,
   ): Promise<ResumableUpload[]> {
     if (!this.persistence) return [];
     const snapshots = await this.persistence.load();
@@ -920,11 +944,21 @@ export class UploadQueue {
     for (const snap of snapshots) {
       const file = snap.file ?? fileProvider?.(snap);
       if (!file) continue;
+      const saved = snap.options ?? {};
+      const options: UploadOptions = {
+        ...saved,
+        ...optionOverrides?.(snap),
+        key: snap.key,
+        // Snapshots written before options were persisted have only the
+        // file type; keep it so a renewed session is not started typeless.
+        contentType: saved.contentType ?? snap.type,
+        overwrite: saved.overwrite ?? false,
+      };
       const upload = new ResumableUpload(
         this.transport,
         file,
         snap.key,
-        { key: snap.key, contentType: snap.type, overwrite: false },
+        options,
         this.persistence,
         snap,
       );

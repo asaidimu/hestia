@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-06T20:26:57.296340409Z",
+  "generatedAt": "2026-12-13T11:12:45.486014035Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -584,7 +584,7 @@
     "blob-20261029-001": {
       "id": "blob-20261029-001",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "high",
       "tags": [
         "blobs",
@@ -592,48 +592,50 @@
         "authz"
       ],
       "title": "Upload sessions are not bound to the authorised namespace or to the principal that began them",
-      "body": "Policy is resolved from arguments.ns (the NamespacedDispatcher rewrites system:blobs:blob:* to system:blobs:\u003cns\u003e:*), but chunk, progress, abort and complete act on the session id alone. complete finalises into cu.NamespaceID/cu.Key, the others never compare the session's namespace with input.NS, and nothing records which principal ran begin. A caller allowed to complete (or abort, or write chunks) in namespace A can name a session id begun in namespace B, so the session id is the only capability. Not exercised by a test; verify before fixing.\nFix: store namespace (and principal) on the session at begin and reject any mismatch with NOT_FOUND, so a wrong id leaks nothing. See #blob-20261029-002 for the other complete-time hazard.\n",
+      "body": "Policy is resolved from arguments.ns (the NamespacedDispatcher rewrites system:blobs:blob:* to system:blobs:\u003cns\u003e:*), but chunk, progress, abort and complete act on the session id alone. complete finalises into cu.NamespaceID/cu.Key, the others never compare the session's namespace with input.NS, and nothing records which principal ran begin. A caller allowed to complete (or abort, or write chunks) in namespace A can name a session id begun in namespace B, so the session id is the only capability. Not exercised by a test; verify before fixing.\nFix: store namespace (and principal) on the session at begin and reject any mismatch with NOT_FOUND, so a wrong id leaks nothing. See #blob-20261029-002 for the other complete-time hazard.\nResolved: begin writes a StageBinding {namespace, key, principal, overwrite} to a Hestia-owned JSON sidecar (\u003cdataDir\u003e/stage-bindings, see core/system/blobs/store/bindings.go). Every staging handler resolves that binding before touching the session and answers NOT_FOUND on namespace or principal mismatch; complete additionally cross-checks cu.NamespaceID/cu.Key. Bindings are deleted on complete/abort and when the staging session is already gone. Covered by TestStagingRejectsCrossNamespaceSession and TestStagingRejectsOtherPrincipal.",
       "authors": [
         "claude"
       ],
+      "assignee": "opencode",
       "references": [
         "#blob-20261029-002"
       ],
       "location": {
         "file": "core/system/blobs/staging.go",
-        "startLine": 136,
+        "startLine": 190,
         "startCol": 3,
-        "endLine": 143,
+        "endLine": 200,
         "endCol": 3
       },
-      "hash": "fecae428134b6125"
+      "hash": "823251ba9506f218"
     },
     "blob-20261029-002": {
       "id": "blob-20261029-002",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "high",
       "tags": [
         "blobs",
         "data-loss"
       ],
       "title": "complete without overwrite aborts the finished session and discards every uploaded byte",
-      "body": "overwrite is a per-call modifier at begin AND at complete, and the session does not remember it. If begin ran with overwrite=true and complete omits it (or the key appeared in the meantime), ensureKeyWritable fails and this handler calls mgr.Abort(sessionID), deleting a possibly multi-GiB upload because of a flag mismatch.\nFix: persist overwrite on the session at begin and ignore the complete-time value; on ALREADY_EXISTS at complete leave the session intact so the caller can retry or rename. The client side of the same hazard is #blob-20261029-016.\n",
+      "body": "overwrite is a per-call modifier at begin AND at complete, and the session does not remember it. If begin ran with overwrite=true and complete omits it (or the key appeared in the meantime), ensureKeyWritable fails and this handler calls mgr.Abort(sessionID), deleting a possibly multi-GiB upload because of a flag mismatch.\nFix: persist overwrite on the session at begin and ignore the complete-time value; on ALREADY_EXISTS at complete leave the session intact so the caller can retry or rename. The client side of the same hazard is #blob-20261029-016.\nResolved: the binding records begin's overwrite decision and complete ignores the complete-time modifier. On ALREADY_EXISTS complete returns the error without aborting, so the session, bytes and binding survive for a retry or rename. Covered by TestCompleteUploadUsesBeginOverwrite and TestCompleteUploadConflictKeepsSession; the client side is fixed under #blob-20261029-016.",
       "authors": [
         "claude"
       ],
+      "assignee": "opencode",
       "references": [
         "#blob-20261029-001",
         "#blob-20261029-016"
       ],
       "location": {
         "file": "core/system/blobs/staging.go",
-        "startLine": 145,
+        "startLine": 202,
         "startCol": 3,
-        "endLine": 153,
+        "endLine": 213,
         "endCol": 3
       },
-      "hash": "c41a2b4e9cc19403"
+      "hash": "d2c4c6d47fb4812d"
     },
     "blob-20261029-003": {
       "id": "blob-20261029-003",
@@ -682,9 +684,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 272,
+        "startLine": 273,
         "startCol": 3,
-        "endLine": 286,
+        "endLine": 287,
         "endCol": 3
       },
       "hash": "bc59cba49af2153b"
@@ -708,9 +710,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 208,
+        "startLine": 209,
         "startCol": 3,
-        "endLine": 215,
+        "endLine": 216,
         "endCol": 3
       },
       "hash": "366bc5ec5deb35d0"
@@ -734,9 +736,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 582,
+        "startLine": 639,
         "startCol": 3,
-        "endLine": 589,
+        "endLine": 646,
         "endCol": 3
       },
       "hash": "5116ec0bad574645"
@@ -761,9 +763,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 155,
+        "startLine": 156,
         "startCol": 3,
-        "endLine": 162,
+        "endLine": 163,
         "endCol": 3
       },
       "hash": "60b365de54b910eb"
@@ -805,7 +807,7 @@
         "api"
       ],
       "title": "Namespace public flag lives in-band in custom, can be overridden by callers, and nothing enforces it",
-      "body": "CreateNamespace writes custom[\"public\"] = \"true\" and then copies the caller's custom map over it, so custom: {public: \"false\"} silently wins, and GetNamespace/ListNamespaces strip the key on read so a caller's own \"public\" key disappears. The flag is read back only for display: no code in core/ consults NamespaceView.Public to allow unauthenticated reads (grep found no other consumer), so \"public\" has no effect on access. The TS client does not expose it at all (#blob-20261029-026).\nAlso missing: system:blobs:namespace:get and :update routes. GetNamespace exists but is used only by the dispatcher hydrator, so clients list every namespace to read one and cannot change display_name, custom or public after creation (#feat-ns-metadata).\nFix: remove the flag, or give it a real field plus enforcement, and reject custom keys that collide with reserved ones.\n",
+      "body": "CreateNamespace writes custom[\"public\"] = \"true\" and then copies the caller's custom map over it, so custom: {public: \"false\"} silently wins, and GetNamespace/ListNamespaces strip the key on read so a caller's own \"public\" key disappears. The flag is read back only for display: no code in core/ consults NamespaceView.Public to allow unauthenticated reads (grep found no other consumer), so \"public\" has no effect on access. The TS client does not expose it at all (#blob-20261029-026).\nAlso missing: system:blobs:namespace:get and :update routes. GetNamespace exists but is used only by the dispatcher hydrator, so clients list every namespace to read one and cannot change display_name, custom or public after creation (#feat-ns-metadata).\nFix: remove the flag, or give it a real field plus enforcement, and reject custom keys that collide with reserved ones.",
       "authors": [
         "claude"
       ],
@@ -815,12 +817,12 @@
       ],
       "location": {
         "file": "core/system/blobs/store/service.go",
-        "startLine": 95,
+        "startLine": 114,
         "startCol": 3,
-        "endLine": 104,
+        "endLine": 123,
         "endCol": 3
       },
-      "hash": "dac3e7c34e852abe"
+      "hash": "05468035cf84050d"
     },
     "blob-20261029-010": {
       "id": "blob-20261029-010",
@@ -841,9 +843,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 62,
+        "startLine": 63,
         "startCol": 3,
-        "endLine": 70,
+        "endLine": 71,
         "endCol": 3
       },
       "hash": "f66e9c1aebfc36a6"
@@ -867,9 +869,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 112,
+        "startLine": 113,
         "startCol": 3,
-        "endLine": 119,
+        "endLine": 120,
         "endCol": 3
       },
       "hash": "23c50a3025a5e7a3"
@@ -894,9 +896,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 629,
+        "startLine": 686,
         "startCol": 3,
-        "endLine": 637,
+        "endLine": 694,
         "endCol": 3
       },
       "hash": "50c7b23a7d7f26a9"
@@ -917,9 +919,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 655,
+        "startLine": 712,
         "startCol": 3,
-        "endLine": 661,
+        "endLine": 718,
         "endCol": 3
       },
       "hash": "5ee8902532b2a667"
@@ -943,9 +945,9 @@
       ],
       "location": {
         "file": "core/system/blobs/service.go",
-        "startLine": 290,
+        "startLine": 335,
         "startCol": 3,
-        "endLine": 297,
+        "endLine": 342,
         "endCol": 3
       },
       "hash": "81af617a03b82eb0"
@@ -961,7 +963,7 @@
         "ergonomics"
       ],
       "title": "Server limits are hard-coded and not discoverable by clients",
-      "body": "maxDirectUploadBytes (16 MiB), the default and maximum block sizes, and the idle-session reaper window (store/service.go: StartReaper(5 min, 6 h)) are constants. The TS client hard-codes DEFAULT_DIRECT_THRESHOLD = 16 MiB and an 8 MiB block size to match, and a threshold set above the server limit fails with VALIDATION_ERROR. After a session is reaped, progress() answers NOT_FOUND and ResumableUpload.run() ends in \"error\" with no attempt to begin a fresh session.\nProposal: make the limits configuration, return them from begin (or a small capabilities route), and let the client restart on a NOT_FOUND session while the File is still available. See #blob-20261029-018 for the client's direct-path handling.\n",
+      "body": "maxDirectUploadBytes (16 MiB), the default and maximum block sizes, and the idle-session reaper window (store/service.go: StartReaper(5 min, 6 h)) are constants. The TS client hard-codes DEFAULT_DIRECT_THRESHOLD = 16 MiB and an 8 MiB block size to match, and a threshold set above the server limit fails with VALIDATION_ERROR. After a session is reaped, progress() answers NOT_FOUND and ResumableUpload.run() ends in \"error\" with no attempt to begin a fresh session.\nProposal: make the limits configuration, return them from begin (or a small capabilities route), and let the client restart on a NOT_FOUND session while the File is still available. See #blob-20261029-018 for the client's direct-path handling.",
       "authors": [
         "claude"
       ],
@@ -975,12 +977,12 @@
         "endLine": 26,
         "endCol": 3
       },
-      "hash": "0ed0cf78324607f0"
+      "hash": "dab8e2d597e023f6"
     },
     "blob-20261029-016": {
       "id": "blob-20261029-016",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "high",
       "tags": [
         "blobs",
@@ -988,7 +990,7 @@
         "data-loss"
       ],
       "title": "Restored uploads lose overwrite and other options, and can be discarded at completion",
-      "body": "restoreAsync rebuilds each job with options { key, contentType: snap.type, overwrite: false }. UploadJobSnapshot persists neither overwrite, nor a caller's contentType override, nor anything else from UploadOptions. An upload started with overwrite: true and then resumed completes with overwrite: false; if the key exists the server answers ALREADY_EXISTS and aborts the session, discarding everything uploaded (#blob-20261029-002).\nFix: persist the serialisable options (not onProgress/signal) in the snapshot and restore them, and let restoreAsync take per-job option overrides. The sibling stub is #blob-20261029-017.",
+      "body": "restoreAsync rebuilt each job with options { key, contentType: snap.type, overwrite: false }. UploadJobSnapshot persisted neither overwrite, nor a caller's contentType override, nor anything else from UploadOptions. An upload started with overwrite: true and then resumed completed with overwrite: false; if the key existed the server answered ALREADY_EXISTS, which used to abort the session and discard everything uploaded (#blob-20261029-002).\nResolved: snapshots now carry an UploadOptionsSnapshot (contentType, overwrite, threshold, concurrency, retries, forceStaged), and restoreAsync(fileProvider?, optionOverrides?) restores it with per-job overrides. Older snapshots still fall back to { contentType: snap.type, overwrite: false }. Covered by \"restores serialised upload options for a renewed session\" in blobs.test.ts.",
       "authors": [
         "claude"
       ],
@@ -998,12 +1000,12 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 903,
+        "startLine": 917,
         "startCol": 3,
-        "endLine": 911,
+        "endLine": 926,
         "endCol": 3
       },
-      "hash": "6fc4ea657134c958"
+      "hash": "52afcd6c462d661b"
     },
     "blob-20261029-017": {
       "id": "blob-20261029-017",
@@ -1025,9 +1027,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 885,
+        "startLine": 899,
         "startCol": 3,
-        "endLine": 892,
+        "endLine": 906,
         "endCol": 3
       },
       "hash": "128a7f4d43d71714"
@@ -1053,9 +1055,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1490,
+        "startLine": 1524,
         "startCol": 3,
-        "endLine": 1498,
+        "endLine": 1532,
         "endCol": 3
       },
       "hash": "e33bc2ca6c553861"
@@ -1080,9 +1082,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1208,
+        "startLine": 1242,
         "startCol": 3,
-        "endLine": 1215,
+        "endLine": 1249,
         "endCol": 3
       },
       "hash": "6ac0c6f4b6c3b075"
@@ -1107,9 +1109,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 538,
+        "startLine": 551,
         "startCol": 3,
-        "endLine": 545,
+        "endLine": 558,
         "endCol": 3
       },
       "hash": "d2d4cd375c65e35e"
@@ -1135,9 +1137,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1091,
+        "startLine": 1125,
         "startCol": 3,
-        "endLine": 1099,
+        "endLine": 1133,
         "endCol": 3
       },
       "hash": "b908c62dd5e6973a"
@@ -1161,9 +1163,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1139,
+        "startLine": 1173,
         "startCol": 3,
-        "endLine": 1146,
+        "endLine": 1180,
         "endCol": 3
       },
       "hash": "c0e661fa3328a35b"
@@ -1188,9 +1190,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1723,
+        "startLine": 1757,
         "startCol": 3,
-        "endLine": 1730,
+        "endLine": 1764,
         "endCol": 3
       },
       "hash": "ec3d96755ac3ceea"
@@ -1212,9 +1214,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1055,
+        "startLine": 1089,
         "startCol": 3,
-        "endLine": 1061,
+        "endLine": 1095,
         "endCol": 3
       },
       "hash": "262e813fffd0027c"
@@ -1240,9 +1242,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1159,
+        "startLine": 1193,
         "startCol": 3,
-        "endLine": 1167,
+        "endLine": 1201,
         "endCol": 3
       },
       "hash": "e7d4ab80d2239c42"
@@ -1274,6 +1276,45 @@
         "endCol": 3
       },
       "hash": "b4fc2ff91f6cb62c"
+    },
+    "blob-20261212-001": {
+      "id": "blob-20261212-001",
+      "category": "observation",
+      "status": "open",
+      "priority": "medium",
+      "tags": [
+        "blobs",
+        "modules",
+        "extensibility"
+      ],
+      "title": "Downstream modules must provision the namespaces they create",
+      "body": "registerExistingBlobHandlers only wires bindings and per-namespace handlers\nfor namespaces that exist when SystemModule.Setup runs. Hestia boots the\nsystem module before SetupConfig.Modules, so a custom module that calls\nCreateNamespace from its own Setup gets a namespace with no\nsystem:blobs:\u003cns\u003e:* handlers and no policy bindings: the namespace is listed\nbut every client call fails with handler-not-found.\n\nNewCreateNamespaceHandler compensates at runtime (CreateNamespace -\u003e\nSeedNamespaceBindings -\u003e RegisterBlobHandlers), but a module creating the\nnamespace at boot bypasses that path. Modules must replicate those steps and\ntolerate re-runs: RegisterHandler rejects duplicates, so a second boot (when\nthe namespace already exists) makes RegisterBlobHandlers fail unless the\nhandlers are unregistered first. Read bindings must be re-applied after the\nseed, which resets every operation to root.\n\nHedwig's app-identity-avatars module is the reference implementation. A\nsystem-level \"ensure namespace\" helper that owns this idempotency would\nremove the duplication.",
+      "authors": [
+        "opencode"
+      ],
+      "location": {
+        "file": "core/system/module.go",
+        "startLine": 489,
+        "startCol": 3,
+        "endLine": 511,
+        "endCol": 3
+      },
+      "hash": "b311e80d37d21ee4"
+    },
+    "bwndvc": {
+      "id": "bwndvc",
+      "category": "issue",
+      "status": "open",
+      "title": "Document should be a class",
+      "body": "Document should be a class that wraps the underlying data so that we can\nprovide a controlled surface for accessing metadata, as well as to enable\nfuture extensibility through encapsulation.\nA concrete reason for this is that document metadata carries timestamp\ndata as a numeric string encoding the go value ```go time.Now().UnixNano()```.\nAccessing this value as a date in js is problematic and users will\nhave to re-implement adhoc helpers\nThis change would also fold/eliminate ProxiedDocument",
+      "location": {
+        "file": "client/packages/core/core/types.ts",
+        "startLine": 16,
+        "startCol": 3,
+        "endLine": 25,
+        "endCol": 3
+      },
+      "hash": "ebbe836d42bb7c0d"
     },
     "cruft-20260821-013": {
       "id": "cruft-20260821-013",
@@ -1513,15 +1554,15 @@
       "status": "open",
       "priority": "medium",
       "title": "Add arbitrary metadata to blob namespaces",
-      "body": "BlobNamespaceInfo currently only carries ID, DisplayName, and Public.\nUsers want to attach custom key-value metadata to namespaces (e.g. description,\nowner, environment tags, retention policy) similar to how BlobMeta.Custom works\non individual blobs.\n\nOptions: (1) add Custom map[string]string to BlobNamespaceInfo + persist in\nhestia's layer since the blobs library doesn't support it, (2) store namespace\nmetadata in a dedicated collection keyed by namespace ID, (3) extend NamespaceOptions\nwith a Custom field and persist alongside namespace creation.\n",
+      "body": "BlobNamespaceInfo currently only carries ID, DisplayName, and Public.\nUsers want to attach custom key-value metadata to namespaces (e.g. description,\nowner, environment tags, retention policy) similar to how BlobMeta.Custom works\non individual blobs.\n\nOptions: (1) add Custom map[string]string to BlobNamespaceInfo + persist in\nhestia's layer since the blobs library doesn't support it, (2) store namespace\nmetadata in a dedicated collection keyed by namespace ID, (3) extend NamespaceOptions\nwith a Custom field and persist alongside namespace creation.",
       "location": {
         "file": "core/system/blobs/store/types.go",
-        "startLine": 41,
+        "startLine": 44,
         "startCol": 3,
-        "endLine": 52,
+        "endLine": 55,
         "endCol": 3
       },
-      "hash": "113dcbc034c61967"
+      "hash": "99345eb10871c5dc"
     },
     "l2z9mr": {
       "id": "l2z9mr",
@@ -1730,25 +1771,26 @@
     "perf-20260821-004": {
       "id": "perf-20260821-004",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "critical",
       "tags": [
         "performance",
         "correctness"
       ],
       "title": "BuildInputDocument uses unnecessary JSON round-trip",
-      "body": "BuildInputDocument manually constructs a JSON string by marshaling each\nfield, concatenating into a JSON object, then parsing it back into a\ndocument via pool.FromJSON. This is:\n\n1. Wasteful: marshal Go values → JSON bytes → concatenate → parse JSON\n2. Incorrect for bytes: json.Marshal([]byte) base64-encodes, double-encoding\n3. Error-prone: manual JSON construction can produce invalid JSON\n\nThe anansi Document has direct Set* methods:\n\n     doc, _ := pool.New()\n     doc.SetString(\"arguments.name\", value)\n     doc.SetBytes(\"payload\", req.Body)\n\nThis should populate fields directly without JSON:\n 1. pool.New() to get an empty document\n 2. For context: iterate input.ContextFields(), set each from req.Headers\n    via contextHeaderCandidates\n 3. For arguments: iterate input.Arguments(), set each from req.PathParams\n 4. For modifiers: iterate input.Modifiers(), set each from req.Query\n 5. For payload: if bytes, doc.SetBytes(); if JSON, use DecodeJSONField\n\nNote: Do NOT duplicate JSON decode logic. The anansi decoder (go-anansi/\ncore/encoding/json) is already optimized. Use DecodeJSONField for JSON\npayloads — it decodes a single field directly into the document without\nbuilding an intermediate JSON object.\n\nImpact:\n- Eliminates marshal/parse round-trip (2x CPU savings)\n- Eliminates base64 encoding for byte payloads (33% memory savings)\n- Eliminates intermediate JSON buffer allocation\n- For IoT/HFT: Critical for reducing per-request latency\n\nResolution: Rewrite BuildInputDocument to use pool.New() and doc.Set*()\nmethods directly, using DecodeJSONField only for JSON payload types.\nAny fix must also replace both FromJSON call sites with the canonical codec\nAPI; current go-anansi main removes pool.FromJSON entirely.\ncontextHeaderCandidates returns the deterministic candidate list for\nlifting a declared context field from request headers, most specific\nstandard form first: \"content_type\" → [\"Content-Type\", \"X-Content-Type\"].\nThe standard spelling wins when a client supplies both; the X-prefixed\nform covers custom transport headers like X-Session-ID. Matching is done\ncase-insensitively by requestHeaderValue.",
+      "body": "BuildInputDocument manually constructs a JSON string by marshaling each\nfield, concatenating into a JSON object, then parsing it back into a\ndocument via pool.FromJSON. This is:\n\n1. Wasteful: marshal Go values → JSON bytes → concatenate → parse JSON\n2. Incorrect for bytes: json.Marshal([]byte) base64-encodes, double-encoding\n3. Error-prone: manual JSON construction can produce invalid JSON\n\nThe anansi Document has direct Set* methods:\n\n\tdoc, _ := pool.New()\n\tdoc.SetString(\"arguments.name\", value)\n\tdoc.SetBytes(\"payload\", req.Body)\n\nThis should populate fields directly without JSON:\n 1. pool.New() to get an empty document\n 2. For context: iterate input.ContextFields(), set each from req.Headers\n    via contextHeaderCandidates\n 3. For arguments: iterate input.Arguments(), set each from req.PathParams\n 4. For modifiers: iterate input.Modifiers(), set each from req.Query\n 5. For payload: if bytes, doc.SetBytes(); if JSON, use DecodeJSONField\n\nNote: Do NOT duplicate JSON decode logic. The anansi decoder (go-anansi/\ncore/encoding/json) is already optimized. Use DecodeJSONField for JSON\npayloads — it decodes a single field directly into the document without\nbuilding an intermediate JSON object.\n\nImpact:\n- Eliminates marshal/parse round-trip (2x CPU savings)\n- Eliminates base64 encoding for byte payloads (33% memory savings)\n- Eliminates intermediate JSON buffer allocation\n- For IoT/HFT: Critical for reducing per-request latency\n\nResolution: Rewrite BuildInputDocument to use pool.New() and doc.Set*()\nmethods directly, using DecodeJSONField only for JSON payload types.\nAny fix must also replace both FromJSON call sites with the canonical codec\nAPI; current go-anansi main removes pool.FromJSON entirely.\nResolved: BuildInputDocument now allocates via pool.New(), writes\ncontext/arguments/modifiers with doc.Set, stores byte payloads directly\nwith doc.Set(\"payload\", req.Body), decodes JSON payloads in place with\ncjson.DecodeJSONField, and refreshes doc.Hash() after population. Required\ninput fields are still enforced by validateRequiredFields, which caches a\nstrict ContainerValidator and surfaces only REQUIRED_FIELD_MISSING.\nCovered by the doc/streaming/register/wails parity tests.",
+      "assignee": "opencode",
       "references": [
         "#perf-20261129-004"
       ],
       "location": {
         "file": "core/interface/http/doc.go",
-        "startLine": 47,
+        "startLine": 48,
         "startCol": 3,
-        "endLine": 95,
+        "endLine": 98,
         "endCol": 3
       },
-      "hash": "a5e4a60554c961dc"
+      "hash": "58b19ae130ffef96"
     },
     "perf-20261129-001": {
       "id": "perf-20261129-001",
@@ -1826,6 +1868,76 @@
         "endCol": 3
       },
       "hash": "33a87fb7a798030b"
+    },
+    "policy-20261211-001": {
+      "id": "policy-20261211-001",
+      "category": "issue",
+      "status": "open",
+      "priority": "medium",
+      "title": "Rate limits cannot be disabled or removed",
+      "body": "parseRateLimit drops any payload with `enabled: false`, and UpdatePolicy only\nwrites non-nil configs, so a stored rate limit can never be cleared or\nswitched off through system:policies:policy:update — `enabled: false` is a\nsilent no-op. Clients can only add one or edit the existing values; a\n\"remove rate limit\" control would lie. Fixing this needs the update path to\naccept an explicit clear/disable signal (or a nullable rateLimit) rather\nthan inferring \"absent\" from a parsed nil.",
+      "references": [
+        "#policy-20261211-002"
+      ],
+      "location": {
+        "file": "core/system/policies/service.go",
+        "startLine": 534,
+        "startCol": 3,
+        "endLine": 544,
+        "endCol": 3
+      },
+      "hash": "3e79ba1a9c262d5f"
+    },
+    "policy-20261211-002": {
+      "id": "policy-20261211-002",
+      "category": "observation",
+      "status": "open",
+      "priority": "low",
+      "title": "Throttle removal is expressed as a zero limit",
+      "body": "Unlike rate limits, a throttle can be neutralised: parseThrottle always\nreturns a config, so UpdatePolicy writes `{ limit: 0, window: 0 }` and\nThrottleDispatcher skips throttles with `Limit \u003c= 0`. There is still no\ndelete path — the stored row keeps the zero config — but re-enabling later\nworks by writing a positive limit, which makes the off switch reversible.",
+      "references": [
+        "#policy-20261211-001"
+      ],
+      "location": {
+        "file": "core/system/policies/service.go",
+        "startLine": 567,
+        "startCol": 3,
+        "endLine": 575,
+        "endCol": 3
+      },
+      "hash": "3fb129333df9e4ec"
+    },
+    "policy-20261211-003": {
+      "id": "policy-20261211-003",
+      "category": "issue",
+      "status": "resolved",
+      "priority": "high",
+      "title": "UpdateRule is a full replace and clears composite trees",
+      "body": "This writes every field of doc, including `doc.Rules = \u0026rulesStr` where\nrulesStr is \"\" when updates.Rules is nil. A caller that updates only\nruleType/expression/description (e.g. the current Rules IDE) therefore wipes\na stored composite `ref`/`and`/`or` tree. Treat UpdateRule as a full\nreplacement or change it to preserve absent fields; never assume it patches.\nResolved: UpdateRule now takes a PolicyRulePatch (nil = leave unchanged,\nClearRules = explicit removal) and the service builds it only from payload\nkeys actually present. Invalid `rules` payloads surface INVALID_RULES instead\nof being silently dropped. Covered by TestUpdateRulePreservesAbsentFields.",
+      "assignee": "opencode",
+      "location": {
+        "file": "core/system/policies/model.go",
+        "startLine": 180,
+        "startCol": 3,
+        "endLine": 193,
+        "endCol": 3
+      },
+      "hash": "f3a0cf7b96f7ec91"
+    },
+    "policy-20261211-004": {
+      "id": "policy-20261211-004",
+      "category": "context",
+      "status": "open",
+      "title": "PolicyView exposes a subset of the stored operation policy",
+      "body": "The stored SystemOperationPolicy also has protected, key, tenant_id,\ndescription and intentType, but PolicyView/policyToView omit them, so a\nclient reading policies cannot display or preserve those values. Adding them\nis a read-surface change (PolicyView + policyToView); tenancy itself is still\nenforced server-side.",
+      "location": {
+        "file": "core/system/policies/model/outputs.go",
+        "startLine": 101,
+        "startCol": 3,
+        "endLine": 107,
+        "endCol": 3
+      },
+      "hash": "dae28fc2541cdf2b"
     },
     "qhx9r0": {
       "id": "qhx9r0",
@@ -2041,9 +2153,9 @@
       ],
       "location": {
         "file": "utils/wails/dispatch.go",
-        "startLine": 555,
+        "startLine": 576,
         "startCol": 3,
-        "endLine": 563,
+        "endLine": 584,
         "endCol": 3
       },
       "hash": "8a4bd8d7adfef603"
@@ -2163,9 +2275,9 @@
       "assignee": "opencode",
       "location": {
         "file": "core/system/blobs/service.go",
-        "startLine": 299,
+        "startLine": 344,
         "startCol": 3,
-        "endLine": 309,
+        "endLine": 354,
         "endCol": 3
       },
       "hash": "38cd7bd290e1f527"
@@ -2459,7 +2571,7 @@
     "validatesession-must-reject-miss-c4110758": {
       "id": "validatesession-must-reject-miss-c4110758",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "high",
       "tags": [
         "auth",
@@ -2468,15 +2580,16 @@
         "security"
       ],
       "title": "ValidateSession must reject missing SessionStore records",
-      "body": "ValidateSession currently accepts a signed token when a SessionStore is configured but no record exists (it only rejects records that are present and revoked). This makes the in-memory SessionStore non-authoritative: after a desktop/process restart the memory store is empty but previously issued tokens remain valid until expiry (\"stale session\" after app kill).\n\nFix (Hestia, not cookie/token storage): when p.sessionStore != nil, treat missing record as invalid/revoked (fail closed; also fail closed on store lookup errors), then Touch and accept only active records. Apply the same rule on refresh so stale tokens cannot be rotated back into a live session. Keep access tokens/cookies as transport only.\n\nStore selection: use ephemeral (memory) SessionStore for local/desktop runs so process exit de-auths; use a persistent SessionStore for remote/server mode once _sessions_ is implemented so admin list/revoke survives server restart. Do not conflate with token blocklist or cookie persistence.\nPositive store check: if the store is present and the session is\nmarked revoked there, reject even if the blocklist was missed.",
+      "body": "ValidateSession accepted a signed token when a SessionStore was configured but no record existed (it only rejected records that were present and revoked). This made the in-memory SessionStore non-authoritative: after a desktop/process restart the memory store is empty but previously issued tokens remained valid until expiry (\"stale session\" after app kill).\nResolved: ValidateSession now fails closed when the store has no record or the lookup errors (TOKEN_REVOKED \"session is no longer active\"), and only active records are touched/accepted. RefreshSession pre-checks the store so stale/revoked sessions cannot be rotated, and returns an error if the rotated record cannot be persisted. Covered by TestValidateSession_RejectsMissingStoreRecord and TestRefreshSession_RejectsRevokedStoreRecord.",
+      "assignee": "opencode",
       "location": {
         "file": "core/system/auth/credential_provider.go",
-        "startLine": 167,
+        "startLine": 154,
         "startCol": 3,
-        "endLine": 177,
+        "endLine": 161,
         "endCol": 3
       },
-      "hash": "82d035c0f4d11f1c"
+      "hash": "75e6ee2de1e01022"
     },
     "w1k50b": {
       "id": "w1k50b",
@@ -2492,6 +2605,27 @@
         "endCol": 3
       },
       "hash": "65cb28b25826f715"
+    },
+    "wails-dispatch-domain-errors-20261208-001": {
+      "id": "wails-dispatch-domain-errors-20261208-001",
+      "category": "issue",
+      "status": "resolved",
+      "priority": "high",
+      "tags": [
+        "wails",
+        "transport",
+        "errors"
+      ],
+      "title": "Domain errors must resolve the Wails binding, not reject it",
+      "body": "Wails v3 rejects the JavaScript promise whenever a bound Go method returns a\nnon-nil error. Dispatch already encodes domain failures as\nResponse{Status, Data.error} (the same status/code/message shape the HTTP\ntransport uses), but it also returned the Go error. The rejection discarded\nthat structured response, so the JS WailsTransport synthesised a generic\nDISPATCH_ERROR from the error string. A 401 from\nsystem:auth:session:get then looked like a transport outage, and clients\nclassified an anonymous user as \"server unreachable\".\n\nDispatch now resolves with the structured Response and a nil error for every\ndispatcher outcome. The client contract (wails-transport.ts) is: status \u003e=\n400 -\u003e throw SystemError{code, message}; 401 with notifyAuthStateChange -\u003e\nonUnauthorized.",
+      "location": {
+        "file": "utils/wails/dispatch.go",
+        "startLine": 409,
+        "startCol": 3,
+        "endLine": 426,
+        "endCol": 3
+      },
+      "hash": "992d8c4aa64ae379"
     },
     "worb9o": {
       "id": "worb9o",
@@ -2600,22 +2734,25 @@
       "hash": "4b5b62ffc30fb8bf"
     },
     "client/packages/core/core/types.ts": {
-      "hash": "0c13e405a926bfa3"
+      "hash": "9c1e5d9f13331af1",
+      "noteIds": [
+        "bwndvc"
+      ]
     },
     "client/packages/core/core/wails-transport.ts": {
       "hash": "85aee7d9956ac3ea"
     },
     "client/packages/core/dist/index.cjs": {
-      "hash": "c61f9f83e077528f"
+      "hash": "eb5d42ffa2b2518e"
     },
     "client/packages/core/dist/index.mjs": {
-      "hash": "98c9a454472b915f"
+      "hash": "dc15e9f8d8e1dfeb"
     },
     "client/packages/core/dist/wails.cjs": {
-      "hash": "963ed86841cd910e"
+      "hash": "6d312629b04d2bef"
     },
     "client/packages/core/dist/wails.mjs": {
-      "hash": "73ca5ed9a7580f80"
+      "hash": "469861f45cf6f0d2"
     },
     "client/packages/core/index.ts": {
       "hash": "aa709be37f321b8a"
@@ -2666,7 +2803,7 @@
       "hash": "caeb4c48011e740e"
     },
     "client/packages/core/system/blobs/blobs.test.ts": {
-      "hash": "47a972fbb8244686"
+      "hash": "da6a4c7200018b16"
     },
     "client/packages/core/system/blobs/compaction.test.ts": {
       "hash": "3e682f2fb642d6c6"
@@ -2675,7 +2812,7 @@
       "hash": "433c9052aa4908aa"
     },
     "client/packages/core/system/blobs/store.ts": {
-      "hash": "115432744b04aff4",
+      "hash": "ba674d96a2678ab7",
       "noteIds": [
         "blob-20261029-016",
         "blob-20261029-017",
@@ -2690,7 +2827,7 @@
       ]
     },
     "client/packages/core/system/blobs/types.ts": {
-      "hash": "9e533cdc8ec31801",
+      "hash": "81b3161d821ddce7",
       "noteIds": [
         "blob-20261029-026"
       ]
@@ -2699,10 +2836,10 @@
       "hash": "c3bebf0d35d4db5a"
     },
     "client/packages/core/system/collections/store.ts": {
-      "hash": "a381846ea13a7d42"
+      "hash": "034ac54844881327"
     },
     "client/packages/core/system/collections/types.ts": {
-      "hash": "3c59c8e1fd7fd2e5"
+      "hash": "da0d2770bfd756d9"
     },
     "client/packages/core/system/core/store.test.ts": {
       "hash": "74ddce5334e944e2"
@@ -2726,7 +2863,7 @@
       "hash": "0693b01ce2e52053"
     },
     "client/packages/core/system/notifications/store.ts": {
-      "hash": "bc482c060d93d7b2"
+      "hash": "cf3a0479747e8e0e"
     },
     "client/packages/core/system/notifications/types.ts": {
       "hash": "582f66617e65df53"
@@ -2801,7 +2938,7 @@
       "hash": "8bf44fe12f82fbf4"
     },
     "client/packages/core/tests/helpers.ts": {
-      "hash": "e559400a66fbb7a9"
+      "hash": "675f3516ab84002a"
     },
     "client/packages/core/tests/hestia.test.ts": {
       "hash": "f1ce3df03714019d"
@@ -3160,7 +3297,7 @@
       "hash": "283e8b140c593d70"
     },
     "core/abstract/container.go": {
-      "hash": "f3b4b17ca72306dc"
+      "hash": "ea9879a78761b4cc"
     },
     "core/abstract/dispatcher.go": {
       "hash": "100843af1b7098b0",
@@ -3243,7 +3380,7 @@
       "hash": "c223742ae14470a9"
     },
     "core/interface/http/doc.go": {
-      "hash": "d6e73b9f735ab179",
+      "hash": "83f39fd9bbceb16a",
       "noteIds": [
         "perf-20260821-004"
       ]
@@ -3313,7 +3450,7 @@
       "hash": "dc38ce022dd27c9e"
     },
     "core/internal/boot/app.go": {
-      "hash": "32f7df15e4691068",
+      "hash": "c1938c8b40072d50",
       "noteIds": [
         "b3muvk"
       ]
@@ -3331,7 +3468,7 @@
       "hash": "57bd3c973fadd282"
     },
     "core/internal/boot/lifecycle_test.go": {
-      "hash": "0fff533b37fef869"
+      "hash": "72527a801f7e6891"
     },
     "core/internal/boot/logger.go": {
       "hash": "adabb07aa4da3c04"
@@ -3493,10 +3630,10 @@
       "hash": "a989e8116caa52a1"
     },
     "core/runtime/di/container.go": {
-      "hash": "6d7c4614b1bc71d3"
+      "hash": "26f9b78d254127cc"
     },
     "core/runtime/di/container_test.go": {
-      "hash": "6be7f2021e6b70ac"
+      "hash": "a235245af19493de"
     },
     "core/runtime/dispatch/bind.go": {
       "hash": "2bfc007380aa7899",
@@ -3804,7 +3941,7 @@
       "hash": "cded71d68faa967d"
     },
     "core/system/auth/credential_provider.go": {
-      "hash": "b2afc11dd927bb4c",
+      "hash": "701cf29dbb33e2f4",
       "noteIds": [
         "validatesession-must-reject-miss-c4110758"
       ]
@@ -3863,7 +4000,7 @@
       "hash": "5ff9af49711dd33e"
     },
     "core/system/auth/session_tracking_test.go": {
-      "hash": "b73711dde821ac51"
+      "hash": "47a6431293d49706"
     },
     "core/system/auth/testutil.go": {
       "hash": "46c71df9d3435bb9"
@@ -3875,10 +4012,13 @@
       "hash": "bb43fe1ce7b05b3f"
     },
     "core/system/blobs/blobs_test.go": {
-      "hash": "711b10e770d0e178"
+      "hash": "88d74dd4becdd585"
+    },
+    "core/system/blobs/compact_all_test.go": {
+      "hash": "bedee300c75a2848"
     },
     "core/system/blobs/handler.go": {
-      "hash": "edb6287f2503ccdb",
+      "hash": "304dcf19754fb8ad",
       "noteIds": [
         "blob-20261029-004",
         "blob-20261029-005",
@@ -3901,40 +4041,46 @@
       ]
     },
     "core/system/blobs/model/outputs.go": {
-      "hash": "fd1eb0b68960e967"
+      "hash": "4bc75a34c4c7853a"
     },
     "core/system/blobs/outputs.go": {
       "hash": "6135fa80627181a2"
     },
     "core/system/blobs/policies.go": {
-      "hash": "7f464c434feb3f27"
+      "hash": "f75af0d5ace172a1"
     },
     "core/system/blobs/registrations.go": {
-      "hash": "4d52bf5bc32fbaa8"
+      "hash": "718c900a81699abb"
     },
     "core/system/blobs/sanitization.go": {
       "hash": "569497ce08f2cd73"
     },
     "core/system/blobs/service.go": {
-      "hash": "29bc9235742b74f6",
+      "hash": "82be6bee017c35a3",
       "noteIds": [
         "blob-20261029-014",
         "storage-leak-blobs-never-compact-ad27adbb"
       ]
     },
     "core/system/blobs/staging.go": {
-      "hash": "c7c80ce4b7c5164a",
+      "hash": "c36c712b4af4b40f",
       "noteIds": [
         "blob-20261029-001",
         "blob-20261029-002",
         "blob-20261029-015"
       ]
     },
+    "core/system/blobs/staging_bindings_test.go": {
+      "hash": "a1166d090e927926"
+    },
+    "core/system/blobs/store/bindings.go": {
+      "hash": "50ab3a2fc802a0fb"
+    },
     "core/system/blobs/store/dispatcher.go": {
       "hash": "84f96a5849768888"
     },
     "core/system/blobs/store/service.go": {
-      "hash": "e3ca00c6a8d9c760",
+      "hash": "a5e1ef14f9f68d4d",
       "noteIds": [
         "blob-20261029-009"
       ]
@@ -3943,13 +4089,13 @@
       "hash": "bbef7a7ba4258a7e"
     },
     "core/system/blobs/store/types.go": {
-      "hash": "3cdd95401af30105",
+      "hash": "2579e4f841b0fd71",
       "noteIds": [
         "feat-ns-metadata"
       ]
     },
     "core/system/blobs/typed_input_test.go": {
-      "hash": "e64f03ad627ecbf4"
+      "hash": "4352b1d8c00be969"
     },
     "core/system/collections/collections_test.go": {
       "hash": "5689794cb4efce7f"
@@ -4049,7 +4195,10 @@
       "hash": "9bc1d3921e9224ac"
     },
     "core/system/module.go": {
-      "hash": "23d29edd51710707"
+      "hash": "4e779e6f6230f81a",
+      "noteIds": [
+        "blob-20261212-001"
+      ]
     },
     "core/system/notifications/cleanup_test.go": {
       "hash": "c13c4006aff44000"
@@ -4133,7 +4282,10 @@
       "hash": "d7eaaaf9ac4194ab"
     },
     "core/system/policies/model.go": {
-      "hash": "dba50ced688613f1"
+      "hash": "8061e1270be71fed",
+      "noteIds": [
+        "policy-20261211-003"
+      ]
     },
     "core/system/policies/model/iam_rule.schema.model.go": {
       "hash": "1783a004acf8c26f"
@@ -4145,7 +4297,10 @@
       "hash": "0e5fcfe8e641e334"
     },
     "core/system/policies/model/outputs.go": {
-      "hash": "610a616858e5f80f"
+      "hash": "636463d16f026bbc",
+      "noteIds": [
+        "policy-20261211-004"
+      ]
     },
     "core/system/policies/permissions.go": {
       "hash": "8f41eec974e77ed9"
@@ -4160,7 +4315,7 @@
       "hash": "25f509f1460e3b92"
     },
     "core/system/policies/policies_test.go": {
-      "hash": "8272e963bd07d45e"
+      "hash": "9ebe160b1f1a098a"
     },
     "core/system/policies/policystore.go": {
       "hash": "2e751ae186793eee"
@@ -4178,7 +4333,11 @@
       "hash": "66250e0a9f6d3021"
     },
     "core/system/policies/service.go": {
-      "hash": "6d6fc9c18f7cbd20"
+      "hash": "89e86130bac920f5",
+      "noteIds": [
+        "policy-20261211-001",
+        "policy-20261211-002"
+      ]
     },
     "core/system/policies/views.go": {
       "hash": "ce1052193fa3ff27"
@@ -4235,10 +4394,10 @@
       "hash": "b287dc34e4e392c1"
     },
     "core/system/schedules/seed.go": {
-      "hash": "1acdc944bd7d5e7e"
+      "hash": "f955c4ec52a6d089"
     },
     "core/system/schedules/seed_test.go": {
-      "hash": "7fcfa41088316b23"
+      "hash": "f06a3ecb0316376e"
     },
     "core/system/schedules/service.go": {
       "hash": "c0f0c0d56683e1a6"
@@ -4386,263 +4545,320 @@
     "examples/basic/main.go": {
       "hash": "d18a1bb7e0687b01"
     },
-    "examples/player/frontend/bindings/events/index.ts": {
+    "examples/music-player/boot_test.go": {
+      "hash": "80b6494773e55fa6"
+    },
+    "examples/music-player/frontend/bindings/events/index.ts": {
       "hash": "b103683f94ec8779"
     },
-    "examples/player/frontend/bindings/github.com/asaidimu/hestia/core/abstract/index.ts": {
+    "examples/music-player/frontend/bindings/github.com/asaidimu/hestia/core/abstract/index.ts": {
       "hash": "abfae3ab850af676"
     },
-    "examples/player/frontend/bindings/github.com/asaidimu/hestia/core/abstract/models.ts": {
+    "examples/music-player/frontend/bindings/github.com/asaidimu/hestia/core/abstract/models.ts": {
       "hash": "cc91f3a26d75e5b2"
     },
-    "examples/player/frontend/bindings/github.com/asaidimu/hestia/utils/wails/index.ts": {
+    "examples/music-player/frontend/bindings/github.com/asaidimu/hestia/utils/wails/index.ts": {
       "hash": "a8bdceb6a0be58e0"
     },
-    "examples/player/frontend/bindings/github.com/asaidimu/hestia/utils/wails/models.ts": {
+    "examples/music-player/frontend/bindings/github.com/asaidimu/hestia/utils/wails/models.ts": {
       "hash": "06772b3d893bc2a8"
     },
-    "examples/player/frontend/bindings/github.com/asaidimu/hestia/utils/wails/v3service.ts": {
+    "examples/music-player/frontend/bindings/github.com/asaidimu/hestia/utils/wails/v3service.ts": {
       "hash": "e106eeb9f26f1676"
     },
-    "examples/player/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventcreate.ts": {
+    "examples/music-player/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventcreate.ts": {
       "hash": "6eaeafcf797a1670"
     },
-    "examples/player/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventdata.d.ts": {
+    "examples/music-player/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventdata.d.ts": {
       "hash": "1d7b9f4209d8cb01"
     },
-    "examples/player/frontend/src/App.tsx": {
-      "hash": "07046f35f66720b7"
+    "examples/music-player/frontend/dist/assets/index-DpoSBE1J.js": {
+      "hash": "67cde61f56f1b7e9"
     },
-    "examples/player/frontend/src/components/Brand.tsx": {
+    "examples/music-player/frontend/src/App.tsx": {
+      "hash": "54450966be22f4e2"
+    },
+    "examples/music-player/frontend/src/components/Brand.tsx": {
       "hash": "dab6db63f5157423"
     },
-    "examples/player/frontend/src/components/Cover.tsx": {
+    "examples/music-player/frontend/src/components/Cover.tsx": {
       "hash": "b0a48aefb60b08ec"
     },
-    "examples/player/frontend/src/components/DropZone.tsx": {
+    "examples/music-player/frontend/src/components/DropZone.tsx": {
       "hash": "c4a38659667d2be5"
     },
-    "examples/player/frontend/src/components/EpisodeRow.tsx": {
+    "examples/music-player/frontend/src/components/EpisodeRow.tsx": {
       "hash": "f3a18f785f090f0c"
     },
-    "examples/player/frontend/src/components/Equalizer.tsx": {
+    "examples/music-player/frontend/src/components/Equalizer.tsx": {
       "hash": "b4c147b510df5365"
     },
-    "examples/player/frontend/src/components/Hero.tsx": {
+    "examples/music-player/frontend/src/components/Hero.tsx": {
       "hash": "c772caae8eab3a34"
     },
-    "examples/player/frontend/src/components/MediaCard.tsx": {
+    "examples/music-player/frontend/src/components/MediaCard.tsx": {
       "hash": "e2a652a9e94753ff"
     },
-    "examples/player/frontend/src/components/NowPlaying.tsx": {
+    "examples/music-player/frontend/src/components/NowPlaying.tsx": {
       "hash": "4c634ef994e0ceae"
     },
-    "examples/player/frontend/src/components/PageHeader.tsx": {
+    "examples/music-player/frontend/src/components/PageHeader.tsx": {
       "hash": "6d64eb03f187d639"
     },
-    "examples/player/frontend/src/components/PlayButton.tsx": {
+    "examples/music-player/frontend/src/components/PlayButton.tsx": {
       "hash": "c4da61de901224c7"
     },
-    "examples/player/frontend/src/components/PlaybackControls.tsx": {
+    "examples/music-player/frontend/src/components/PlaybackControls.tsx": {
       "hash": "9767382df060050f"
     },
-    "examples/player/frontend/src/components/PlaybackDialog.tsx": {
+    "examples/music-player/frontend/src/components/PlaybackDialog.tsx": {
       "hash": "700a5519b457ca15"
     },
-    "examples/player/frontend/src/components/PlayerBar.tsx": {
+    "examples/music-player/frontend/src/components/PlayerBar.tsx": {
       "hash": "f5ec24038204dce5"
     },
-    "examples/player/frontend/src/components/PlayerEffects.tsx": {
+    "examples/music-player/frontend/src/components/PlayerEffects.tsx": {
       "hash": "ab2c0dc1dfe868d5"
     },
-    "examples/player/frontend/src/components/QueueList.tsx": {
+    "examples/music-player/frontend/src/components/QueueList.tsx": {
       "hash": "e757739c9b66dd81"
     },
-    "examples/player/frontend/src/components/QueuePanel.tsx": {
+    "examples/music-player/frontend/src/components/QueuePanel.tsx": {
       "hash": "b9cbe015eab29f5d"
     },
-    "examples/player/frontend/src/components/SeekBar.tsx": {
+    "examples/music-player/frontend/src/components/SeekBar.tsx": {
       "hash": "0aaf28b9f222261b"
     },
-    "examples/player/frontend/src/components/SelectionBar.tsx": {
+    "examples/music-player/frontend/src/components/SelectionBar.tsx": {
       "hash": "525683c0b8960b29"
     },
-    "examples/player/frontend/src/components/Sidebar.tsx": {
+    "examples/music-player/frontend/src/components/Sidebar.tsx": {
       "hash": "99612ed8347eebaf"
     },
-    "examples/player/frontend/src/components/SongsTab.tsx": {
+    "examples/music-player/frontend/src/components/SongsTab.tsx": {
       "hash": "d4e68ed1b7a21b5c"
     },
-    "examples/player/frontend/src/components/States.tsx": {
+    "examples/music-player/frontend/src/components/States.tsx": {
       "hash": "b717156176df1c2b"
     },
-    "examples/player/frontend/src/components/TopBar.tsx": {
+    "examples/music-player/frontend/src/components/TopBar.tsx": {
       "hash": "46f545e0a7f1b122"
     },
-    "examples/player/frontend/src/components/TrackRow.tsx": {
+    "examples/music-player/frontend/src/components/TrackRow.tsx": {
       "hash": "e1fc6ad4d50ffe58"
     },
-    "examples/player/frontend/src/components/TrackSelectionBar.tsx": {
+    "examples/music-player/frontend/src/components/TrackSelectionBar.tsx": {
       "hash": "1a264b7489ad1f69"
     },
-    "examples/player/frontend/src/components/Transport.tsx": {
+    "examples/music-player/frontend/src/components/Transport.tsx": {
       "hash": "abc1ec797bd1be86"
     },
-    "examples/player/frontend/src/components/VirtualList.tsx": {
+    "examples/music-player/frontend/src/components/VirtualList.tsx": {
       "hash": "24131215c01f0cd2"
     },
-    "examples/player/frontend/src/components/VolumeControl.tsx": {
+    "examples/music-player/frontend/src/components/VolumeControl.tsx": {
       "hash": "e3b616d92c6a84bd"
     },
-    "examples/player/frontend/src/domain/names.ts": {
+    "examples/music-player/frontend/src/domain/names.ts": {
       "hash": "a33477fbc5a6867e"
     },
-    "examples/player/frontend/src/domain/types.ts": {
+    "examples/music-player/frontend/src/domain/types.ts": {
       "hash": "dad33059408aab1a"
     },
-    "examples/player/frontend/src/env.d.ts": {
+    "examples/music-player/frontend/src/env.d.ts": {
       "hash": "e6d835b2d06e66a2"
     },
-    "examples/player/frontend/src/main.tsx": {
+    "examples/music-player/frontend/src/lib/batch.ts": {
+      "hash": "5ad149b1151dbb51"
+    },
+    "examples/music-player/frontend/src/lib/color.ts": {
+      "hash": "d358bcfd7d3af80b"
+    },
+    "examples/music-player/frontend/src/lib/entity.ts": {
+      "hash": "14772811a331a564"
+    },
+    "examples/music-player/frontend/src/lib/format.ts": {
+      "hash": "54c35aeb9d2b120a"
+    },
+    "examples/music-player/frontend/src/lib/gradient.ts": {
+      "hash": "2258f69a256830bb"
+    },
+    "examples/music-player/frontend/src/lib/queue.ts": {
+      "hash": "89624d5ed3a098aa"
+    },
+    "examples/music-player/frontend/src/lib/uploads.ts": {
+      "hash": "9593d6608c4d6ada"
+    },
+    "examples/music-player/frontend/src/main.tsx": {
       "hash": "b78ba6aeed8b30cb"
     },
-    "examples/player/frontend/src/pages/AlbumPage.tsx": {
+    "examples/music-player/frontend/src/pages/AlbumPage.tsx": {
       "hash": "c7d3a026992ba29e"
     },
-    "examples/player/frontend/src/pages/ArtistPage.tsx": {
+    "examples/music-player/frontend/src/pages/ArtistPage.tsx": {
       "hash": "da492c1513a3287a"
     },
-    "examples/player/frontend/src/pages/HomePage.tsx": {
+    "examples/music-player/frontend/src/pages/HomePage.tsx": {
       "hash": "e10f164de2ea9f0f"
     },
-    "examples/player/frontend/src/pages/LibraryPage.tsx": {
+    "examples/music-player/frontend/src/pages/LibraryPage.tsx": {
       "hash": "d0829341445c2c34"
     },
-    "examples/player/frontend/src/pages/LoginPage.tsx": {
+    "examples/music-player/frontend/src/pages/LoginPage.tsx": {
       "hash": "0164d27a0dc31c2d"
     },
-    "examples/player/frontend/src/pages/PlaylistPage.tsx": {
+    "examples/music-player/frontend/src/pages/PlaylistPage.tsx": {
       "hash": "efcb8c7e2233d81e"
     },
-    "examples/player/frontend/src/pages/SearchPage.tsx": {
+    "examples/music-player/frontend/src/pages/SearchPage.tsx": {
       "hash": "a812ff6b59f5b7ab"
     },
-    "examples/player/frontend/src/pages/ShowPage.tsx": {
+    "examples/music-player/frontend/src/pages/ShowPage.tsx": {
       "hash": "2226368905ddd6c8"
     },
-    "examples/player/frontend/src/services/audio-source.ts": {
+    "examples/music-player/frontend/src/services/audio-source.ts": {
       "hash": "8914e73129319df6"
     },
-    "examples/player/frontend/src/services/hestia.ts": {
+    "examples/music-player/frontend/src/services/hestia.ts": {
       "hash": "35c668b75f28637c"
     },
-    "examples/player/frontend/src/services/playback.ts": {
+    "examples/music-player/frontend/src/services/playback.ts": {
       "hash": "30b2b081c483d6ed"
     },
-    "examples/player/frontend/src/services/schemas.ts": {
-      "hash": "6dd64775a8c8ce66"
+    "examples/music-player/frontend/src/services/schemas.ts": {
+      "hash": "d36b9939cd9051b6"
     },
-    "examples/player/frontend/src/services/seed.ts": {
+    "examples/music-player/frontend/src/services/seed.ts": {
       "hash": "c0f9c6d177008b03"
     },
-    "examples/player/frontend/src/services/stats.ts": {
+    "examples/music-player/frontend/src/services/stats.ts": {
       "hash": "50a7ed8cfe4e4eaf"
     },
-    "examples/player/frontend/src/state/PlayerProvider.tsx": {
+    "examples/music-player/frontend/src/services/youtube.ts": {
+      "hash": "da080e8c7c5f2339"
+    },
+    "examples/music-player/frontend/src/state/PlayerProvider.tsx": {
       "hash": "e2f04eeffaea99f9"
     },
-    "examples/player/frontend/src/state/backend.ts": {
+    "examples/music-player/frontend/src/state/backend.ts": {
       "hash": "2da918eb02c5e705"
     },
-    "examples/player/frontend/src/state/catalog.tsx": {
+    "examples/music-player/frontend/src/state/catalog.tsx": {
       "hash": "88cf559c982b6b29"
     },
-    "examples/player/frontend/src/state/eq.ts": {
+    "examples/music-player/frontend/src/state/eq.ts": {
       "hash": "269879a8c6f738a8"
     },
-    "examples/player/frontend/src/state/player.ts": {
+    "examples/music-player/frontend/src/state/player.ts": {
       "hash": "65136354e4387da5"
     },
-    "examples/player/frontend/src/state/scroll.ts": {
+    "examples/music-player/frontend/src/state/scroll.ts": {
       "hash": "8caffd9c63383a3b"
     },
-    "examples/player/frontend/src/state/settings.ts": {
+    "examples/music-player/frontend/src/state/settings.ts": {
       "hash": "4213cb0eebdf0232"
     },
-    "examples/player/frontend/src/state/useCoverColor.ts": {
+    "examples/music-player/frontend/src/state/useCoverColor.ts": {
       "hash": "07e559c3113d47e5"
     },
-    "examples/player/frontend/src/state/useLikes.ts": {
+    "examples/music-player/frontend/src/state/useLikes.ts": {
       "hash": "a844f24be4aaf389"
     },
-    "examples/player/frontend/src/state/useMedia.ts": {
+    "examples/music-player/frontend/src/state/useMedia.ts": {
       "hash": "d3149f44a1318015"
     },
-    "examples/player/frontend/src/state/usePlaylists.ts": {
+    "examples/music-player/frontend/src/state/usePlaylists.ts": {
       "hash": "f581bdb34cba51e5"
     },
-    "examples/player/frontend/src/state/useSelection.ts": {
+    "examples/music-player/frontend/src/state/useSelection.ts": {
       "hash": "8ed2fe278328b95d"
     },
-    "examples/player/frontend/src/studio/BulkEditTracksDialog.tsx": {
+    "examples/music-player/frontend/src/state/youtube-imports.tsx": {
+      "hash": "c719efe35f5a30a1"
+    },
+    "examples/music-player/frontend/src/studio/BulkEditTracksDialog.tsx": {
       "hash": "81a90ed83de79304"
     },
-    "examples/player/frontend/src/studio/EditDialogs.tsx": {
+    "examples/music-player/frontend/src/studio/EditDialogs.tsx": {
       "hash": "3cc31f3961a189e7"
     },
-    "examples/player/frontend/src/studio/EpisodeDialog.tsx": {
+    "examples/music-player/frontend/src/studio/EpisodeDialog.tsx": {
       "hash": "8cac96fa5d6feef6"
     },
-    "examples/player/frontend/src/studio/ImagePicker.tsx": {
+    "examples/music-player/frontend/src/studio/ImagePicker.tsx": {
       "hash": "0ce0d0eb5828fec5"
     },
-    "examples/player/frontend/src/studio/MusicStudio.tsx": {
-      "hash": "a5eca48c498bc8cc"
+    "examples/music-player/frontend/src/studio/ImportYouTubeDialog.tsx": {
+      "hash": "3225b96565d9908e"
     },
-    "examples/player/frontend/src/studio/PodcastStudio.tsx": {
+    "examples/music-player/frontend/src/studio/MusicStudio.tsx": {
+      "hash": "1dbd4e406da871ec"
+    },
+    "examples/music-player/frontend/src/studio/PodcastStudio.tsx": {
       "hash": "269062913cc6555e"
     },
-    "examples/player/frontend/src/studio/ShowDialog.tsx": {
+    "examples/music-player/frontend/src/studio/ShowDialog.tsx": {
       "hash": "e118baa167e9ce77"
     },
-    "examples/player/frontend/src/studio/StudioPage.tsx": {
+    "examples/music-player/frontend/src/studio/StudioPage.tsx": {
       "hash": "f95ec18f8f3cf14f"
     },
-    "examples/player/frontend/src/studio/UploadTracksDialog.tsx": {
+    "examples/music-player/frontend/src/studio/UploadTracksDialog.tsx": {
       "hash": "8f07224479fd6ce1"
     },
-    "examples/player/frontend/src/ui/ErrorBoundary.tsx": {
+    "examples/music-player/frontend/src/ui/ErrorBoundary.tsx": {
       "hash": "622dd4c6faf69a25"
     },
-    "examples/player/frontend/src/ui/Field.tsx": {
+    "examples/music-player/frontend/src/ui/Field.tsx": {
       "hash": "ed1ffbb24c43c89e"
     },
-    "examples/player/frontend/src/ui/Menu.tsx": {
+    "examples/music-player/frontend/src/ui/Menu.tsx": {
       "hash": "4c19460efa9434ff"
     },
-    "examples/player/frontend/src/ui/Modal.tsx": {
+    "examples/music-player/frontend/src/ui/Modal.tsx": {
       "hash": "716c3c9c7cc655ec"
     },
-    "examples/player/frontend/src/ui/ProgressBar.tsx": {
+    "examples/music-player/frontend/src/ui/ProgressBar.tsx": {
       "hash": "1d10bfeafa3a449a"
     },
-    "examples/player/frontend/src/ui/ShortcutsDialog.tsx": {
+    "examples/music-player/frontend/src/ui/ShortcutsDialog.tsx": {
       "hash": "78305695e4271c2a"
     },
-    "examples/player/frontend/src/ui/dialogs.tsx": {
+    "examples/music-player/frontend/src/ui/dialogs.tsx": {
       "hash": "cba809a408698530"
     },
-    "examples/player/frontend/src/ui/toast.tsx": {
+    "examples/music-player/frontend/src/ui/toast.tsx": {
       "hash": "f70e2e41a31c1159"
     },
-    "examples/player/frontend/src/ui/useShortcuts.ts": {
+    "examples/music-player/frontend/src/ui/useShortcuts.ts": {
       "hash": "be602c3b95d5ab8c"
     },
-    "examples/player/frontend/vite.config.ts": {
+    "examples/music-player/frontend/vite.config.ts": {
       "hash": "5fb5d7e44dbafb6d"
     },
-    "examples/player/main.go": {
-      "hash": "4c8df24259ebbdf5"
+    "examples/music-player/main.go": {
+      "hash": "1b1f91ce6c7f5733"
+    },
+    "examples/music-player/youtube/binary.go": {
+      "hash": "08d6ff7df8819dd4"
+    },
+    "examples/music-player/youtube/dto.go": {
+      "hash": "a315e1992353ab96"
+    },
+    "examples/music-player/youtube/module.go": {
+      "hash": "908f69152cdc2451"
+    },
+    "examples/music-player/youtube/registrations.go": {
+      "hash": "3f9276eb327e0ff0"
+    },
+    "examples/music-player/youtube/schema_test.go": {
+      "hash": "0451c28f76af185d"
+    },
+    "examples/music-player/youtube/service.go": {
+      "hash": "f9c6dd1516b9fbaa"
+    },
+    "examples/music-player/youtube/service_test.go": {
+      "hash": "388484a959c742cc"
     },
     "examples/wails-test/frontend/bindings/events/index.ts": {
       "hash": "b103683f94ec8779"
@@ -4693,13 +4909,17 @@
       "hash": "3c9851695ee76087"
     },
     "utils/wails/dispatch.go": {
-      "hash": "8f90b8b04f643d19",
+      "hash": "70511a793183e3b1",
       "noteIds": [
-        "review2-20260821-002"
+        "review2-20260821-002",
+        "wails-dispatch-domain-errors-20261208-001"
       ]
     },
     "utils/wails/dispatch_input_test.go": {
       "hash": "0014965a7b3e0b56"
+    },
+    "utils/wails/dispatch_test.go": {
+      "hash": "fa775c9e631312b1"
     },
     "utils/wails/identity_test.go": {
       "hash": "0377a28a29eed402"

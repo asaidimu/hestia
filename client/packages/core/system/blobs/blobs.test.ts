@@ -55,6 +55,7 @@ class FakeTransport implements UploadTransport {
   receivedBySession = new Map<string, { offset: number; size: number }[]>()
   sessionCounter = 0
   beginCalls = 0
+  beginProps: Array<{ key: string; size: number; contentType?: string; blockSize?: number; overwrite?: boolean }> = []
   completeCalls = 0
   abortCalls = 0
   chunkGate?: Promise<void>
@@ -99,6 +100,7 @@ class FakeTransport implements UploadTransport {
     overwrite?: boolean
   }): Promise<UploadBeginResult> {
     this.beginCalls++
+    this.beginProps.push({ ...props })
     this.sessionCounter++
     return {
       session_id: `s${this.sessionCounter}`,
@@ -685,6 +687,40 @@ describe("UploadQueue engine", () => {
     expect(restored[0]!.status).toBe("completed")
 
     expect(await persistence.load()).toHaveLength(0)
+  })
+
+  it("restores serialised upload options for a renewed session", async () => {
+    const backing = memPersistence<{ jobs: Record<string, UploadJobSnapshot> }>()
+    const persistence = new UploadJobStore(backing)
+    const t = new FakeTransport(20, 8)
+
+    // The old session was reaped, so resuming must begin a new one — with
+    // the overwrite/type decisions made when the upload started.
+    await persistence.save({
+      id: "u-opt",
+      key: "photo.png",
+      name: "big.bin",
+      size: 20,
+      type: "application/octet-stream",
+      sessionId: null,
+      blockSize: 8,
+      blockHashes: [],
+      fingerprint: "",
+      uploadedBytes: 0,
+      status: "paused",
+      error: null,
+      options: { overwrite: true, contentType: "image/png", forceStaged: true },
+    })
+
+    const q = new UploadQueue(t, "ns", { persistence })
+    const [restored] = await q.restoreAsync(() => testFile())
+    expect(restored).toBeDefined()
+    restored!.resume()
+    await restored!.done
+
+    expect(t.beginProps).toHaveLength(1)
+    expect(t.beginProps[0]!.overwrite).toBe(true)
+    expect(t.beginProps[0]!.contentType).toBe("image/png")
   })
 })
 

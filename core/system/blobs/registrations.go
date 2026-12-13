@@ -225,5 +225,16 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Output:  dispatch.SchemaFromType[model.CompactResultOutput](),
 			Handler: dispatch.Handle[model.NsInput](s.CompactNamespace),
 		},
+		{
+			Name:        "system:blobs:namespace:compact:all",
+			Description: "Compact every blob namespace (nightly maintenance)",
+			Intent:      abstract.Create,
+			Enabled:     true,
+			Internal:    true,
+			Output:      dispatch.SchemaFromType[model.CompactAllResultOutput](),
+			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
+				return s.CompactAllNamespaces(ctx, msg)
+			},
+		},
 	}, nil
 }

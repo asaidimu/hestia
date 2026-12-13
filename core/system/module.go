@@ -487,6 +487,29 @@ func (m *SystemModule) failClosedChain(canonical []runtime.LinkEntry, violations
 	return runtime.NewDispatcherChain(canonical...)
 }
 
+// @note #blob-20261212-001 observation : Downstream modules must provision the namespaces they create
+// @priority medium
+// @tags #blobs #modules #extensibility
+// @author opencode
+//
+// registerExistingBlobHandlers only wires bindings and per-namespace handlers
+// for namespaces that exist when SystemModule.Setup runs. Hestia boots the
+// system module before SetupConfig.Modules, so a custom module that calls
+// CreateNamespace from its own Setup gets a namespace with no
+// system:blobs:<ns>:* handlers and no policy bindings: the namespace is listed
+// but every client call fails with handler-not-found.
+//
+// NewCreateNamespaceHandler compensates at runtime (CreateNamespace ->
+// SeedNamespaceBindings -> RegisterBlobHandlers), but a module creating the
+// namespace at boot bypasses that path. Modules must replicate those steps and
+// tolerate re-runs: RegisterHandler rejects duplicates, so a second boot (when
+// the namespace already exists) makes RegisterBlobHandlers fail unless the
+// handlers are unregistered first. Read bindings must be re-applied after the
+// seed, which resets every operation to root.
+//
+// Hedwig's app-identity-avatars module is the reference implementation. A
+// system-level "ensure namespace" helper that owns this idempotency would
+// remove the duplication.
 func (m *SystemModule) registerExistingBlobHandlers(ctx context.Context) error {
 	namespaces, err := m.providers.BlobSvc.ListNamespaces(ctx)
 	if err != nil {

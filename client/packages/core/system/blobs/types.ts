@@ -341,6 +341,19 @@ export interface UploadOptions {
 }
 
 /**
+ * Serialisable subset of UploadOptions worth keeping across a restart. Call-
+ * backs and AbortSignals are dropped; `key` is carried by the snapshot itself.
+ */
+export interface UploadOptionsSnapshot {
+  contentType?: string
+  overwrite?: boolean
+  threshold?: number
+  concurrency?: number
+  retries?: number
+  forceStaged?: boolean
+}
+
+/**
  * Serializable snapshot of an in-flight upload, used by the persistence
  * layer so an interrupted upload can be restored and resumed later. The
  * `file` reference is only preserved by structured-clone capable adapters
@@ -361,6 +374,12 @@ export interface UploadJobSnapshot {
   uploadedBytes: number
   status: UploadStatus
   error: string | null
+  /**
+   * Caller options captured when the upload began. Restoring them keeps a
+   * resumed upload faithful — notably `overwrite`, which decides whether an
+   * existing key may be replaced when the session has to start over.
+   */
+  options?: UploadOptionsSnapshot
 }
 
 export interface UploadJobsState {

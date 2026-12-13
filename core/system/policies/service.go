@@ -305,29 +305,44 @@ func (s *PoliciesService) CreateRule(ctx context.Context, msg abstract.Message, 
 func (s *PoliciesService) UpdateRule(ctx context.Context, msg abstract.Message, input *model.PolicyRuleUpdateInput) (*model.PolicyRuleView, error) {
 	name := input.Name
 	body := input.Payload
-	ruleType, _ := body["ruleType"].(string)
-	syntax, _ := body["syntax"].(string)
-	expression, _ := body["expression"].(string)
-	description, _ := body["description"].(string)
-	protected, _ := body["protected"].(bool)
 
-	var rules *RuleNode
+	// Partial update: only keys present in the payload are changed, so a
+	// caller editing one field cannot wipe a stored composite rule tree.
+	patch := PolicyRulePatch{}
+	if v, ok := body["ruleType"].(string); ok {
+		patch.RuleType = &v
+	}
+	if v, ok := body["syntax"].(string); ok {
+		patch.Syntax = &v
+	}
+	if v, ok := body["expression"].(string); ok {
+		patch.Expression = &v
+	}
+	if v, ok := body["description"].(string); ok {
+		patch.Description = &v
+	}
+	if v, ok := body["protected"].(bool); ok {
+		patch.Protected = &v
+	}
 	if rawRules, exists := body["rules"]; exists {
-		if b, err := json.Marshal(rawRules); err == nil {
-			json.Unmarshal(b, &rules)
+		if rawRules == nil {
+			patch.ClearRules = true
+		} else {
+			b, err := json.Marshal(rawRules)
+			if err != nil {
+				return nil, ErrMarshalRuleNode.WithOperation("UpdateRule").WithCause(err)
+			}
+			var node RuleNode
+			if err := json.Unmarshal(b, &node); err != nil {
+				return nil, common.NewSystemError("INVALID_RULES", "rules payload is not a valid rule node").
+					WithOperation("UpdateRule").
+					WithCause(err)
+			}
+			patch.Rules = &node
 		}
 	}
 
-	rule := PolicyRule{
-		Name:        name,
-		RuleType:    ruleType,
-		Syntax:      syntax,
-		Expression:  expression,
-		Rules:       rules,
-		Description: description,
-		Protected:   protected,
-	}
-	updated, err := s.model.UpdateRule(ctx, name, rule)
+	updated, err := s.model.UpdateRule(ctx, name, patch)
 	if err != nil {
 		return nil, err
 	}
@@ -517,6 +532,17 @@ func (s *PoliciesService) ListPolicies(ctx context.Context, msg abstract.Message
 	return document.New(&model.PolicyListDocument{Policies: items}), nil
 }
 
+// @note #policy-20261211-001 issue : Rate limits cannot be disabled or removed
+// @priority P2
+// @see #policy-20261211-002
+//
+// parseRateLimit drops any payload with `enabled: false`, and UpdatePolicy only
+// writes non-nil configs, so a stored rate limit can never be cleared or
+// switched off through system:policies:policy:update — `enabled: false` is a
+// silent no-op. Clients can only add one or edit the existing values; a
+// "remove rate limit" control would lie. Fixing this needs the update path to
+// accept an explicit clear/disable signal (or a nullable rateLimit) rather
+// than inferring "absent" from a parsed nil.
 func parseRateLimit(body map[string]any) *runtime.RateLimitPolicy {
 	raw, ok := body["rateLimit"]
 	if !ok {
@@ -539,6 +565,15 @@ func parseRateLimit(body map[string]any) *runtime.RateLimitPolicy {
 	return rl
 }
 
+// @note #policy-20261211-002 observation : Throttle removal is expressed as a zero limit
+// @priority P3
+// @see #policy-20261211-001
+//
+// Unlike rate limits, a throttle can be neutralised: parseThrottle always
+// returns a config, so UpdatePolicy writes `{ limit: 0, window: 0 }` and
+// ThrottleDispatcher skips throttles with `Limit <= 0`. There is still no
+// delete path — the stored row keeps the zero config — but re-enabling later
+// works by writing a positive limit, which makes the off switch reversible.
 func parseThrottle(body map[string]any) *runtime.ThrottlePolicy {
 	raw, ok := body["throttle"]
 	if !ok {

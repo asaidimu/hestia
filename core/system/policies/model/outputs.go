@@ -99,6 +99,13 @@ type ThrottleView struct {
 }
 
 // PolicyView is the wire shape of a policy binding.
+// @note #policy-20261211-004 context : PolicyView exposes a subset of the stored operation policy
+//
+// The stored SystemOperationPolicy also has protected, key, tenant_id,
+// description and intentType, but PolicyView/policyToView omit them, so a
+// client reading policies cannot display or preserve those values. Adding them
+// is a read-surface change (PolicyView + policyToView); tenancy itself is still
+// enforced server-side.
 type PolicyView struct {
 	document.DocumentModel `json:"-" anansi:"-"`
 	ID                     string         `anansi:"id"`

@@ -56,7 +56,7 @@ func TestPolicyModelCreateAndListPolicies(t *testing.T) {
 	pol := policies.Policy{
 		Operation: "test:operation",
 		Rule:      "root",
-		Enabled:       true,
+		Enabled:   true,
 	}
 	created, err := model.CreatePolicy(ctx, pol)
 	if err != nil {
@@ -146,7 +146,7 @@ func TestPolicyModelDeleteRuleBlockedByPolicy(t *testing.T) {
 	_, err = model.CreatePolicy(ctx, policies.Policy{
 		Operation: "test:operation",
 		Rule:      "admin",
-		Enabled:       true,
+		Enabled:   true,
 	})
 	if err != nil {
 		t.Fatalf("CreatePolicy failed: %v", err)
@@ -165,7 +165,7 @@ func TestSetPolicyEnabledPreservesRule(t *testing.T) {
 	pol := policies.Policy{
 		Operation: "test:operation",
 		Rule:      "root",
-		Enabled:       true,
+		Enabled:   true,
 	}
 	created, err := model.CreatePolicy(ctx, pol)
 	if err != nil {
@@ -380,4 +380,62 @@ func TestValidateRule(t *testing.T) {
 			t.Errorf("expected result=true, got %v", res.Result)
 		}
 	})
+}
+
+// A partial rule update must not wipe fields the caller did not send: the
+// Rules IDE edits ruleType/expression/description while a composite ref/and/or
+// tree is stored, and the old full-replace UpdateRule cleared it.
+func TestUpdateRulePreservesAbsentFields(t *testing.T) {
+	ctx := context.Background()
+	svc := newValidateService(t)
+
+	created, err := svc.CreateRule(ctx, nil, &model.PolicyRuleCreateInput{
+		Name: "composite",
+		Payload: map[string]any{
+			"ruleType":    "composite",
+			"syntax":      "json",
+			"description": "original",
+			"rules": map[string]any{
+				"operator": "and",
+				"conditions": []any{
+					map[string]any{"type": "ref", "name": "root"},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRule: %v", err)
+	}
+	if created.Rules == nil || created.Rules.Operator != "and" {
+		t.Fatalf("expected composite tree to be stored, got %+v", created.Rules)
+	}
+
+	updated, err := svc.UpdateRule(ctx, nil, &model.PolicyRuleUpdateInput{
+		Name:    "composite",
+		Payload: map[string]any{"description": "edited"},
+	})
+	if err != nil {
+		t.Fatalf("UpdateRule: %v", err)
+	}
+	if updated.Description != "edited" {
+		t.Errorf("description = %q, want edited", updated.Description)
+	}
+	if updated.RuleType != "composite" || updated.Syntax != "json" {
+		t.Errorf("absent fields were overwritten: %+v", updated)
+	}
+	if updated.Rules == nil || updated.Rules.Operator != "and" || len(updated.Rules.Conditions) != 1 {
+		t.Fatalf("composite tree was wiped by a partial update: %+v", updated.Rules)
+	}
+
+	// An explicit null clears the tree.
+	cleared, err := svc.UpdateRule(ctx, nil, &model.PolicyRuleUpdateInput{
+		Name:    "composite",
+		Payload: map[string]any{"rules": nil},
+	})
+	if err != nil {
+		t.Fatalf("UpdateRule (clear): %v", err)
+	}
+	if cleared.Rules != nil {
+		t.Fatalf("expected rules to be cleared, got %+v", cleared.Rules)
+	}
 }

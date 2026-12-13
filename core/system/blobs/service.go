@@ -7,9 +7,9 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/asaidimu/hestia/core/abstract"
-	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
 	"github.com/asaidimu/hestia/core/runtime"
 	"github.com/asaidimu/hestia/core/system/blobs/model"
+	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
 )
 
 // BlobsService owns the static blob registrations: namespace lifecycle and the
@@ -40,11 +40,13 @@ func NewBlobsService(rt abstract.Container) (*BlobsService, error) {
 // ListNamespaces lists all blob namespaces.
 //
 // @hestia.register(
-//   name="system:blobs:namespace:list",
-//   intent="query",
-//   rule="root",
-//   description="List blob namespaces",
-//   output="model.NamespaceListOutput",
+//
+//	name="system:blobs:namespace:list",
+//	intent="query",
+//	rule="root",
+//	description="List blob namespaces",
+//	output="model.NamespaceListOutput",
+//
 // )
 func (s *BlobsService) ListNamespaces(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
 	return NewListNamespacesHandler(s.blobStore)(ctx, msg)
@@ -54,11 +56,13 @@ func (s *BlobsService) ListNamespaces(ctx context.Context, msg abstract.Message)
 // operations and handlers.
 //
 // @hestia.register(
-//   name="system:blobs:namespace:create",
-//   intent="create",
-//   rule="root",
-//   description="Create a blob namespace",
-//   output="model.NamespaceOutput",
+//
+//	name="system:blobs:namespace:create",
+//	intent="create",
+//	rule="root",
+//	description="Create a blob namespace",
+//	output="model.NamespaceOutput",
+//
 // )
 func (s *BlobsService) CreateNamespace(ctx context.Context, msg abstract.Message, input *model.NsCreateInput) (*abstract.Result, error) {
 	return NewCreateNamespaceHandler(s.blobStore, s.staging, s.policy, s.registry)(ctx, msg)
@@ -67,11 +71,13 @@ func (s *BlobsService) CreateNamespace(ctx context.Context, msg abstract.Message
 // DeleteNamespace deletes a blob namespace and its bindings.
 //
 // @hestia.register(
-//   name="system:blobs:namespace:delete",
-//   intent="delete",
-//   rule="root",
-//   resource_id="ns",
-//   description="Delete a blob namespace",
+//
+//	name="system:blobs:namespace:delete",
+//	intent="delete",
+//	rule="root",
+//	resource_id="ns",
+//	description="Delete a blob namespace",
+//
 // )
 func (s *BlobsService) DeleteNamespace(ctx context.Context, msg abstract.Message, input *model.NsInput) (*abstract.Result, error) {
 	return NewDeleteNamespaceHandler(s.blobStore, s.policy, s.registry)(ctx, msg)
@@ -80,11 +86,13 @@ func (s *BlobsService) DeleteNamespace(ctx context.Context, msg abstract.Message
 // ListBlobs lists blobs in a namespace.
 //
 // @hestia.register(
-//   name="system:blobs:blob:list",
-//   intent="query",
-//   rule="root",
-//   description="List blobs in a namespace",
-//   output="model.BlobListOutput",
+//
+//	name="system:blobs:blob:list",
+//	intent="query",
+//	rule="root",
+//	description="List blobs in a namespace",
+//	output="model.BlobListOutput",
+//
 // )
 func (s *BlobsService) ListBlobs(ctx context.Context, msg abstract.Message, input *model.BlobListInput) (*abstract.Result, error) {
 	return NewListBlobsHandler(s.blobStore)(ctx, msg)
@@ -93,13 +101,15 @@ func (s *BlobsService) ListBlobs(ctx context.Context, msg abstract.Message, inpu
 // HeadBlob gets blob metadata.
 //
 // @hestia.register(
-//   name="system:blobs:blob:head",
-//   intent="query",
-//   rule="root",
-//   resource_id="key",
-//   catchall="key",
-//   description="Get blob metadata",
-//   output="model.BlobMetaOutput",
+//
+//	name="system:blobs:blob:head",
+//	intent="query",
+//	rule="root",
+//	resource_id="key",
+//	catchall="key",
+//	description="Get blob metadata",
+//	output="model.BlobMetaOutput",
+//
 // )
 func (s *BlobsService) HeadBlob(ctx context.Context, msg abstract.Message, input *model.BlobKeyInput) (*abstract.Result, error) {
 	return NewHeadBlobHandler(s.blobStore)(ctx, msg)
@@ -108,13 +118,15 @@ func (s *BlobsService) HeadBlob(ctx context.Context, msg abstract.Message, input
 // UploadBlob uploads a blob.
 //
 // @hestia.register(
-//   name="system:blobs:blob:upload",
-//   intent="create",
-//   rule="root",
-//   resource_id="key",
-//   catchall="key",
-//   description="Upload a blob",
-//   output="model.BlobMetaOutput",
+//
+//	name="system:blobs:blob:upload",
+//	intent="create",
+//	rule="root",
+//	resource_id="key",
+//	catchall="key",
+//	description="Upload a blob",
+//	output="model.BlobMetaOutput",
+//
 // )
 func (s *BlobsService) UploadBlob(ctx context.Context, msg abstract.Message, input *model.BlobUploadInput) (*abstract.Result, error) {
 	return NewUploadBlobHandler(s.blobStore)(ctx, msg)
@@ -123,12 +135,14 @@ func (s *BlobsService) UploadBlob(ctx context.Context, msg abstract.Message, inp
 // DownloadBlob downloads a blob.
 //
 // @hestia.register(
-//   name="system:blobs:blob:download",
-//   intent="read",
-//   rule="root",
-//   resource_id="key",
-//   catchall="key",
-//   description="Download a blob",
+//
+//	name="system:blobs:blob:download",
+//	intent="read",
+//	rule="root",
+//	resource_id="key",
+//	catchall="key",
+//	description="Download a blob",
+//
 // )
 func (s *BlobsService) DownloadBlob(ctx context.Context, msg abstract.Message, input *model.BlobDownloadInput) (*abstract.Result, error) {
 	return NewDownloadBlobHandler(s.blobStore)(ctx, msg)
@@ -137,12 +151,14 @@ func (s *BlobsService) DownloadBlob(ctx context.Context, msg abstract.Message, i
 // DeleteBlob deletes a blob.
 //
 // @hestia.register(
-//   name="system:blobs:blob:delete",
-//   intent="delete",
-//   rule="root",
-//   resource_id="key",
-//   catchall="key",
-//   description="Delete a blob",
+//
+//	name="system:blobs:blob:delete",
+//	intent="delete",
+//	rule="root",
+//	resource_id="key",
+//	catchall="key",
+//	description="Delete a blob",
+//
 // )
 func (s *BlobsService) DeleteBlob(ctx context.Context, msg abstract.Message, input *model.BlobKeyInput) (*abstract.Result, error) {
 	return NewDeleteBlobHandler(s.blobStore)(ctx, msg)
@@ -151,13 +167,15 @@ func (s *BlobsService) DeleteBlob(ctx context.Context, msg abstract.Message, inp
 // UpdateBlob updates blob metadata.
 //
 // @hestia.register(
-//   name="system:blobs:blob:update",
-//   intent="update",
-//   rule="root",
-//   resource_id="key",
-//   catchall="key",
-//   description="Update blob metadata",
-//   output="model.BlobMetaOutput",
+//
+//	name="system:blobs:blob:update",
+//	intent="update",
+//	rule="root",
+//	resource_id="key",
+//	catchall="key",
+//	description="Update blob metadata",
+//	output="model.BlobMetaOutput",
+//
 // )
 func (s *BlobsService) UpdateBlob(ctx context.Context, msg abstract.Message, input *model.BlobUpdateInput) (*abstract.Result, error) {
 	return NewUpdateBlobHandler(s.blobStore)(ctx, msg)
@@ -166,11 +184,13 @@ func (s *BlobsService) UpdateBlob(ctx context.Context, msg abstract.Message, inp
 // BeginUpload begins a resumable blob upload.
 //
 // @hestia.register(
-//   name="system:blobs:blob:begin",
-//   intent="create",
-//   rule="root",
-//   description="Begin a resumable blob upload",
-//   output="model.UploadBeginOutput",
+//
+//	name="system:blobs:blob:begin",
+//	intent="create",
+//	rule="root",
+//	description="Begin a resumable blob upload",
+//	output="model.UploadBeginOutput",
+//
 // )
 func (s *BlobsService) BeginUpload(ctx context.Context, msg abstract.Message, input *model.BlobBeginInput) (*abstract.Result, error) {
 	return NewBeginUploadHandler(s.blobStore, s.staging)(ctx, msg)
@@ -179,24 +199,28 @@ func (s *BlobsService) BeginUpload(ctx context.Context, msg abstract.Message, in
 // UploadChunk uploads a chunk of a resumable blob upload.
 //
 // @hestia.register(
-//   name="system:blobs:blob:chunk",
-//   intent="create",
-//   rule="root",
-//   description="Upload a chunk of a resumable blob upload",
-//   output="model.UploadChunkOutput",
+//
+//	name="system:blobs:blob:chunk",
+//	intent="create",
+//	rule="root",
+//	description="Upload a chunk of a resumable blob upload",
+//	output="model.UploadChunkOutput",
+//
 // )
 func (s *BlobsService) UploadChunk(ctx context.Context, msg abstract.Message, input *model.BlobChunkInput) (*abstract.Result, error) {
-	return NewUploadChunkHandler(s.staging)(ctx, msg)
+	return NewUploadChunkHandler(s.blobStore, s.staging)(ctx, msg)
 }
 
 // CompleteUpload completes a resumable blob upload.
 //
 // @hestia.register(
-//   name="system:blobs:blob:complete",
-//   intent="create",
-//   rule="root",
-//   description="Complete a resumable blob upload",
-//   output="model.BlobMetaOutput",
+//
+//	name="system:blobs:blob:complete",
+//	intent="create",
+//	rule="root",
+//	description="Complete a resumable blob upload",
+//	output="model.BlobMetaOutput",
+//
 // )
 func (s *BlobsService) CompleteUpload(ctx context.Context, msg abstract.Message, input *model.BlobCompleteInput) (*abstract.Result, error) {
 	return NewCompleteUploadHandler(s.blobStore, s.staging)(ctx, msg)
@@ -205,26 +229,30 @@ func (s *BlobsService) CompleteUpload(ctx context.Context, msg abstract.Message,
 // ProgressUpload reports progress of a resumable blob upload.
 //
 // @hestia.register(
-//   name="system:blobs:blob:progress",
-//   intent="query",
-//   rule="root",
-//   description="Report progress of a resumable blob upload",
-//   output="model.UploadProgressOutput",
+//
+//	name="system:blobs:blob:progress",
+//	intent="query",
+//	rule="root",
+//	description="Report progress of a resumable blob upload",
+//	output="model.UploadProgressOutput",
+//
 // )
 func (s *BlobsService) ProgressUpload(ctx context.Context, msg abstract.Message, input *model.BlobProgressInput) (*abstract.Result, error) {
-	return NewProgressUploadHandler(s.staging)(ctx, msg)
+	return NewProgressUploadHandler(s.blobStore, s.staging)(ctx, msg)
 }
 
 // AbortUpload aborts a resumable blob upload.
 //
 // @hestia.register(
-//   name="system:blobs:blob:abort",
-//   intent="create",
-//   rule="root",
-//   description="Abort a resumable blob upload",
+//
+//	name="system:blobs:blob:abort",
+//	intent="create",
+//	rule="root",
+//	description="Abort a resumable blob upload",
+//
 // )
 func (s *BlobsService) AbortUpload(ctx context.Context, msg abstract.Message, input *model.BlobAbortInput) (*abstract.Result, error) {
-	return NewAbortUploadHandler(s.staging)(ctx, msg)
+	return NewAbortUploadHandler(s.blobStore, s.staging)(ctx, msg)
 }
 
 // RenameBlob renames a blob key.
@@ -287,6 +315,23 @@ func (s *BlobsService) CompactNamespace(ctx context.Context, msg abstract.Messag
 	return NewCompactNamespaceHandler(s.blobStore)(ctx, msg)
 }
 
+// CompactAllNamespaces compacts every namespace that holds dead chunks. It is
+// the target of the seeded nightly maintenance schedule; see
+// schedules.SeedSchedules.
+//
+// @hestia.register(
+//
+//	name="system:blobs:namespace:compact:all",
+//	intent="create",
+//	rule="public",
+//	internal="true",
+//	description="Compact every blob namespace (nightly maintenance)",
+//	output="model.CompactAllResultOutput",
+//
+// )
+func (s *BlobsService) CompactAllNamespaces(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
+	return NewCompactAllNamespacesHandler(s.blobStore, s.logger)(ctx, msg)
+}
 
 // @note #blob-20261029-014 issue : Resolved note claims delete triggers compaction, but no such call exists in this tree
 // @priority low

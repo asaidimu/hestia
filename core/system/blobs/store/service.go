@@ -14,12 +14,14 @@ import (
 	"github.com/asaidimu/blobs/object"
 	"github.com/asaidimu/blobs/staging"
 	"github.com/asaidimu/blobs/store"
+	"github.com/asaidimu/go-anansi/v8/core/common"
 	"go.uber.org/zap"
 )
 
 type Service struct {
 	s          *store.Store
 	staging    *staging.Manager
+	bindings   *StageBindings
 	stopReaper func()
 	logger     *zap.Logger
 }
@@ -78,11 +80,28 @@ func NewService(dataDir string, logger *zap.Logger) (*Service, error) {
 	// for more than 6 hours.
 	stopReaper := mgr.StartReaper(5*time.Minute, 6*time.Hour)
 
-	return &Service{s: s, staging: mgr, stopReaper: stopReaper, logger: logger}, nil
+	// Authorisation context for resumable sessions lives beside the staging
+	// data so a resumed upload keeps the namespace/principal/overwrite
+	// decision made at begin, across process restarts.
+	bindings, err := NewStageBindings(filepath.Join(dataDir, "stage-bindings"))
+	if err != nil {
+		stopReaper()
+		_ = s.Close()
+		return nil, common.SystemErrorFrom(err).
+			WithOperation("blobs.NewService").
+			WithMessage("init staging bindings")
+	}
+
+	return &Service{s: s, staging: mgr, bindings: bindings, stopReaper: stopReaper, logger: logger}, nil
 }
 
 func (svc *Service) Staging() *staging.Manager {
 	return svc.staging
+}
+
+// Bindings exposes the resumable-upload authorisation sidecar.
+func (svc *Service) Bindings() *StageBindings {
+	return svc.bindings
 }
 
 func (svc *Service) Close() error {

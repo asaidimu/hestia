@@ -133,3 +133,22 @@ type CompactResultDocument struct {
 type CompactResultOutput struct {
 	Document CompactResultDocument `anansi:"document"`
 }
+
+// CompactAllResultDocument summarises a maintenance pass over every namespace.
+type CompactAllResultDocument struct {
+	document.DocumentModel `json:"-" anansi:"-"`
+	NamespacesCompacted    int64    `anansi:"namespaces_compacted"`
+	NamespacesSkipped      int64    `anansi:"namespaces_skipped"`
+	Failed                 int64    `anansi:"failed"`
+	BlobsRemoved           int64    `anansi:"blobs_removed"`
+	ChunksRemoved          int64    `anansi:"chunks_removed"`
+	BytesFreed             int64    `anansi:"bytes_freed"`
+	SegmentsCompacted      int64    `anansi:"segments_compacted"`
+	Failures               []string `anansi:"failures"`
+}
+
+// CompactAllResultOutput is the envelope declaring the all-namespaces compact
+// result schema.
+type CompactAllResultOutput struct {
+	Document CompactAllResultDocument `anansi:"document"`
+}

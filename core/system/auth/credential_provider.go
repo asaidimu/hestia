@@ -152,6 +152,14 @@ func (p *credentialProvider) enforceConcurrentLimit(ctx context.Context, userID 
 	return nil
 }
 
+// @note #validatesession-must-reject-miss-c4110758 issue : ValidateSession must reject missing SessionStore records
+// @status resolved
+// @priority high
+// @tags #auth #sessions #desktop #security
+// @assignee opencode
+//
+// ValidateSession accepted a signed token when a SessionStore was configured but no record existed (it only rejected records that were present and revoked). This made the in-memory SessionStore non-authoritative: after a desktop/process restart the memory store is empty but previously issued tokens remained valid until expiry ("stale session" after app kill).
+// Resolved: ValidateSession now fails closed when the store has no record or the lookup errors (TOKEN_REVOKED "session is no longer active"), and only active records are touched/accepted. RefreshSession pre-checks the store so stale/revoked sessions cannot be rotated, and returns an error if the rotated record cannot be persisted. Covered by TestValidateSession_RejectsMissingStoreRecord and TestRefreshSession_RejectsRevokedStoreRecord.
 func (p *credentialProvider) ValidateSession(tokenString string) (*abstract.SessionInfo, error) {
 	st, err := p.sessionSvc.Validate(tokenString)
 	if err != nil {
@@ -165,21 +173,21 @@ func (p *credentialProvider) ValidateSession(tokenString string) (*abstract.Sess
 		return nil, common.NewSystemError("TOKEN_REVOKED", "session has been revoked")
 	}
 
-	// @note #validatesession-must-reject-miss-c4110758 issue : ValidateSession must reject missing SessionStore records
-	// @priority high
-	// @tags #auth #sessions #desktop #security
-	//
-	// ValidateSession currently accepts a signed token when a SessionStore is configured but no record exists (it only rejects records that are present and revoked). This makes the in-memory SessionStore non-authoritative: after a desktop/process restart the memory store is empty but previously issued tokens remain valid until expiry ("stale session" after app kill).
-	// 
-	// Fix (Hestia, not cookie/token storage): when p.sessionStore != nil, treat missing record as invalid/revoked (fail closed; also fail closed on store lookup errors), then Touch and accept only active records. Apply the same rule on refresh so stale tokens cannot be rotated back into a live session. Keep access tokens/cookies as transport only.
-	// 
-	// Store selection: use ephemeral (memory) SessionStore for local/desktop runs so process exit de-auths; use a persistent SessionStore for remote/server mode once _sessions_ is implemented so admin list/revoke survives server restart. Do not conflate with token blocklist or cookie persistence.
-	// Positive store check: if the store is present and the session is
-	// marked revoked there, reject even if the blocklist was missed.
+	// A configured session store is authoritative. A signed token whose record
+	// is missing (for example after a desktop process restart with an
+	// ephemeral in-memory store) or whose lookup fails must be rejected —
+	// otherwise logout/revocation cannot be enforced and "stale" tokens stay
+	// valid until expiry. Access tokens remain transport only; the store is
+	// the source of truth for liveness.
 	if p.sessionStore != nil {
 		rec, err := p.sessionStore.Get(context.Background(), st.SessionID)
-		if err == nil && rec != nil && rec.Revoked {
-			return nil, common.NewSystemError("TOKEN_REVOKED", "session has been revoked")
+		if err != nil {
+			return nil, common.SystemErrorFrom(err).
+				WithOperation("ValidateSession").
+				WithMessage("session store lookup failed")
+		}
+		if rec == nil || rec.Revoked {
+			return nil, common.NewSystemError("TOKEN_REVOKED", "session is no longer active")
 		}
 		// Best-effort last-seen update.
 		_ = p.sessionStore.Touch(context.Background(), st.SessionID, time.Now().Unix())
@@ -196,6 +204,21 @@ func (p *credentialProvider) ValidateSession(tokenString string) (*abstract.Sess
 }
 
 func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string, error) {
+	// A store-backed session must still be live before it can be rotated:
+	// stale or revoked sessions must not be refreshed back into a valid token.
+	ctx := context.Background()
+	if p.sessionStore != nil {
+		rec, err := p.sessionStore.Get(ctx, info.SessionID)
+		if err != nil {
+			return "", common.SystemErrorFrom(err).
+				WithOperation("RefreshSession").
+				WithMessage("session store lookup failed")
+		}
+		if rec == nil || rec.Revoked {
+			return "", common.NewSystemError("TOKEN_REVOKED", "session is no longer active")
+		}
+	}
+
 	// S-4: rotate the session ID on refresh — a refreshed session must not
 	// keep the identifier it was created with. The previous ID is revoked
 	// (best effort) so a stolen pre-refresh token dies at the next refresh.
@@ -213,7 +236,6 @@ func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string,
 		return "", err
 	}
 
-	ctx := context.Background()
 	if p.blocklist != nil && previous != "" && previous != st.SessionID {
 		if err := p.blocklist.Revoke(ctx, previous, info.UserID, info.ExpiresAt); err != nil {
 			// Losing this revocation keeps the old token valid until its
@@ -224,10 +246,12 @@ func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string,
 	}
 
 	// Keep the positive store in sync: revoke the old record and create a
-	// new one under the rotated session ID.
+	// new one under the rotated session ID. Failing to record the new session
+	// is fatal: the store is authoritative, so handing back a token with no
+	// record would just produce a 401 on the next request.
 	if p.sessionStore != nil {
 		_ = p.sessionStore.Revoke(ctx, previous)
-		_ = p.sessionStore.Create(ctx, &SessionRecord{
+		if err := p.sessionStore.Create(ctx, &SessionRecord{
 			SessionID:    st.SessionID,
 			UserID:       st.UserID,
 			TokenVersion: st.TokenVersion,
@@ -235,7 +259,11 @@ func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string,
 			ExpiresAt:    st.ExpiresAt,
 			LastSeenAt:   time.Now().Unix(),
 			Revoked:      false,
-		})
+		}); err != nil {
+			return "", common.SystemErrorFrom(err).
+				WithOperation("RefreshSession").
+				WithMessage("persist rotated session")
+		}
 	}
 
 	return token, nil

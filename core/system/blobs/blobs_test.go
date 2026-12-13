@@ -12,11 +12,11 @@ import (
 	"github.com/asaidimu/go-anansi/v8/core/common"
 	"github.com/asaidimu/go-anansi/v8/core/data"
 	"github.com/asaidimu/hestia/core/abstract"
-	"github.com/asaidimu/hestia/core/system/blobs"
-	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
-	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
 	"github.com/asaidimu/hestia/core/internal/testutil"
 	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
+	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
+	"github.com/asaidimu/hestia/core/system/blobs"
+	blobutil "github.com/asaidimu/hestia/core/system/blobs/store"
 	"go.uber.org/zap"
 )
 
@@ -113,10 +113,15 @@ type mockBlobStore struct {
 	blobutil.BlobStore
 	ns           mockBlobNamespace
 	namespaceErr error
+	bindings     *blobutil.StageBindings
 }
 
 func (m mockBlobStore) Namespace(_ string) blobutil.BlobNamespace {
 	return m.ns
+}
+
+func (m mockBlobStore) Bindings() *blobutil.StageBindings {
+	return m.bindings
 }
 
 type testMessage struct {
@@ -124,19 +129,19 @@ type testMessage struct {
 	input data.Documenter
 }
 
-func (m testMessage) ID() string                             { return "" }
-func (m testMessage) Name() string                           { return "" }
-func (m testMessage) Context() context.Context               { return m.ctx }
-func (m testMessage) Input() data.Documenter                  { return m.input }
-func (m testMessage) InputChannel() <-chan abstract.StreamItem    { return nil }
-func (m testMessage) BlobInputChannel() <-chan abstract.Blob { return nil }
-func (m testMessage) TenantID() string                       { return "" }
-func (m testMessage) TraceID() string                        { return "" }
-func (m testMessage) RequestID() string                      { return "" }
-func (m testMessage) SourceIP() string                       { return "" }
-func (m testMessage) UserAgent() string                      { return "" }
-func (m testMessage) ResourceID() string                     { return "" }
-func (m testMessage) SessionID() string                      { return "" }
+func (m testMessage) ID() string                               { return "" }
+func (m testMessage) Name() string                             { return "" }
+func (m testMessage) Context() context.Context                 { return m.ctx }
+func (m testMessage) Input() data.Documenter                   { return m.input }
+func (m testMessage) InputChannel() <-chan abstract.StreamItem { return nil }
+func (m testMessage) BlobInputChannel() <-chan abstract.Blob   { return nil }
+func (m testMessage) TenantID() string                         { return "" }
+func (m testMessage) TraceID() string                          { return "" }
+func (m testMessage) RequestID() string                        { return "" }
+func (m testMessage) SourceIP() string                         { return "" }
+func (m testMessage) UserAgent() string                        { return "" }
+func (m testMessage) ResourceID() string                       { return "" }
+func (m testMessage) SessionID() string                        { return "" }
 
 // ── tests ────────────────────────────────────────────────────────────────────
 
@@ -147,24 +152,25 @@ func TestPolicyBindings(t *testing.T) {
 	}
 
 	expected := map[string]string{
-		"system:blobs:namespace:list":   "root",
-		"system:blobs:namespace:create": "root",
-		"system:blobs:namespace:delete": "root",
-		"system:blobs:namespace:stats":  "root",
-		"system:blobs:namespace:verify": "root",
-		"system:blobs:namespace:compact": "root",
-		"system:blobs:blob:list":        "root",
-		"system:blobs:blob:head":        "root",
-		"system:blobs:blob:upload":      "root",
-		"system:blobs:blob:download":    "root",
-		"system:blobs:blob:delete":      "root",
-		"system:blobs:blob:update":      "root",
-		"system:blobs:blob:rename":      "root",
-		"system:blobs:blob:begin":       "root",
-		"system:blobs:blob:chunk":       "root",
-		"system:blobs:blob:complete":    "root",
-		"system:blobs:blob:progress":    "root",
-		"system:blobs:blob:abort":       "root",
+		"system:blobs:namespace:list":        "root",
+		"system:blobs:namespace:create":      "root",
+		"system:blobs:namespace:delete":      "root",
+		"system:blobs:namespace:stats":       "root",
+		"system:blobs:namespace:verify":      "root",
+		"system:blobs:namespace:compact":     "root",
+		"system:blobs:namespace:compact:all": "public",
+		"system:blobs:blob:list":             "root",
+		"system:blobs:blob:head":             "root",
+		"system:blobs:blob:upload":           "root",
+		"system:blobs:blob:download":         "root",
+		"system:blobs:blob:delete":           "root",
+		"system:blobs:blob:update":           "root",
+		"system:blobs:blob:rename":           "root",
+		"system:blobs:blob:begin":            "root",
+		"system:blobs:blob:chunk":            "root",
+		"system:blobs:blob:complete":         "root",
+		"system:blobs:blob:progress":         "root",
+		"system:blobs:blob:abort":            "root",
 	}
 
 	if len(bindings) != len(expected) {

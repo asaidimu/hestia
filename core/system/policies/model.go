@@ -164,7 +164,35 @@ func (m *PolicyModel) CreateRule(ctx context.Context, rule PolicyRule) (PolicyRu
 	return ruleFromGenerated(created), nil
 }
 
-func (m *PolicyModel) UpdateRule(ctx context.Context, name string, updates PolicyRule) (PolicyRule, error) {
+// PolicyRulePatch carries a partial update of a stored rule. A nil field is
+// left exactly as stored; a non-nil field replaces it. ClearRules removes a
+// stored composite tree (Rules = nil is not enough to distinguish "absent"
+// from "explicitly cleared").
+type PolicyRulePatch struct {
+	RuleType    *string
+	Syntax      *string
+	Expression  *string
+	Rules       *RuleNode
+	ClearRules  bool
+	Description *string
+	Protected   *bool
+}
+
+// @note #policy-20261211-003 issue : UpdateRule is a full replace and clears composite trees
+// @status resolved
+// @priority P1
+// @assignee opencode
+//
+// This writes every field of doc, including `doc.Rules = &rulesStr` where
+// rulesStr is "" when updates.Rules is nil. A caller that updates only
+// ruleType/expression/description (e.g. the current Rules IDE) therefore wipes
+// a stored composite `ref`/`and`/`or` tree. Treat UpdateRule as a full
+// replacement or change it to preserve absent fields; never assume it patches.
+// Resolved: UpdateRule now takes a PolicyRulePatch (nil = leave unchanged,
+// ClearRules = explicit removal) and the service builds it only from payload
+// keys actually present. Invalid `rules` payloads surface INVALID_RULES instead
+// of being silently dropped. Covered by TestUpdateRulePreservesAbsentFields.
+func (m *PolicyModel) UpdateRule(ctx context.Context, name string, patch PolicyRulePatch) (PolicyRule, error) {
 	q := query.NewQueryBuilder().Where("name").Eq(name).Build()
 	existing, err := m.ruleModel.Read(ctx, &q)
 	if err != nil {
@@ -175,27 +203,37 @@ func (m *PolicyModel) UpdateRule(ctx context.Context, name string, updates Polic
 	}
 	doc := existing[0]
 
-	rulesStr := ""
-	if updates.Rules != nil {
-		b, err := json.Marshal(updates.Rules)
+	if patch.RuleType != nil {
+		doc.RuleType = strPtr(*patch.RuleType)
+	}
+	if patch.Syntax != nil {
+		doc.Syntax = strPtr(*patch.Syntax)
+	}
+	if patch.Expression != nil {
+		doc.Expression = strPtr(*patch.Expression)
+	}
+	if patch.Description != nil {
+		doc.Description = strPtr(*patch.Description)
+	}
+	if patch.Protected != nil {
+		doc.Protected = boolPtr(*patch.Protected)
+	}
+	switch {
+	case patch.ClearRules:
+		doc.Rules = strPtr("")
+	case patch.Rules != nil:
+		b, err := json.Marshal(patch.Rules)
 		if err != nil {
 			return PolicyRule{}, ErrMarshalRuleNode.WithCause(err)
 		}
-		rulesStr = string(b)
+		doc.Rules = strPtr(string(b))
 	}
-
-	doc.RuleType = strPtr(updates.RuleType)
-	doc.Syntax = strPtr(updates.Syntax)
-	doc.Expression = strPtr(updates.Expression)
-	doc.Description = strPtr(updates.Description)
-	doc.Protected = boolPtr(updates.Protected)
-	doc.Rules = &rulesStr
 
 	if _, err := m.ruleModel.Update(ctx, doc.ID, doc); err != nil {
 		return PolicyRule{}, common.NewSystemError("UPDATE_RULE").WithCause(err)
 	}
 
-	return m.GetRule(ctx, updates.Name)
+	return m.GetRule(ctx, name)
 }
 
 func (m *PolicyModel) DeleteRule(ctx context.Context, name string) error {

@@ -37,6 +37,9 @@ type BlobStore interface {
 	GetNamespace(ctx context.Context, nsID string) (*BlobNamespaceInfo, error)
 	ListNamespaces(ctx context.Context) ([]BlobNamespaceInfo, error)
 	Namespace(nsID string) BlobNamespace
+	// Bindings returns the resumable upload authorisation sidecar. Required
+	// by the staging handlers; implementations must supply a usable store.
+	Bindings() *StageBindings
 }
 
 // @note #feat-ns-metadata feature_request : Add arbitrary metadata to blob namespaces

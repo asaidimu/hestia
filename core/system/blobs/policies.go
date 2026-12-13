@@ -25,5 +25,6 @@ func Policies() []policies.Binding {
 		{Name: "system:blobs:namespace:stats", RuleKey: "root", Description: "Get namespace stats"},
 		{Name: "system:blobs:namespace:verify", RuleKey: "root", Description: "Verify namespace integrity"},
 		{Name: "system:blobs:namespace:compact", RuleKey: "root", Description: "Compact a namespace to reclaim space"},
+		{Name: "system:blobs:namespace:compact:all", RuleKey: "public", Description: "Compact every blob namespace (nightly maintenance)"},
 	}
 }

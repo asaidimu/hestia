@@ -3,8 +3,8 @@ import type { QueryFilter, SortConfiguration } from "@asaidimu/query";
 // Internal metadata managed by Anansi
 export interface DocumentMetadata {
   checksum: string; // Integrity hash of the document
-  created: string; // Timestamp (often as a numeric string / nanoseconds)
-  updated: string; // Timestamp (often as a numeric string / nanoseconds)
+  created: string; // Timestamp (as a numeric string / nanoseconds)
+  updated: string; // Timestamp (as a numeric string / nanoseconds)
   version: number; // Optimistic locking version (increments on each write)
 }
 
@@ -13,6 +13,17 @@ interface BaseDocument {
   _id_: string;
   _metadata_: DocumentMetadata;
 }
+
+// @note #bwndvc issue : Document should be a class
+//
+// Document should be a class that wraps the underlying data so that we can
+// provide a controlled surface for accessing metadata, as well as to enable
+// future extensibility through encapsulation.
+// A concrete reason for this is that document metadata carries timestamp
+// data as a numeric string encoding the go value ```go time.Now().UnixNano()```.
+// Accessing this value as a date in js is problematic and users will
+// have to re-implement adhoc helpers
+// This change would also fold/eliminate ProxiedDocument
 
 // Generic Document type: base envelope + your custom properties T
 export type Document<T extends Record<string, any>> = BaseDocument & T;

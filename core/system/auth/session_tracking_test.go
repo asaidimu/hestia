@@ -155,6 +155,45 @@ func TestValidateSession_RejectsStoreRevoked(t *testing.T) {
 	}
 }
 
+// A session store is authoritative: a signed token with no stored record
+// (e.g. after a desktop restart with an ephemeral memory store) must be
+// rejected instead of remaining valid until expiry.
+func TestValidateSession_RejectsMissingStoreRecord(t *testing.T) {
+	svc := auth.NewSessionService("test-session-secret")
+	store := auth.NewMemorySessionStore(zap.NewNop())
+	prov := auth.NewCredentialsProvider(svc, "reset-secret", auth.WithSessionStore(store))
+
+	// Mint a token directly on the service so the store never sees it.
+	token, _, err := svc.Create("user-ghost", time.Hour, 0)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if _, err := prov.ValidateSession(token); err == nil {
+		t.Fatal("expected validation to fail for a token with no store record")
+	}
+}
+
+// Refresh must not resurrect a session that has been revoked in the store.
+func TestRefreshSession_RejectsRevokedStoreRecord(t *testing.T) {
+	prov, store := newTrackingProvider(0)
+	ctx := context.Background()
+
+	token, info, err := prov.CreateSession("user-stale", time.Hour)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	if err := store.Revoke(ctx, info.SessionID); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+	if _, err := prov.ValidateSession(token); err == nil {
+		t.Fatal("expected validation to fail for store-revoked session")
+	}
+	if _, err := prov.RefreshSession(info); err == nil {
+		t.Fatal("expected refresh to fail for store-revoked session")
+	}
+}
+
 func TestUnlimitedConcurrent_WhenMaxZero(t *testing.T) {
 	prov, store := newTrackingProvider(0) // unlimited
 	ctx := context.Background()
