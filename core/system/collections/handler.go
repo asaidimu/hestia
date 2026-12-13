@@ -175,6 +175,7 @@ func NewDocumentCreateHandler(persist persistence.Persistence) abstract.MessageH
 	return func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
 
 // @note #xsq85p issue : Redundant work
+// @priority medium
 // Somehow we have to marshal the body map back to json so that we can parse it
 // properly. Why not just pass the json through directly and avoid the
 // redundancy and overhead?

@@ -6,6 +6,7 @@ import (
 
 	"github.com/asaidimu/go-anansi/v8/core/cache"
 	"github.com/asaidimu/go-anansi/v8/core/common"
+	"github.com/asaidimu/go-anansi/v8/core/container"
 	"github.com/asaidimu/go-anansi/v8/core/data"
 	"github.com/asaidimu/go-anansi/v8/core/schema"
 	"github.com/asaidimu/go-anansi/v8/core/schema/definition"
@@ -124,6 +125,12 @@ var docValidatorCache = cache.NewManagedCache[*definition.DocumentValidator](cac
 	PositiveTTL: 0, // validators are process-lifetime; no TTL eviction
 }, nil)
 
+var containerValidatorCache = cache.NewManagedCache[*definition.ContainerValidator](cache.CacheConfig{
+	MaxEntries:  1024,
+	ShardCount:  4,
+	PositiveTTL: 0, // validators are process-lifetime; no TTL eviction
+}, nil)
+
 func getDocValidator(s *definition.Schema) (*definition.DocumentValidator, error) {
 	key := fmt.Sprintf("%p", s)
 	if v, ok := docValidatorCache.Get(key); ok {
@@ -137,31 +144,71 @@ func getDocValidator(s *definition.Schema) (*definition.DocumentValidator, error
 	return v, nil
 }
 
+func getContainerValidator(s *definition.Schema) (*definition.ContainerValidator, error) {
+	key := fmt.Sprintf("%p", s)
+	if v, ok := containerValidatorCache.Get(key); ok {
+		return v, nil
+	}
+	v, err := definition.NewContainerValidator(s, definition.PredicateMap{})
+	if err != nil {
+		return nil, err
+	}
+	containerValidatorCache.Set(key, v)
+	return v, nil
+}
+
+// containerBackedDocument is implemented by *document.Document, which exposes
+// the typed container it was decoded into.
+type containerBackedDocument interface {
+	AsContainer() *container.DataContainer
+}
+
+func validatorInitIssues(err error) []common.Issue {
+	// Fail closed. Previously this returned (nil, true), which silently
+	// disabled schema validation for the operation forever — a broken
+	// schema is a boot-time bug, not a per-request inconvenience. The
+	// message is static per operation (schema construction, not request
+	// data), so surfacing it is safe.
+	return []common.Issue{{
+		Code:    "VALIDATOR_INIT_FAILED",
+		Message: "input validator could not be built; failing closed: " + err.Error(),
+	}}
+}
+
 // @note #perf-20261129-001 issue : Input validation materializes the whole document into a map
+// @status resolved
 // @see #perf-20260821-004
 // @see #perf-20261129-004
+// @priority high
 //
 // ValidateInputDocument calls doc.ToMap() solely to feed ValidateLoose, which
 // deep-copies every parsed field out of the typed container on every request.
 // Current go-anansi exposes definition.ContainerValidator.ValidateLoose with
 // Document.AsContainer(), which validates container-backed documents without
 // building a map. Hestia still pins v8.10.3; upgrade before switching.
+//
+// Resolved 2026-12-13: go.mod now pins go-anansi v8.13.0. Container-backed
+// documents (every HTTP/Wails input) validate directly through
+// ContainerValidator.ValidateLoose(doc.AsContainer()), which runs the
+// container-native plan and falls back to the map lane internally for schemas
+// it cannot express. Only non-container documents materialize ToMap().
 
 func ValidateInputDocument(s *definition.Schema, doc data.Documenter) ([]common.Issue, bool) {
 	if s == nil {
 		return nil, true
 	}
+	if cd, ok := doc.(containerBackedDocument); ok {
+		if c := cd.AsContainer(); c != nil {
+			cv, err := getContainerValidator(s)
+			if err != nil {
+				return validatorInitIssues(err), false
+			}
+			return cv.ValidateLoose(c)
+		}
+	}
 	v, err := getDocValidator(s)
 	if err != nil {
-		// Fail closed. Previously this returned (nil, true), which silently
-		// disabled schema validation for the operation forever — a broken
-		// schema is a boot-time bug, not a per-request inconvenience. The
-		// message is static per operation (schema construction, not request
-		// data), so surfacing it is safe.
-		return []common.Issue{{
-			Code:    "VALIDATOR_INIT_FAILED",
-			Message: "input validator could not be built; failing closed: " + err.Error(),
-		}}, false
+		return validatorInitIssues(err), false
 	}
 	return v.ValidateLoose(doc.ToMap())
 }

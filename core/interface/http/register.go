@@ -609,16 +609,36 @@ func (b *streamedBlobBody) close() {
         }
 }
 
+// drainChannelResponse collects a non-streaming document channel into a single
+// JSON body, sanitizing each document once and releasing the superseded
+// originals. The sanitized clones are handed to the response and released after
+// the body is written, mirroring serializeOutputField.
 func drainChannelResponse(docCh <-chan *document.Document) Response {
-        var docs []data.Documenter
+        docs := make([]*document.Document, 0)
         for d := range docCh {
-                sane, _ := d.Sanitize()
-                docs = append(docs, sane)
+                if d == nil {
+                        continue
+                }
+                sane, err := d.Sanitize()
+                if err != nil || sane == nil {
+                        d.Release()
+                        continue
+                }
+                sd, ok := sane.(*document.Document)
+                if !ok {
+                        d.Release()
+                        continue
+                }
+                if sd != d {
+                        d.Release()
+                }
+                docs = append(docs, sd)
         }
-        if docs == nil {
-                docs = []data.Documenter{}
+        return Response{
+                Status:  statusOK,
+                Body:    map[string]any{"items": docs},
+                Release: func() { releaseDocuments(docs) },
         }
-        return Response{Status: statusOK, Body: map[string]any{"items": docs}}
 }
 
 func emptyResponse(intent abstract.Verb) Response {
@@ -665,13 +685,28 @@ func locationHeader(intent abstract.Verb, doc data.Documenter, httpPath string) 
 }
 
 // @note #perf-20261129-003 issue : HTTP serialization re-sanitizes an already-sanitized result
+// @status resolved
 // @see #perf-20261129-002
+// @priority high
 //
 // The sanitization dispatcher has already replaced res.Document with a clone.
 // Calling Sanitize() again here deep-copies it once more and leaves this clone
 // unreleased: Result.Release() runs after the response is written and only
 // sees the dispatcher's clone. Reuse the sanitized document or release the old
 // clone explicitly when replacing it.
+//
+// Resolved 2026-12-13: serialization reuses the sanitized documents already in
+// the result and transfers ownership to the response. The handler clears the
+// result fields it handed over, and Response.Release returns the documents to
+// their pools after the transport has written the body.
+
+func releaseDocuments(docs []*document.Document) {
+        for _, d := range docs {
+                if d != nil {
+                        d.Release()
+                }
+        }
+}
 
 func serializeOutputField(result *abstract.Result, output *definition.Schema, intent abstract.Verb, httpPath string) (Response, bool) {
         status := createStatus(intent)
@@ -680,34 +715,38 @@ func serializeOutputField(result *abstract.Result, output *definition.Schema, in
         // not the output schema's declared shape: the schema is introspection only
         // and may be a flat model schema (service codegen) or a wrapper envelope
         // (feature DTOs). Serialize whichever result field the handler populated.
+        //
+        // The documents were already sanitized exactly once by the dispatcher;
+        // transfer them to the response so the transport can release them after
+        // writing. Clearing the result field prevents the handler's deferred
+        // result.Release() from returning the same documents early.
         if result.Document != nil {
-                sane, _ := result.Document.Sanitize()
+                doc := result.Document
+                result.Document = nil
                 return Response{
                         Status:  status,
-                        Body:    sane,
-                        Headers: locationHeader(intent, result.Document, httpPath),
+                        Body:    doc,
+                        Headers: locationHeader(intent, doc, httpPath),
+                        Release: doc.Release,
                 }, true
         }
         if result.Documents != nil {
-                items := make([]data.Documenter, 0, len(result.Documents))
-                for _, d := range result.Documents {
-                        if sane, _ := d.Sanitize(); sane != nil {
-                                items = append(items, sane)
-                        }
-                }
-                return Response{Status: statusOK, Body: items}, true
+                docs := result.Documents
+                result.Documents = nil
+                return Response{
+                        Status:  statusOK,
+                        Body:    docs,
+                        Release: func() { releaseDocuments(docs) },
+                }, true
         }
         if result.Page != nil {
-                items := make([]data.Documenter, 0, len(result.Page.Documents))
-                for _, d := range result.Page.Documents {
-                        if sane, _ := d.Sanitize(); sane != nil {
-                                items = append(items, sane)
-                        }
-                }
+                docs := result.Page.Documents
+                result.Page.Documents = nil
                 return Response{
-                        Status: statusOK,
-                        Body:   items,
-                        Page:   result.Page.Pagination,
+                        Status:  statusOK,
+                        Body:    docs,
+                        Page:    result.Page.Pagination,
+                        Release: func() { releaseDocuments(docs) },
                 }, true
         }
         return Response{}, false

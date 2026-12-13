@@ -40,6 +40,7 @@ func Handle[TIn any](fn Handler[TIn]) abstract.MessageHandler {
 // @see #perf-20261129-001
 // @see #perf-20261129-002
 // @see #perf-20261129-003
+// @priority low
 //
 // A request arrives as an envelope-shaped document, is bound into a DTO struct
 // here, transformed into a domain model struct, re-walked into a persisted

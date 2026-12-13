@@ -98,6 +98,7 @@ func (a *Application) Runtime() *runtime.Runtime {
 		// influence runtime
 		// @see #ra2yqz
 		// @see #8uuufn
+		// @priority medium
 		rt := runtime.NewRuntime()
 		if a.PersistenceManager != nil {
 			_ = rt.RegisterInstance[base.Persistence](a.PersistenceManager.Persistence())

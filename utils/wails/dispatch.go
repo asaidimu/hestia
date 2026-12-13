@@ -342,6 +342,7 @@ func (a *Adapter) authenticate(email, password string) (string, string, *abstrac
 	if err != nil {
 		return "", "", nil, nil, err
 	}
+	defer result.Release()
 	if result == nil {
 		return "", "", nil, nil, common.NewSystemError("AUTHENTICATION_FAILED", "authentication returned no result")
 	}
@@ -361,9 +362,9 @@ func (a *Adapter) authenticate(email, password string) (string, string, *abstrac
 
 	data := map[string]any{}
 	if result.Document != nil {
-		if sane, _ := result.Document.Sanitize(); sane != nil {
-			data = sane.ToMap()
-		}
+		// The dispatcher already sanitized this document; reading it directly
+		// avoids cloning it a second time for a status map.
+		data = result.Document.ToMap()
 	}
 	return token, info.UserID, claims, data, nil
 }
@@ -454,7 +455,36 @@ func (a *Adapter) Dispatch(req Request) (Response, error) {
 		}, nil
 	}
 
+	// buildResponse serializes the documents to raw JSON below, so the pooled
+	// documents are no longer needed once it returns.
+	defer result.Release()
 	return buildResponse(result), nil
+}
+
+// marshalDocumentJSON serializes an already-sanitized pooled document to raw
+// JSON so the document can be returned to its pool before the transport writes
+// the response. Re-sanitizing here (the previous behaviour) cloned the document
+// a second time; the clone and the document replaced by the dispatcher were
+// both leaked.
+func marshalDocumentJSON(d *document.Document) (json.RawMessage, bool) {
+	if d == nil {
+		return nil, false
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return nil, false
+	}
+	return raw, true
+}
+
+func marshalDocumentsJSON(docs []*document.Document) []json.RawMessage {
+	items := make([]json.RawMessage, 0, len(docs))
+	for _, d := range docs {
+		if raw, ok := marshalDocumentJSON(d); ok {
+			items = append(items, raw)
+		}
+	}
+	return items
 }
 
 // buildInputDocument builds the dispatch input envelope. When the operation
@@ -818,29 +848,17 @@ func buildResponse(result *abstract.Result) Response {
 
 	switch {
 	case result.Document != nil:
-		sane, _ := result.Document.Sanitize()
-		resp.Data = map[string]any{"data": sane, "metadata": meta}
+		item, _ := marshalDocumentJSON(result.Document)
+		resp.Data = map[string]any{"data": item, "metadata": meta}
 
 	case result.Documents != nil:
-		items := make([]data.Documenter, 0, len(result.Documents))
-		for _, d := range result.Documents {
-			if sane, _ := d.Sanitize(); sane != nil {
-				items = append(items, sane)
-			}
-		}
-		resp.Data = map[string]any{"data": items, "metadata": meta}
+		resp.Data = map[string]any{"data": marshalDocumentsJSON(result.Documents), "metadata": meta}
 
 	case result.Page != nil:
 		if p := result.Page.Pagination; p != nil {
 			meta["page"] = p
 		}
-		items := make([]data.Documenter, 0, len(result.Page.Documents))
-		for _, d := range result.Page.Documents {
-			if sane, _ := d.Sanitize(); sane != nil {
-				items = append(items, sane)
-			}
-		}
-		resp.Data = map[string]any{"data": items, "metadata": meta}
+		resp.Data = map[string]any{"data": marshalDocumentsJSON(result.Page.Documents), "metadata": meta}
 
 	case result.Blob.Data != nil || result.Blob.Stream != nil:
 		// Blob bytes cannot cross a Wails binding. Surface the metadata and a
@@ -893,9 +911,12 @@ func writeResult(w http.ResponseWriter, result *abstract.Result, _ abstract.Verb
 		json.NewEncoder(w).Encode(map[string]any{"data": nil, "metadata": map[string]any{}})
 		return
 	}
+	// Every path below either copies the blob reader or encodes the documents
+	// synchronously, so the result can be released when this returns. Documents
+	// were sanitized by the dispatcher; re-sanitizing here cloned them again.
+	defer result.Release()
 
 	if result.Blob.Data != nil || result.Blob.Stream != nil {
-		defer result.Release()
 		ct := result.Blob.ContentType
 		if ct == "" {
 			ct = "application/octet-stream"
@@ -923,30 +944,18 @@ func writeResult(w http.ResponseWriter, result *abstract.Result, _ abstract.Verb
 
 	switch {
 	case result.Document != nil:
-		sane, _ := result.Document.Sanitize()
-		json.NewEncoder(w).Encode(map[string]any{"data": sane, "metadata": map[string]any{}})
+		item, _ := marshalDocumentJSON(result.Document)
+		json.NewEncoder(w).Encode(map[string]any{"data": item, "metadata": map[string]any{}})
 
 	case result.Documents != nil:
-		items := make([]data.Documenter, 0, len(result.Documents))
-		for _, d := range result.Documents {
-			if sane, _ := d.Sanitize(); sane != nil {
-				items = append(items, sane)
-			}
-		}
-		json.NewEncoder(w).Encode(map[string]any{"data": items, "metadata": map[string]any{}})
+		json.NewEncoder(w).Encode(map[string]any{"data": marshalDocumentsJSON(result.Documents), "metadata": map[string]any{}})
 
 	case result.Page != nil:
 		meta := map[string]any{}
 		if p := result.Page.Pagination; p != nil {
 			meta["page"] = p
 		}
-		items := make([]data.Documenter, 0, len(result.Page.Documents))
-		for _, d := range result.Page.Documents {
-			if sane, _ := d.Sanitize(); sane != nil {
-				items = append(items, sane)
-			}
-		}
-		json.NewEncoder(w).Encode(map[string]any{"data": items, "metadata": meta})
+		json.NewEncoder(w).Encode(map[string]any{"data": marshalDocumentsJSON(result.Page.Documents), "metadata": meta})
 
 	default:
 		json.NewEncoder(w).Encode(map[string]any{"data": nil, "metadata": map[string]any{}})

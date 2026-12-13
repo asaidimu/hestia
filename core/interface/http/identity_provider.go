@@ -64,6 +64,7 @@ func (p *hestiaIdentityProvider) authenticateAPIKey(key string) (*iam.Identity, 
 }
 
 // @note #mdzmre issue : Performance issue.
+// @priority medium
 //
 // This method will likely run on every request,
 // creating a map churn. Figure out if this is
@@ -94,6 +95,7 @@ func claimsToIdentity(claims *abstract.Claims) *iam.Identity {
 // @note #41htq3 issue : Map allocation churn
 //
 // @see #mdzmre
+// @priority medium
 
 func extractClaims(doc data.Documenter) *abstract.Claims {
 	if doc == nil {

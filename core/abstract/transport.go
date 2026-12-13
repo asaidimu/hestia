@@ -119,12 +119,18 @@ type StreamBody <-chan any
 // 2. Group pointer types together to minimize padding
 // 3. Consider using a pool for Response objects
 type Response struct {
-        Status   int
-        Headers  map[string][]string
-        Body     any
-        Cookies  []Cookie
-        Page     *query.PaginationInfo
+        Status  int
+        Headers map[string][]string
+        Body    any
+        Cookies []Cookie
+        Page    *query.PaginationInfo
+        // Metadata carries scalar response metadata (rate limits, pagination).
         Metadata map[string]any
+        // Release, when non-nil, returns pooled resources referenced by Body
+        // to their pools. Transports must call it exactly once after the body
+        // has been written (or when the response is abandoned). It is nil when
+        // Body owns no pooled resources.
+        Release func()
 }
 
 type Handler func(ctx context.Context, req Request) (Response, error)

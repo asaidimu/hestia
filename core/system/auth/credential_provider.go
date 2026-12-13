@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +26,30 @@ type credentialProvider struct {
 	blocklist      *TokenBlocklist
 	sessionStore   SessionStore
 	maxConcurrent  int // 0 = unlimited
+
+	// rotationMu guards rotations: the successor of every recently rotated
+	// session ID, kept for sessionRotationGrace.
+	rotationMu sync.Mutex
+	rotations  map[string]*rotationEntry
+}
+
+// sessionRotationGrace is how long a rotated-out session ID keeps validating
+// after a sliding refresh.
+//
+// Refreshes rotate the session ID (S-4) and revoke the previous one. Every tab
+// of a browser shares one session cookie, but a request that was already in
+// flight when another tab (or another concurrent request) rotated the cookie
+// still carries the previous token. Without a grace window that request fails
+// validation with TOKEN_REVOKED, the 401 clears the shared browser cookie, and
+// the user is signed out of every tab. The window only has to cover request
+// latency, so it is deliberately short.
+const sessionRotationGrace = 2 * time.Minute
+
+// rotationEntry is the live successor of a session ID that was rotated out.
+type rotationEntry struct {
+	token     string
+	info      *abstract.SessionInfo
+	expiresAt time.Time
 }
 
 // CredentialsProviderOption configures optional behaviour of the provider.
@@ -67,6 +92,7 @@ func NewCredentialsProviderWithVersion(
 		secret:         []byte(resetSecret),
 		getUserVersion: getUserVersion,
 		blocklist:      blocklist,
+		rotations:      make(map[string]*rotationEntry),
 	}
 	for _, opt := range opts {
 		opt(p)
@@ -165,6 +191,30 @@ func (p *credentialProvider) ValidateSession(tokenString string) (*abstract.Sess
 	if err != nil {
 		return nil, err
 	}
+	// A session rotated out by a sliding refresh within the grace window still
+	// authenticates — as its live successor. Another tab (or a request already
+	// in flight) may be holding the previous cookie while the browser jar has
+	// already moved on; failing it would clear the shared cookie and sign the
+	// user out everywhere. The successor is re-checked so a logout performed in
+	// the meantime still wins.
+	if successor := p.rotatedSuccessor(st.SessionID); successor != nil {
+		if p.blocklist != nil && p.blocklist.RevokedSafe(context.Background(), successor.SessionID) {
+			return nil, common.NewSystemError("TOKEN_REVOKED", "session has been revoked")
+		}
+		if p.sessionStore != nil {
+			rec, err := p.sessionStore.Get(context.Background(), successor.SessionID)
+			if err != nil {
+				return nil, common.SystemErrorFrom(err).
+					WithOperation("ValidateSession").
+					WithMessage("session store lookup failed")
+			}
+			if rec == nil || rec.Revoked {
+				return nil, common.NewSystemError("TOKEN_REVOKED", "session is no longer active")
+			}
+			_ = p.sessionStore.Touch(context.Background(), successor.SessionID, time.Now().Unix())
+		}
+		return successor, nil
+	}
 	// S-4 enforcement: a revoked (logged-out or rotated-out) session ID
 	// fails validation on every transport, because they all funnel through
 	// this choke point. Query errors fail open (a blocklist outage must
@@ -204,11 +254,29 @@ func (p *credentialProvider) ValidateSession(tokenString string) (*abstract.Sess
 }
 
 func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string, error) {
+	// Serialise rotations: concurrent refreshes for the same session (two tabs,
+	// or two requests of one tab) must converge on a single successor instead
+	// of each minting one and revoking the other's predecessor.
+	p.rotationMu.Lock()
+	defer p.rotationMu.Unlock()
+
+	// A session that was rotated out moments ago already has a live successor
+	// (and a fresh cookie is on its way to the browser). Hand that token back
+	// instead of rotating again: a request that raced the rotation gets the
+	// current token rather than a failure.
+	previous := info.SessionID
+	if entry, ok := p.rotations[previous]; ok {
+		if time.Now().Before(entry.expiresAt) {
+			return entry.token, nil
+		}
+		delete(p.rotations, previous)
+	}
+
 	// A store-backed session must still be live before it can be rotated:
 	// stale or revoked sessions must not be refreshed back into a valid token.
 	ctx := context.Background()
 	if p.sessionStore != nil {
-		rec, err := p.sessionStore.Get(ctx, info.SessionID)
+		rec, err := p.sessionStore.Get(ctx, previous)
 		if err != nil {
 			return "", common.SystemErrorFrom(err).
 				WithOperation("RefreshSession").
@@ -222,7 +290,6 @@ func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string,
 	// S-4: rotate the session ID on refresh — a refreshed session must not
 	// keep the identifier it was created with. The previous ID is revoked
 	// (best effort) so a stolen pre-refresh token dies at the next refresh.
-	previous := info.SessionID
 	st := &SessionToken{
 		SessionID:    uuid.Must(uuid.NewV7()).String(),
 		UserID:       info.UserID,
@@ -231,12 +298,12 @@ func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string,
 		CreatedAt:    info.CreatedAt,
 		TokenVersion: info.TokenVersion,
 	}
-	token, _, err := p.sessionSvc.Refresh(st)
+	token, refreshed, err := p.sessionSvc.Refresh(st)
 	if err != nil {
 		return "", err
 	}
 
-	if p.blocklist != nil && previous != "" && previous != st.SessionID {
+	if p.blocklist != nil && previous != "" && previous != refreshed.SessionID {
 		if err := p.blocklist.Revoke(ctx, previous, info.UserID, info.ExpiresAt); err != nil {
 			// Losing this revocation keeps the old token valid until its
 			// absolute expiry — make that loud.
@@ -252,11 +319,11 @@ func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string,
 	if p.sessionStore != nil {
 		_ = p.sessionStore.Revoke(ctx, previous)
 		if err := p.sessionStore.Create(ctx, &SessionRecord{
-			SessionID:    st.SessionID,
-			UserID:       st.UserID,
-			TokenVersion: st.TokenVersion,
-			IssuedAt:     st.IssuedAt,
-			ExpiresAt:    st.ExpiresAt,
+			SessionID:    refreshed.SessionID,
+			UserID:       refreshed.UserID,
+			TokenVersion: refreshed.TokenVersion,
+			IssuedAt:     refreshed.IssuedAt,
+			ExpiresAt:    refreshed.ExpiresAt,
 			LastSeenAt:   time.Now().Unix(),
 			Revoked:      false,
 		}); err != nil {
@@ -266,7 +333,58 @@ func (p *credentialProvider) RefreshSession(info *abstract.SessionInfo) (string,
 		}
 	}
 
+	// Remember the successor so an in-flight request still carrying the
+	// previous token keeps working (and gets handed the current token).
+	if previous != "" {
+		p.pruneRotationsLocked()
+		p.rotations[previous] = &rotationEntry{
+			token: token,
+			info: &abstract.SessionInfo{
+				SessionID:    refreshed.SessionID,
+				UserID:       refreshed.UserID,
+				IssuedAt:     refreshed.IssuedAt,
+				ExpiresAt:    refreshed.ExpiresAt,
+				CreatedAt:    refreshed.CreatedAt,
+				TokenVersion: refreshed.TokenVersion,
+			},
+			expiresAt: time.Now().Add(sessionRotationGrace),
+		}
+	}
+
 	return token, nil
+}
+
+// pruneRotationsLocked drops expired grace entries. Callers must hold
+// rotationMu.
+func (p *credentialProvider) pruneRotationsLocked() {
+	now := time.Now()
+	for id, entry := range p.rotations {
+		if now.After(entry.expiresAt) {
+			delete(p.rotations, id)
+		}
+	}
+}
+
+// rotatedSuccessor returns the live successor of a session ID that was rotated
+// out within the grace window. It lets a request that raced a sliding refresh
+// validate instead of failing with TOKEN_REVOKED (which would clear the shared
+// browser cookie and deauthenticate every tab).
+func (p *credentialProvider) rotatedSuccessor(id string) *abstract.SessionInfo {
+	if id == "" {
+		return nil
+	}
+	p.rotationMu.Lock()
+	defer p.rotationMu.Unlock()
+	entry, ok := p.rotations[id]
+	if !ok {
+		return nil
+	}
+	if time.Now().After(entry.expiresAt) {
+		delete(p.rotations, id)
+		return nil
+	}
+	info := *entry.info
+	return &info
 }
 
 func (p *credentialProvider) IssueResetToken(userID string) (string, error) {

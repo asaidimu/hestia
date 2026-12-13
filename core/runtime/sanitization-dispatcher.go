@@ -88,8 +88,10 @@ func featureScope(msgName string) string {
 }
 
 // @note #perf-20261129-002 issue : Result documents are sanitized and cloned twice
+// @status resolved
 // @see #perf-20261129-003
 // @see #perf-20261129-004
+// @priority high
 //
 // This dispatcher replaces res.Document with a Sanitize() clone, then the
 // HTTP serializer calls Sanitize() again in serializeOutputField. In anansi
@@ -97,37 +99,25 @@ func featureScope(msgName string) string {
 // Result.Release() only releases the clone currently stored in res.Document.
 // The original result document and the HTTP clone are never returned to the
 // pool. Sanitize once and transfer ownership explicitly.
+//
+// Resolved 2026-12-13: the dispatcher is now the single sanitize point and
+// returns each superseded original to its pool as soon as the sanitized clone
+// replaces it. Transports serialize the clone already stored in the result;
+// the HTTP serializer transfers that clone's ownership to the response so it
+// is released after the body is written (see serializeOutputField).
 
 // sanitizeResult sanitizes all documents in a result using the context's scope.
 func sanitizeResult(res *abstract.Result, ctx context.Context) {
         if res.Document != nil {
-                if sane, err := res.Document.Sanitize(ctx); err == nil && sane != nil {
-                        if d, ok := sane.(*document.Document); ok {
-                                res.Document = d
-                        }
+                if sane := sanitizeDocument(res.Document, ctx); sane != nil {
+                        res.Document = sane
                 }
         }
         if res.Documents != nil {
-                sanitized := make([]*document.Document, 0, len(res.Documents))
-                for _, d := range res.Documents {
-                        if sane, err := d.Sanitize(ctx); err == nil && sane != nil {
-                                if dd, ok := sane.(*document.Document); ok {
-                                        sanitized = append(sanitized, dd)
-                                }
-                        }
-                }
-                res.Documents = sanitized
+                res.Documents = sanitizeDocuments(res.Documents, ctx)
         }
         if res.Page != nil && res.Page.Documents != nil {
-                sanitized := make([]*document.Document, 0, len(res.Page.Documents))
-                for _, d := range res.Page.Documents {
-                        if sane, err := d.Sanitize(ctx); err == nil && sane != nil {
-                                if dd, ok := sane.(*document.Document); ok {
-                                        sanitized = append(sanitized, dd)
-                                }
-                        }
-                }
-                res.Page.Documents = sanitized
+                res.Page.Documents = sanitizeDocuments(res.Page.Documents, ctx)
         }
         // Streamed outputs (DocumentChannel) cannot be wrapped with a sanitizer
         // goroutine here: stream teardown is writer-owned (S-19) and the writer
@@ -143,6 +133,51 @@ func sanitizeResult(res *abstract.Result, ctx context.Context) {
                         res.Metadata[ResultSanitizationScopeMetaKey] = scopes
                 }
         }
+}
+
+// sanitizeDocument returns the sanitized clone for d and releases d once it is
+// no longer referenced. On failure it leaves d in place (the caller keeps its
+// current permissive fallback) and does not leak a clone.
+func sanitizeDocument(d *document.Document, ctx context.Context) *document.Document {
+        if d == nil {
+                return nil
+        }
+        sane, err := d.Sanitize(ctx)
+        if err != nil || sane == nil {
+                return nil
+        }
+        sd, ok := sane.(*document.Document)
+        if !ok {
+                // Sanitize returned a non-document Documenter; drop it and keep
+                // the original rather than silently changing the result shape.
+                return nil
+        }
+        if sd != d {
+                d.Release()
+        }
+        return sd
+}
+
+// sanitizeDocuments replaces every document in docs with its sanitized clone
+// and releases the originals. Documents that fail to sanitize are dropped and
+// released, matching the previous slice behaviour (which omitted them) without
+// leaking their pooled containers.
+func sanitizeDocuments(docs []*document.Document, ctx context.Context) []*document.Document {
+        sanitized := make([]*document.Document, 0, len(docs))
+        for _, d := range docs {
+                if d == nil {
+                        continue
+                }
+                if sane := sanitizeDocument(d, ctx); sane != nil {
+                        sanitized = append(sanitized, sane)
+                } else {
+                        // Sanitization failed (or returned a foreign Documenter):
+                        // drop the document, matching the previous slice
+                        // behaviour, but return its container to the pool.
+                        d.Release()
+                }
+        }
+        return sanitized
 }
 
 type sanitizationMessage struct {

@@ -275,7 +275,7 @@ func (s *UpdatesService) Changelog(ctx context.Context, _ abstract.Message, _ *N
 // immediately (the process exits on success). Kept for backward
 // compatibility; prefer system:updates:check:get +
 // system:updates:stage:create so each effect stays independently callable.
-//
+
 // @hestia.register(
 //
 //	name="system:updates:check:create",
@@ -397,8 +397,10 @@ func (s *UpdatesService) Stage(ctx context.Context, _ abstract.Message, _ *NoInp
 //
 // )
 func (s *UpdatesService) Apply(ctx context.Context, _ abstract.Message, _ *NoInput) (*ApplyView, error) {
-	// @note #74bt56 issueopend  : Lack of recovery strategy
+	// @note #74bt56 issue : Lack of recovery strategy
+	// @status open
 	// @assignee opencode
+	// @priority medium
 	// Added Discard method (system:updates:update:discard) that cleans up failed staged updates by calling updater.Cleanup() to remove the staged binary and clear the pending record. Includes registration, policy binding (root rule), and two tests (cleanup success + no-op when nothing staged). All 22 update tests pass.
 	//
 	// We have no strategy to recover from a failed update

@@ -100,6 +100,7 @@ type ThrottleView struct {
 
 // PolicyView is the wire shape of a policy binding.
 // @note #policy-20261211-004 context : PolicyView exposes a subset of the stored operation policy
+// @priority low
 //
 // The stored SystemOperationPolicy also has protected, key, tenant_id,
 // description and intentType, but PolicyView/policyToView omit them, so a

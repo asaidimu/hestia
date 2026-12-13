@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asaidimu/go-anansi/v8/core/common"
+
 	"github.com/asaidimu/hestia/core/abstract"
 	"github.com/asaidimu/hestia/core/runtime"
 )
@@ -291,3 +293,50 @@ func TestAuthMiddleware_UnknownUserRejected(t *testing.T) {
 
 var _ abstract.UserResolver = (*fakeUserResolver)(nil)
 var _ abstract.UserIdentity = fakeUserIdentity{}
+
+// invalidCredProvider fails every validation with a fixed error.
+type invalidCredProvider struct {
+	fakeCredProvider
+	err error
+}
+
+func (p invalidCredProvider) ValidateSession(string) (*abstract.SessionInfo, error) {
+	return nil, p.err
+}
+
+func assertCookieClear(t *testing.T, err error, want bool) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("expected the session to be rejected")
+	}
+	o := &Interface{
+		credProv:     invalidCredProvider{err: err},
+		cookieCfg:    runtime.CookieConfig{SessionName: "session"},
+		idleTTL:      time.Hour,
+		refreshTTL:   30 * time.Minute,
+		noRefreshOps: map[string]struct{}{},
+	}
+	action := &cookieAction{}
+	ctx := context.WithValue(context.Background(), cookieActionKey, action)
+	if _, gotErr := o.authMiddleware(ctx, Request{Cookies: map[string]string{"session": "irrelevant"}}, func(context.Context, Request) (Response, error) {
+		t.Fatal("handler must not run for a rejected session")
+		return Response{}, nil
+	}); gotErr == nil {
+		t.Fatal("expected the middleware to reject the request")
+	}
+	if action.Clear != want {
+		t.Fatalf("cookie Clear = %v, want %v", action.Clear, want)
+	}
+}
+
+// A rotated-out session is not proof that the browser's cookie is dead: another
+// tab may already hold the rotated cookie. Clearing is shared browser state, so
+// a TOKEN_REVOKED failure must leave it alone.
+func TestAuthMiddleware_RevokedSessionDoesNotClearCookie(t *testing.T) {
+	assertCookieClear(t, common.NewSystemError("TOKEN_REVOKED", "session has been revoked"), false)
+}
+
+// Genuinely unusable tokens still clear the cookie.
+func TestAuthMiddleware_InvalidTokenClearsCookie(t *testing.T) {
+	assertCookieClear(t, common.NewSystemError("INVALID_TOKEN_SIGNATURE", "invalid token signature"), true)
+}

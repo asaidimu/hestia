@@ -24,6 +24,7 @@ interface SingleEnvelope<T extends Record<string, any>> {
 export class HestiaCollection<T extends Record<string, any>> implements DocumentStore<T, Record<string, unknown>, string, Record<string, unknown>, Record<string, unknown>, string, string, Record<string, unknown>> {
   private pagerOptions: PageOptions<T> = {};
   // @note #qhx9r0 issue : Impotent Page options
+  // @priority low
   //
   // There is effectively no way to pass in custom pager options
   private pager: PagedData<T>;

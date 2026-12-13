@@ -53,9 +53,23 @@ interface AuthState {
 
 /*
  * @note #worb9o issue : Weak Authentication State persistence
+ * @status resolved
+ * @priority high
  *
  * Opening two tabs on the same browser client causes the user to be
  * deauthenticated
+ *
+ * Resolved 2026-12-13: two things combined to sign every tab out. (1) The
+ * session heartbeat refreshes after 15 minutes, rotating the session ID and
+ * revoking the previous one; a request already in flight in the other tab (or
+ * another concurrent request of the same tab) still carried the previous
+ * cookie, failed with TOKEN_REVOKED and its 401 cleared the shared browser
+ * cookie. The server now keeps a short grace window for rotated-out session IDs
+ * (credentialProvider.rotatedSuccessor) and no longer clears the cookie for a
+ * TOKEN_REVOKED failure. (2) This client treated any 401 as proof that the
+ * persisted identity was dead. handleUnauthorized now asks the server
+ * (auth.session()) before wiping identity, so a race in one request cannot
+ * erase the cross-tab auth state other tabs depend on.
  */
 
 /*
@@ -121,7 +135,7 @@ export class HestiaClient {
       : undefined;
 
     const onUnauthorized = () => {
-      void tokenProvider.clear();
+      void this.handleUnauthorized();
     };
 
     this.tokenProvider = tokenProvider;
@@ -216,6 +230,31 @@ export class HestiaClient {
     } finally {
       this.applyingRemoteAuth = false;
     }
+  }
+
+  private authRecheck?: Promise<void>;
+
+  /**
+   * A request came back 401. That is not by itself proof that the session is
+   * gone: every tab of a browser shares one session cookie, and a sliding
+   * refresh in another tab rotates it while this request was already in flight.
+   * Ask the server (auth.session(), which does not re-trigger this handler) and
+   * let it decide — only a 401 from the session check clears the persisted
+   * identity. Transient failures keep the last known state instead of signing
+   * the user out.
+   */
+  private handleUnauthorized(): Promise<void> {
+    if (this.authRecheck) return this.authRecheck;
+    this.authRecheck = (async () => {
+      try {
+        await this.auth.session();
+      } catch {
+        // Cannot confirm right now: keep the last known identity.
+      }
+    })().finally(() => {
+      this.authRecheck = undefined;
+    });
+    return this.authRecheck;
   }
 
   // @note #auth-20261029-007 todo : onAuthStateChange has no unsubscribe and fires only on 401

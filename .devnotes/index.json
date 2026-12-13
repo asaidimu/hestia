@@ -1,27 +1,31 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-13T11:12:45.486014035Z",
+  "generatedAt": "2026-12-13T19:22:14.513416003Z",
   "root": ".",
   "notes": {
     "41htq3": {
       "id": "41htq3",
       "category": "issue",
       "status": "open",
+      "priority": "medium",
       "title": "Map allocation churn",
-      "body": "@see #mdzmre\n",
+      "references": [
+        "#mdzmre"
+      ],
       "location": {
         "file": "core/interface/http/identity_provider.go",
-        "startLine": 93,
+        "startLine": 94,
         "startCol": 3,
-        "endLine": 95,
+        "endLine": 97,
         "endCol": 3
       },
-      "hash": "5383d1907b45e660"
+      "hash": "c8407a441df00c39"
     },
     "74bt56": {
       "id": "74bt56",
-      "category": "issueopend",
+      "category": "issue",
       "status": "open",
+      "priority": "medium",
       "title": "Lack of recovery strategy",
       "body": "Added Discard method (system:updates:update:discard) that cleans up failed staged updates by calling updater.Cleanup() to remove the staged binary and clear the pending record. Includes registration, policy binding (root rule), and two tests (cleanup success + no-op when nothing staged). All 22 update tests pass.\n\nWe have no strategy to recover from a failed update\nsuch as cleaning up the staged binary so that it can be\nre-staged",
       "assignee": "opencode",
@@ -29,25 +33,26 @@
         "file": "core/system/updates/service.go",
         "startLine": 399,
         "startCol": 3,
-        "endLine": 405,
+        "endLine": 407,
         "endCol": 3
       },
-      "hash": "f9b85727fc0422a7"
+      "hash": "8d2db93be70a1542"
     },
     "83l69u": {
       "id": "83l69u",
       "category": "todo",
       "status": "open",
+      "priority": "medium",
       "title": "Investigate other methods of identification",
       "body": "We need to investiagate other auth methods such as a list of trusted domains so that external events such as\nWebhooks can be processed without requiring API Keys\nS-20: fetch as any — the property is stored as []string by\nContextWithClaims and as []any by some producers, and asserting\n[]any directly failed the type check for the former, silently\nskipping the gate (allow-all) for exactly the scoped keys it\nexists to constrain. A present-but-unparseable property now denies\ninstead of allowing.",
       "location": {
         "file": "core/runtime/secure-dispatcher.go",
         "startLine": 82,
         "startCol": 3,
-        "endLine": 91,
+        "endLine": 92,
         "endCol": 3
       },
-      "hash": "388fc36278624a52"
+      "hash": "7333bc06a73853db"
     },
     "8uuufn": {
       "id": "8uuufn",
@@ -403,9 +408,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 258,
+        "startLine": 297,
         "startCol": 3,
-        "endLine": 272,
+        "endLine": 311,
         "endCol": 3
       },
       "hash": "faa5d8adcecc705d"
@@ -426,9 +431,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 220,
+        "startLine": 259,
         "startCol": 3,
-        "endLine": 233,
+        "endLine": 272,
         "endCol": 3
       },
       "hash": "9dc72d37f7808a4f"
@@ -453,9 +458,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 294,
+        "startLine": 333,
         "startCol": 3,
-        "endLine": 313,
+        "endLine": 352,
         "endCol": 3
       },
       "hash": "e6c29477277d03e6"
@@ -480,9 +485,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 235,
+        "startLine": 274,
         "startCol": 3,
-        "endLine": 248,
+        "endLine": 287,
         "endCol": 3
       },
       "hash": "ddb86e9f4428dbad"
@@ -525,6 +530,7 @@
       "id": "b3muvk",
       "category": "todo",
       "status": "open",
+      "priority": "medium",
       "title": "Add lifecyle methods to the runtime",
       "body": "so that downstream users such as the auth module can\ninfluence runtime",
       "references": [
@@ -535,10 +541,10 @@
         "file": "core/internal/boot/app.go",
         "startLine": 95,
         "startCol": 3,
-        "endLine": 99,
+        "endLine": 100,
         "endCol": 3
       },
-      "hash": "9a66163bffa8dcbb"
+      "hash": "9f51c5c6f094e060"
     },
     "bench-20260821-001": {
       "id": "bench-20260821-001",
@@ -1305,16 +1311,17 @@
       "id": "bwndvc",
       "category": "issue",
       "status": "open",
+      "priority": "medium",
       "title": "Document should be a class",
       "body": "Document should be a class that wraps the underlying data so that we can\nprovide a controlled surface for accessing metadata, as well as to enable\nfuture extensibility through encapsulation.\nA concrete reason for this is that document metadata carries timestamp\ndata as a numeric string encoding the go value ```go time.Now().UnixNano()```.\nAccessing this value as a date in js is problematic and users will\nhave to re-implement adhoc helpers\nThis change would also fold/eliminate ProxiedDocument",
       "location": {
         "file": "client/packages/core/core/types.ts",
         "startLine": 16,
         "startCol": 3,
-        "endLine": 25,
+        "endLine": 26,
         "endCol": 3
       },
-      "hash": "ebbe836d42bb7c0d"
+      "hash": "fc1e6363f78fa229"
     },
     "cruft-20260821-013": {
       "id": "cruft-20260821-013",
@@ -1406,9 +1413,9 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 625,
+        "startLine": 631,
         "startCol": 3,
-        "endLine": 640,
+        "endLine": 646,
         "endCol": 3
       },
       "hash": "87263095e388dc00"
@@ -1433,9 +1440,9 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 719,
+        "startLine": 730,
         "startCol": 3,
-        "endLine": 732,
+        "endLine": 743,
         "endCol": 3
       },
       "hash": "3ce95efba285537e"
@@ -1522,6 +1529,7 @@
       "id": "err-20261103-7",
       "category": "context",
       "status": "open",
+      "priority": "low",
       "timestamp": "2026-11-03",
       "tags": [
         "errors",
@@ -1541,12 +1549,12 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 605,
+        "startLine": 610,
         "startCol": 3,
-        "endLine": 623,
+        "endLine": 629,
         "endCol": 3
       },
-      "hash": "e46aa6c6dcf7d9b0"
+      "hash": "4b7fbf4336fe3d55"
     },
     "feat-ns-metadata": {
       "id": "feat-ns-metadata",
@@ -1568,30 +1576,32 @@
       "id": "l2z9mr",
       "category": "issue",
       "status": "open",
+      "priority": "low",
       "title": "Duplicated claims to identity code.",
       "location": {
         "file": "core/interface/http/middleware.go",
-        "startLine": 185,
+        "startLine": 197,
         "startCol": 3,
-        "endLine": 185,
+        "endLine": 198,
         "endCol": 3
       },
-      "hash": "f06c0323ffdd0f8d"
+      "hash": "2ced91e0e87224f5"
     },
     "mdzmre": {
       "id": "mdzmre",
       "category": "issue",
       "status": "open",
+      "priority": "medium",
       "title": "Performance issue.",
-      "body": "This method will likely run on every request,\ncreating a map churn. Figure out if this is\nentirely necessary\n",
+      "body": "This method will likely run on every request,\ncreating a map churn. Figure out if this is\nentirely necessary",
       "location": {
         "file": "core/interface/http/identity_provider.go",
         "startLine": 65,
         "startCol": 3,
-        "endLine": 69,
+        "endLine": 70,
         "endCol": 3
       },
-      "hash": "fea6596524ee6c84"
+      "hash": "d7a05279b03acf3b"
     },
     "mem-20260821-003": {
       "id": "mem-20260821-003",
@@ -1621,9 +1631,9 @@
       "body": "once a client is created, it blocks the process from exiting, while this is\nfine in the browser, on node it means that applications will suspend\nindefinitely after completing it's main routine.\nWe should figure out where the hold up is to either eliminate it or provide\nmanual controls such as HestiaClient.release() or HestiaClient.close()\nKey areas to check are the notification streams, keep alive connections or\nheartbeats;\n\nResolved 2026-11-28: HestiaClient.close() now unsubscribes the identity\nwatcher, stops the heartbeat, closes the auth BroadcastChannel, calls\ntransport.close() (which aborts tracked SSE streams) and disposes the\nstore/persistence. Idempotent; MockHestia.destroy() uses it too.",
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 61,
+        "startLine": 75,
         "startCol": 3,
-        "endLine": 75,
+        "endLine": 89,
         "endCol": 3
       },
       "hash": "cacf524895c9c012"
@@ -1795,28 +1805,30 @@
     "perf-20261129-001": {
       "id": "perf-20261129-001",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
+      "priority": "high",
       "title": "Input validation materializes the whole document into a map",
-      "body": "ValidateInputDocument calls doc.ToMap() solely to feed ValidateLoose, which\ndeep-copies every parsed field out of the typed container on every request.\nCurrent go-anansi exposes definition.ContainerValidator.ValidateLoose with\nDocument.AsContainer(), which validates container-backed documents without\nbuilding a map. Hestia still pins v8.10.3; upgrade before switching.",
+      "body": "ValidateInputDocument calls doc.ToMap() solely to feed ValidateLoose, which\ndeep-copies every parsed field out of the typed container on every request.\nCurrent go-anansi exposes definition.ContainerValidator.ValidateLoose with\nDocument.AsContainer(), which validates container-backed documents without\nbuilding a map. Hestia still pins v8.10.3; upgrade before switching.\n\nResolved 2026-12-13: go.mod now pins go-anansi v8.13.0. Container-backed\ndocuments (every HTTP/Wails input) validate directly through\nContainerValidator.ValidateLoose(doc.AsContainer()), which runs the\ncontainer-native plan and falls back to the map lane internally for schemas\nit cannot express. Only non-container documents materialize ToMap().",
       "references": [
         "#perf-20260821-004",
         "#perf-20261129-004"
       ],
       "location": {
         "file": "core/runtime/dispatch/input.go",
-        "startLine": 139,
+        "startLine": 177,
         "startCol": 3,
-        "endLine": 147,
+        "endLine": 193,
         "endCol": 3
       },
-      "hash": "733ac8271abb6a2f"
+      "hash": "f3fb037d6f0b4c16"
     },
     "perf-20261129-002": {
       "id": "perf-20261129-002",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
+      "priority": "high",
       "title": "Result documents are sanitized and cloned twice",
-      "body": "This dispatcher replaces res.Document with a Sanitize() clone, then the\nHTTP serializer calls Sanitize() again in serializeOutputField. In anansi\nv8.10.3 Sanitize() deep-copies even when no sanitizer applies, and\nResult.Release() only releases the clone currently stored in res.Document.\nThe original result document and the HTTP clone are never returned to the\npool. Sanitize once and transfer ownership explicitly.",
+      "body": "This dispatcher replaces res.Document with a Sanitize() clone, then the\nHTTP serializer calls Sanitize() again in serializeOutputField. In anansi\nv8.10.3 Sanitize() deep-copies even when no sanitizer applies, and\nResult.Release() only releases the clone currently stored in res.Document.\nThe original result document and the HTTP clone are never returned to the\npool. Sanitize once and transfer ownership explicitly.\n\nResolved 2026-12-13: the dispatcher is now the single sanitize point and\nreturns each superseded original to its pool as soon as the sanitized clone\nreplaces it. Transports serialize the clone already stored in the result;\nthe HTTP serializer transfers that clone's ownership to the response so it\nis released after the body is written (see serializeOutputField).",
       "references": [
         "#perf-20261129-003",
         "#perf-20261129-004"
@@ -1825,33 +1837,35 @@
         "file": "core/runtime/sanitization-dispatcher.go",
         "startLine": 89,
         "startCol": 3,
-        "endLine": 98,
+        "endLine": 106,
         "endCol": 3
       },
-      "hash": "e129588c834a5aaf"
+      "hash": "8652d3148d70c6e2"
     },
     "perf-20261129-003": {
       "id": "perf-20261129-003",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
+      "priority": "high",
       "title": "HTTP serialization re-sanitizes an already-sanitized result",
-      "body": "The sanitization dispatcher has already replaced res.Document with a clone.\nCalling Sanitize() again here deep-copies it once more and leaves this clone\nunreleased: Result.Release() runs after the response is written and only\nsees the dispatcher's clone. Reuse the sanitized document or release the old\nclone explicitly when replacing it.",
+      "body": "The sanitization dispatcher has already replaced res.Document with a clone.\nCalling Sanitize() again here deep-copies it once more and leaves this clone\nunreleased: Result.Release() runs after the response is written and only\nsees the dispatcher's clone. Reuse the sanitized document or release the old\nclone explicitly when replacing it.\n\nResolved 2026-12-13: serialization reuses the sanitized documents already in\nthe result and transfers ownership to the response. The handler clears the\nresult fields it handed over, and Response.Release returns the documents to\ntheir pools after the transport has written the body.",
       "references": [
         "#perf-20261129-002"
       ],
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 666,
+        "startLine": 686,
         "startCol": 3,
-        "endLine": 673,
+        "endLine": 700,
         "endCol": 3
       },
-      "hash": "071cefb3f8364606"
+      "hash": "f3fba472476a2829"
     },
     "perf-20261129-004": {
       "id": "perf-20261129-004",
       "category": "observation",
       "status": "open",
+      "priority": "low",
       "title": "Persisted messages round-trip through a struct twice",
       "body": "A request arrives as an envelope-shaped document, is bound into a DTO struct\nhere, transformed into a domain model struct, re-walked into a persisted\ndocument by anansi's FromStruct, bound back into the model struct on read,\nprojected into another struct, then re-walked into a result document by\nmodel.Document(). The domain and projection work is real (password hashing,\ndefaults, IDs, excluding secrets), but the repeated struct-to-document walks\nand the envelope/validation copies are avoidable.",
       "references": [
@@ -1864,10 +1878,10 @@
         "file": "core/runtime/dispatch/bind.go",
         "startLine": 37,
         "startCol": 3,
-        "endLine": 49,
+        "endLine": 50,
         "endCol": 3
       },
-      "hash": "33a87fb7a798030b"
+      "hash": "49f3f58200ba3cb0"
     },
     "policy-20261211-001": {
       "id": "policy-20261211-001",
@@ -1928,31 +1942,33 @@
       "id": "policy-20261211-004",
       "category": "context",
       "status": "open",
+      "priority": "low",
       "title": "PolicyView exposes a subset of the stored operation policy",
       "body": "The stored SystemOperationPolicy also has protected, key, tenant_id,\ndescription and intentType, but PolicyView/policyToView omit them, so a\nclient reading policies cannot display or preserve those values. Adding them\nis a read-surface change (PolicyView + policyToView); tenancy itself is still\nenforced server-side.",
       "location": {
         "file": "core/system/policies/model/outputs.go",
         "startLine": 101,
         "startCol": 3,
-        "endLine": 107,
+        "endLine": 108,
         "endCol": 3
       },
-      "hash": "dae28fc2541cdf2b"
+      "hash": "b2349010adfba608"
     },
     "qhx9r0": {
       "id": "qhx9r0",
       "category": "issue",
       "status": "open",
+      "priority": "low",
       "title": "Impotent Page options",
-      "body": "There is effectively no way to pass in custom pager options\n",
+      "body": "There is effectively no way to pass in custom pager options",
       "location": {
         "file": "client/packages/core/core/collection.ts",
         "startLine": 25,
         "startCol": 3,
-        "endLine": 27,
+        "endLine": 28,
         "endCol": 3
       },
-      "hash": "9f6bd3ca6ed7c8e5"
+      "hash": "ab65b85c9e6fd9a4"
     },
     "review-20260821-001": {
       "id": "review-20260821-001",
@@ -2047,9 +2063,9 @@
       "body": "isAnonymous extracts user_id from iam.Identity.Properties using the same\nnested type assertion pattern found in extractUserID (rate-limit.go),\nextractAPIKeyID (rate-limit.go), and deriveActorType (access-log-dispatcher.go).\nFixed: consolidated duplicate identity extraction into GetUserID, GetTokenID helpers in runtime/identity.go.\n\nConsider consolidating these into a single helper function in a shared package\n(e.g., runtime/identity) to reduce duplication and ensure consistent behavior.",
       "location": {
         "file": "core/runtime/secure-dispatcher.go",
-        "startLine": 149,
+        "startLine": 150,
         "startCol": 3,
-        "endLine": 159,
+        "endLine": 160,
         "endCol": 3
       },
       "hash": "d908b1b35e6974cc"
@@ -2153,9 +2169,9 @@
       ],
       "location": {
         "file": "utils/wails/dispatch.go",
-        "startLine": 576,
+        "startLine": 606,
         "startCol": 3,
-        "endLine": 584,
+        "endLine": 614,
         "endCol": 3
       },
       "hash": "8a4bd8d7adfef603"
@@ -2171,19 +2187,16 @@
         "p2p"
       ],
       "title": "system:updates:check:create conflates checking with staging (and a fleet cannot poll safely)",
-      "body": "Split shipped: system:updates:check:get (read-only availability, no download/staging/last-check writes) and system:updates:stage:create (PrepareUpdate + last-check record + notify-admins). check:create kept as the legacy check-then-stage wrapper; RunScheduledCheck still uses checkAndStage. Hand-wired registrations kept for now — migration to codegen tracked as #migrate-20260822-001.\n\nRESOLVED 2026-08-22: split into system:updates:check:get (read-only\navailability) and system:updates:stage:create (download+prepare+notify);\ncheck:create kept as the backward-compatible check-then-stage wrapper and\nRunScheduledCheck still drives both effects back to back via checkAndStage.\n\nDespite the doc comment calling this \"the read-only check\", Check() always\ncalls checkAndStage() (below), which both checks for a new version AND\ndownloads + prepares it via s.updater.PrepareUpdate whenever one is found.\nThere is no way to ask \"is a newer version available\" without triggering a\ndownload and disk write. The registered message name itself says\n\"check:create\" (Intent: abstract.Create) rather than a Read intent, which\nis the tell -- this was never actually a read operation.\n\nThis is a real problem for a P2P/fleet deployment, not just a naming\nnit: a coordinator that wants to poll version availability across N nodes\n(e.g. before deciding whether to trigger a staged rollout) cannot do so\nwithout every node downloading the update artifact, even nodes that won't\nend up applying it. At fleet scale that's N redundant downloads for a\nsingle availability check, and it removes the option of a lightweight\n\"any updates available?\" health-check message that's safe to poll on a\nshort interval.\n\nResolution: split into two messages/methods:\n  - system:updates:check:get (Read) -\u003e calls only s.updater.CheckForUpdate,\n    returns {Available bool, Version string} with no side effects.\n  - system:updates:stage:create (Create) -\u003e calls PrepareUpdate, keeping\n    today's staging + notify-admins behavior.\n\nCheck() (or a thin wrapper) can still exist for backward compatibility,\ncalling both in sequence, but the two effects should be independently\ncallable. RunScheduledCheck can keep calling both back to back since a\ncron job doing its own check-then-stage is the correct behavior there.\n\nCheck runs the read-only check, stages a newer version when available, and\nnotifies admins when a release was newly staged. With AutoApply it applies\nimmediately (the process exits on success). Kept for backward\ncompatibility; prefer system:updates:check:get +\nsystem:updates:stage:create so each effect stays independently callable.\n\n\n\tname=\"system:updates:check:create\",\n\tintent=\"create\",\n\trule=\"root\",\n\tdescription=\"Check for and stage an update (legacy check-then-stage)\",\n\toutput=\"CheckView\",\n\n)",
+      "body": "Split shipped: system:updates:check:get (read-only availability, no download/staging/last-check writes) and system:updates:stage:create (PrepareUpdate + last-check record + notify-admins). check:create kept as the legacy check-then-stage wrapper; RunScheduledCheck still uses checkAndStage. Hand-wired registrations kept for now — migration to codegen tracked as #migrate-20260822-001.\n\nRESOLVED 2026-08-22: split into system:updates:check:get (read-only\navailability) and system:updates:stage:create (download+prepare+notify);\ncheck:create kept as the backward-compatible check-then-stage wrapper and\nRunScheduledCheck still drives both effects back to back via checkAndStage.\n\nDespite the doc comment calling this \"the read-only check\", Check() always\ncalls checkAndStage() (below), which both checks for a new version AND\ndownloads + prepares it via s.updater.PrepareUpdate whenever one is found.\nThere is no way to ask \"is a newer version available\" without triggering a\ndownload and disk write. The registered message name itself says\n\"check:create\" (Intent: abstract.Create) rather than a Read intent, which\nis the tell -- this was never actually a read operation.\n\nThis is a real problem for a P2P/fleet deployment, not just a naming\nnit: a coordinator that wants to poll version availability across N nodes\n(e.g. before deciding whether to trigger a staged rollout) cannot do so\nwithout every node downloading the update artifact, even nodes that won't\nend up applying it. At fleet scale that's N redundant downloads for a\nsingle availability check, and it removes the option of a lightweight\n\"any updates available?\" health-check message that's safe to poll on a\nshort interval.\n\nResolution: split into two messages/methods:\n  - system:updates:check:get (Read) -\u003e calls only s.updater.CheckForUpdate,\n    returns {Available bool, Version string} with no side effects.\n  - system:updates:stage:create (Create) -\u003e calls PrepareUpdate, keeping\n    today's staging + notify-admins behavior.\n\nCheck() (or a thin wrapper) can still exist for backward compatibility,\ncalling both in sequence, but the two effects should be independently\ncallable. RunScheduledCheck can keep calling both back to back since a\ncron job doing its own check-then-stage is the correct behavior there.\n\nCheck runs the read-only check, stages a newer version when available, and\nnotifies admins when a release was newly staged. With AutoApply it applies\nimmediately (the process exits on success). Kept for backward\ncompatibility; prefer system:updates:check:get +\nsystem:updates:stage:create so each effect stays independently callable.",
       "assignee": "opencode",
-      "extensions": {
-        "hestia": ""
-      },
       "location": {
         "file": "core/system/updates/service.go",
         "startLine": 232,
         "startCol": 3,
-        "endLine": 286,
+        "endLine": 276,
         "endCol": 3
       },
-      "hash": "497c9dfb5ef35824"
+      "hash": "af5ab78a4155383f"
     },
     "review2-20260821-005": {
       "id": "review2-20260821-005",
@@ -2239,9 +2252,9 @@
       "body": "Resolved (S-3, security batch 1): authMiddleware throttles unauthenticated\nauthentication attempts per source IP through authRateLimiter (a shared\nratestore) via CheckAndConsume with authRateLimitBurst/authRateLimitPeriod\nbefore any credential validation runs; once the bucket is empty the\nrequest is rejected with 429. The gate covers the credential-carrying\nmessages listed in authRateLimitedMessages (login, elevate, confirm, ...).\nThe per-operation RateLimitPolicy on the dispatch path remains the second\nlayer (see the ratelimit dispatcher link).",
       "location": {
         "file": "core/interface/http/middleware.go",
-        "startLine": 26,
+        "startLine": 28,
         "startCol": 3,
-        "endLine": 38,
+        "endLine": 40,
         "endCol": 3
       },
       "hash": "aef702cc1b869379"
@@ -2561,9 +2574,9 @@
       ],
       "location": {
         "file": "core/system/updates/service.go",
-        "startLine": 470,
+        "startLine": 472,
         "startCol": 3,
-        "endLine": 508,
+        "endLine": 510,
         "endCol": 3
       },
       "hash": "370a419c1ee8b81a"
@@ -2584,9 +2597,9 @@
       "assignee": "opencode",
       "location": {
         "file": "core/system/auth/credential_provider.go",
-        "startLine": 154,
+        "startLine": 180,
         "startCol": 3,
-        "endLine": 161,
+        "endLine": 187,
         "endCol": 3
       },
       "hash": "75e6ee2de1e01022"
@@ -2620,9 +2633,9 @@
       "body": "Wails v3 rejects the JavaScript promise whenever a bound Go method returns a\nnon-nil error. Dispatch already encodes domain failures as\nResponse{Status, Data.error} (the same status/code/message shape the HTTP\ntransport uses), but it also returned the Go error. The rejection discarded\nthat structured response, so the JS WailsTransport synthesised a generic\nDISPATCH_ERROR from the error string. A 401 from\nsystem:auth:session:get then looked like a transport outage, and clients\nclassified an anonymous user as \"server unreachable\".\n\nDispatch now resolves with the structured Response and a nil error for every\ndispatcher outcome. The client contract (wails-transport.ts) is: status \u003e=\n400 -\u003e throw SystemError{code, message}; 401 with notifyAuthStateChange -\u003e\nonUnauthorized.",
       "location": {
         "file": "utils/wails/dispatch.go",
-        "startLine": 409,
+        "startLine": 410,
         "startCol": 3,
-        "endLine": 426,
+        "endLine": 427,
         "endCol": 3
       },
       "hash": "992d8c4aa64ae379"
@@ -2630,32 +2643,34 @@
     "worb9o": {
       "id": "worb9o",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
+      "priority": "high",
       "title": "Weak Authentication State persistence",
-      "body": "Opening two tabs on the same browser client causes the user to be\ndeauthenticated",
+      "body": "Opening two tabs on the same browser client causes the user to be\ndeauthenticated\n\nResolved 2026-12-13: two things combined to sign every tab out. (1) The\nsession heartbeat refreshes after 15 minutes, rotating the session ID and\nrevoking the previous one; a request already in flight in the other tab (or\nanother concurrent request of the same tab) still carried the previous\ncookie, failed with TOKEN_REVOKED and its 401 cleared the shared browser\ncookie. The server now keeps a short grace window for rotated-out session IDs\n(credentialProvider.rotatedSuccessor) and no longer clears the cookie for a\nTOKEN_REVOKED failure. (2) This client treated any 401 as proof that the\npersisted identity was dead. handleUnauthorized now asks the server\n(auth.session()) before wiping identity, so a race in one request cannot\nerase the cross-tab auth state other tabs depend on.",
       "location": {
         "file": "client/packages/core/container.ts",
         "startLine": 54,
         "startCol": 3,
-        "endLine": 57,
+        "endLine": 71,
         "endCol": 3
       },
-      "hash": "b15d13dce96fd4b0"
+      "hash": "495466eb9b48fcf3"
     },
     "xsq85p": {
       "id": "xsq85p",
       "category": "issue",
       "status": "open",
+      "priority": "medium",
       "title": "Redundant work",
       "body": "Somehow we have to marshal the body map back to json so that we can parse it\nproperly. Why not just pass the json through directly and avoid the\nredundancy and overhead?",
       "location": {
         "file": "core/system/collections/handler.go",
         "startLine": 176,
         "startCol": 3,
-        "endLine": 179,
+        "endLine": 180,
         "endCol": 3
       },
-      "hash": "fbcb66865e09262c"
+      "hash": "424e4eec0f409b95"
     },
     "z3g2cp": {
       "id": "z3g2cp",
@@ -2681,7 +2696,7 @@
       "hash": "46a0039f89e7b6e3"
     },
     "client/packages/core/container.ts": {
-      "hash": "87c40e2959d918ce",
+      "hash": "b3a0e7555aff2349",
       "noteIds": [
         "auth-20261029-006",
         "auth-20261029-007",
@@ -2701,7 +2716,7 @@
       "hash": "7bba16ad71244ae7"
     },
     "client/packages/core/core/collection.ts": {
-      "hash": "07cf849b7d64dd8f",
+      "hash": "dbba08bc774bd0d9",
       "noteIds": [
         "qhx9r0"
       ]
@@ -2734,7 +2749,7 @@
       "hash": "4b5b62ffc30fb8bf"
     },
     "client/packages/core/core/types.ts": {
-      "hash": "9c1e5d9f13331af1",
+      "hash": "9e6735873833ed1f",
       "noteIds": [
         "bwndvc"
       ]
@@ -2936,6 +2951,9 @@
     },
     "client/packages/core/tests/auth.e2e.test.ts": {
       "hash": "8bf44fe12f82fbf4"
+    },
+    "client/packages/core/tests/cross-tab-auth.test.ts": {
+      "hash": "0d059e2743d2a7b0"
     },
     "client/packages/core/tests/helpers.ts": {
       "hash": "675f3516ab84002a"
@@ -3346,7 +3364,7 @@
       "hash": "367ab8304294a021"
     },
     "core/abstract/transport.go": {
-      "hash": "e057d685bd4aed1c",
+      "hash": "59202e950b8ca479",
       "noteIds": [
         "perf-20260821-001",
         "perf-20260821-002"
@@ -3389,24 +3407,24 @@
       "hash": "d5f250fe10b480bb"
     },
     "core/interface/http/identity_provider.go": {
-      "hash": "4476caedd0cba581",
+      "hash": "e07f2878eabe730c",
       "noteIds": [
         "41htq3",
         "mdzmre"
       ]
     },
     "core/interface/http/internal_hardening_test.go": {
-      "hash": "d99ac4c50978e4dd"
+      "hash": "341c7c7b5270cf08"
     },
     "core/interface/http/middleware.go": {
-      "hash": "6379f9ded0215f34",
+      "hash": "43a168775d8cbd0d",
       "noteIds": [
         "l2z9mr",
         "sec-20260821-003"
       ]
     },
     "core/interface/http/register.go": {
-      "hash": "eec7a35fdac27d0f",
+      "hash": "b40322c534348eb4",
       "noteIds": [
         "blob-20261029-003",
         "mem-20260821-003",
@@ -3414,7 +3432,7 @@
       ]
     },
     "core/interface/http/register_test.go": {
-      "hash": "11087c99b7c5d692"
+      "hash": "1e9d9ea90e36c669"
     },
     "core/interface/http/router.go": {
       "hash": "aea1b1bf2c096042",
@@ -3435,7 +3453,7 @@
       "hash": "1ec0f70a01ba67a1"
     },
     "core/interface/http/transport_fasthttp.go": {
-      "hash": "ddf703e3d7d9c9e0",
+      "hash": "fe0f7d20e71b738a",
       "noteIds": [
         "err-20261103-1",
         "err-20261103-2",
@@ -3450,7 +3468,7 @@
       "hash": "dc38ce022dd27c9e"
     },
     "core/internal/boot/app.go": {
-      "hash": "c1938c8b40072d50",
+      "hash": "9fc534eeb9350015",
       "noteIds": [
         "b3muvk"
       ]
@@ -3636,7 +3654,7 @@
       "hash": "a235245af19493de"
     },
     "core/runtime/dispatch/bind.go": {
-      "hash": "2bfc007380aa7899",
+      "hash": "726b99abad9932b3",
       "noteIds": [
         "perf-20261129-004"
       ]
@@ -3651,10 +3669,13 @@
       "hash": "30a3a3bdae2070eb"
     },
     "core/runtime/dispatch/input.go": {
-      "hash": "6b4da31c5ed6c6a1",
+      "hash": "1d31a12dd5303fa8",
       "noteIds": [
         "perf-20261129-001"
       ]
+    },
+    "core/runtime/dispatch/input_validation_test.go": {
+      "hash": "580a02cad3570d6e"
     },
     "core/runtime/dispatch/link.go": {
       "hash": "50bf792081d2c1bd"
@@ -3821,10 +3842,13 @@
       "hash": "98933e4f6f3f145a"
     },
     "core/runtime/sanitization-dispatcher.go": {
-      "hash": "24f08dc97f6ffc32",
+      "hash": "1d32db461b1171af",
       "noteIds": [
         "perf-20261129-002"
       ]
+    },
+    "core/runtime/sanitization_result_test.go": {
+      "hash": "3ab19b93995665d9"
     },
     "core/runtime/sanitization_stream_test.go": {
       "hash": "da4284f6c42ebb11"
@@ -3842,7 +3866,7 @@
       "hash": "e6b25cc6fa121a6a"
     },
     "core/runtime/secure-dispatcher.go": {
-      "hash": "af557f82e1c76e43",
+      "hash": "1e15386e6847e5b8",
       "noteIds": [
         "83l69u",
         "arch-20260821-003",
@@ -3941,7 +3965,7 @@
       "hash": "cded71d68faa967d"
     },
     "core/system/auth/credential_provider.go": {
-      "hash": "701cf29dbb33e2f4",
+      "hash": "35e8236b8116ca7d",
       "noteIds": [
         "validatesession-must-reject-miss-c4110758"
       ]
@@ -3986,6 +4010,9 @@
         "auth-20261029-001",
         "auth-20261029-002"
       ]
+    },
+    "core/system/auth/session_rotation_grace_test.go": {
+      "hash": "1b426df2d74f62d3"
     },
     "core/system/auth/session_service.go": {
       "hash": "2dd2b6c4cc056da6",
@@ -4107,7 +4134,7 @@
       "hash": "53ceb1aed53f3b58"
     },
     "core/system/collections/handler.go": {
-      "hash": "9d56a8dc91135fa8",
+      "hash": "87fceb5a39b24c45",
       "noteIds": [
         "err-20261103-6",
         "xsq85p"
@@ -4297,7 +4324,7 @@
       "hash": "0e5fcfe8e641e334"
     },
     "core/system/policies/model/outputs.go": {
-      "hash": "636463d16f026bbc",
+      "hash": "6e29ca600e4577eb",
       "noteIds": [
         "policy-20261211-004"
       ]
@@ -4457,7 +4484,7 @@
       "hash": "cee91f43adff3771"
     },
     "core/system/updates/service.go": {
-      "hash": "eaabb50696dc8497",
+      "hash": "1276e1f73289d257",
       "noteIds": [
         "74bt56",
         "review2-20260821-004",
@@ -4909,7 +4936,7 @@
       "hash": "3c9851695ee76087"
     },
     "utils/wails/dispatch.go": {
-      "hash": "70511a793183e3b1",
+      "hash": "8d61452ba879fd60",
       "noteIds": [
         "review2-20260821-002",
         "wails-dispatch-domain-errors-20261208-001"

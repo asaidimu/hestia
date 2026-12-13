@@ -418,6 +418,11 @@ type responseErrorBody struct {
 // ── Response writing ───────────────────────────────────────────────────────
 
 func (t *HTTPTransport) writeSuccess(ctx *fasthttp.RequestCtx, resp abstract.Response) {
+        // Response.Release owns pooled documents handed over by the serializer;
+        // run it after the body has been written (or after an early return).
+        if resp.Release != nil {
+                defer resp.Release()
+        }
         if resp.Status == 0 {
                 resp.Status = fasthttp.StatusOK
         }
@@ -613,6 +618,7 @@ func buildResponseMeta(resp abstract.Response, ctx *fasthttp.RequestCtx) map[str
 // @see #err-20261103-3
 // @see #err-20261103-4
 // @see #err-20261103-5
+// @priority low
 //
 // A failed call is classified in writeError. A *common.SystemError maps to a
 // status via codeToStatusFn and keeps issue.Cause as `details` for 4xx; any
@@ -641,6 +647,11 @@ func buildResponseMeta(resp abstract.Response, ctx *fasthttp.RequestCtx) map[str
 // rather than widening what leaks across the wire.
 
 func (t *HTTPTransport) writeError(ctx *fasthttp.RequestCtx, err error, resp abstract.Response) {
+        // Body is discarded on the error path, but any pooled documents it
+        // carried must still be returned.
+        if resp.Release != nil {
+                defer resp.Release()
+        }
         ctx.SetContentType("application/json")
 
         for k, vals := range resp.Headers {

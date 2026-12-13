@@ -15,6 +15,7 @@ interface BaseDocument {
 }
 
 // @note #bwndvc issue : Document should be a class
+// @priority medium
 //
 // Document should be a class that wraps the underlying data so that we can
 // provide a controlled surface for accessing metadata, as well as to enable

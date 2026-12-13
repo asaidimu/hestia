@@ -2,10 +2,12 @@ package http
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
 
+	"github.com/asaidimu/go-anansi/v8/core/common"
 	"github.com/asaidimu/go-iam/v2/iam"
 
 	"github.com/asaidimu/hestia/core/abstract"
@@ -49,7 +51,11 @@ func (o *Interface) authMiddleware(ctx context.Context, req Request, next handle
 
 			info, err := o.credProv.ValidateSession(cookie)
 			if err != nil {
-				if action != nil {
+				if action != nil && !isRevokedSession(err) {
+					// A rotated-out session is not proof that the browser's
+					// cookie is dead: another tab may already hold the rotated
+					// cookie, and clearing is shared browser state. Only clear
+					// for genuinely unusable tokens.
 					action.Clear = true
 				}
 				return Response{Status: 401}, runtime.ErrUnauthorized.WithCause(err)
@@ -158,6 +164,13 @@ func (o *Interface) authMiddleware(ctx context.Context, req Request, next handle
 	return o.authenticated(ctx, nil, next, req)
 }
 
+// isRevokedSession reports whether err is the provider's TOKEN_REVOKED
+// failure: the session ID itself was rotated out or logged out.
+func isRevokedSession(err error) bool {
+	var sysErr *common.SystemError
+	return errors.As(err, &sysErr) && sysErr.Code == "TOKEN_REVOKED"
+}
+
 func (o *Interface) resolveIdentity(ctx context.Context, userID string) *iam.Identity {
 	if userID == "" || o.userModel == nil {
 		return nil
@@ -182,8 +195,8 @@ func (o *Interface) resolveIdentity(ctx context.Context, userID string) *iam.Ide
 	}
 }
 
-
 // @note #l2z9mr issue : Duplicated claims to identity code.
+// @priority low
 
 // if ever the mapping between identity and claims change,
 // alot of code will need to change.
