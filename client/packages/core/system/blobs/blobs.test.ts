@@ -722,6 +722,118 @@ describe("UploadQueue engine", () => {
     expect(t.beginProps[0]!.overwrite).toBe(true)
     expect(t.beginProps[0]!.contentType).toBe("image/png")
   })
+  it("restore() rebuilds paused jobs for synchronous persistence", () => {
+    const snapshot: UploadJobSnapshot = {
+      id: "u-sync",
+      key: "sync.bin",
+      name: "sync.bin",
+      size: 8,
+      type: "application/octet-stream",
+      sessionId: null,
+      blockSize: 8,
+      blockHashes: [],
+      fingerprint: "",
+      uploadedBytes: 0,
+      status: "paused",
+      error: null,
+      options: { forceStaged: true },
+    }
+    const persistence: UploadPersistence = {
+      save: vi.fn(),
+      remove: vi.fn(),
+      load: () => [snapshot],
+    }
+    const q = new UploadQueue(new FakeTransport(8, 8), "ns", { persistence })
+    const restored = q.restore(() => new File([new Uint8Array(8)], "sync.bin"))
+
+    expect(restored).toHaveLength(1)
+    expect(restored[0]!.id).toBe("u-sync")
+    expect(restored[0]!.status).toBe("paused")
+    expect(q.all()).toHaveLength(1)
+    expect(restored[0]!.onStatusChange).toBeTypeOf("function")
+  })
+
+  it("queues restored jobs through the concurrency cap", async () => {
+    const snapshot = (id: string, key: string): UploadJobSnapshot => ({
+      id,
+      key,
+      name: key,
+      size: 8,
+      type: "application/octet-stream",
+      sessionId: null,
+      blockSize: 8,
+      blockHashes: [],
+      fingerprint: "",
+      uploadedBytes: 0,
+      status: "paused",
+      error: null,
+      options: { forceStaged: true },
+    })
+    const gate = deferred()
+    const t = new FakeTransport(8, 8)
+    t.chunkGate = gate.promise
+    const q = new UploadQueue(t, "ns", {
+      maxConcurrent: 1,
+      persistence: {
+        save: vi.fn(),
+        remove: vi.fn(),
+        load: () => [snapshot("u-a", "a.bin"), snapshot("u-b", "b.bin")],
+      },
+    })
+    const restored = q.restore(() => new File([new Uint8Array(8)], "x.bin"))
+    expect(restored).toHaveLength(2)
+
+    q.resume("u-a")
+    q.resume("u-b")
+    await vi.waitFor(() => {
+      expect(restored.filter((u) => u.status === "uploading")).toHaveLength(1)
+    })
+    expect(restored[1]!.status).toBe("paused")
+
+    gate.resolve()
+    await Promise.all(restored.map((u) => u.done))
+    expect(restored.every((u) => u.status === "completed")).toBe(true)
+  })
+
+  it("restore() points Promise-based adapters at restoreAsync", () => {
+    const persistence: UploadPersistence = {
+      save: vi.fn(),
+      remove: vi.fn(),
+      load: async () => [],
+    }
+    const q = new UploadQueue(new FakeTransport(8, 8), "ns", { persistence })
+    expect(() => q.restore()).toThrow(/restoreAsync/)
+  })
+
+  it("reports snapshots that cannot be restored", async () => {
+    const snapshot: UploadJobSnapshot = {
+      id: "u-missing",
+      key: "missing.bin",
+      name: "missing.bin",
+      size: 8,
+      type: "application/octet-stream",
+      sessionId: null,
+      blockSize: 0,
+      blockHashes: [],
+      fingerprint: "",
+      uploadedBytes: 0,
+      status: "paused",
+      error: null,
+    }
+    const skipped: UploadJobSnapshot[] = []
+    const q = new UploadQueue(new FakeTransport(8, 8), "ns", {
+      persistence: {
+        save: vi.fn(),
+        remove: vi.fn(),
+        load: async () => [snapshot],
+      },
+      onUnrestorable: (snap) => skipped.push(snap),
+    })
+
+    expect(await q.restoreAsync()).toHaveLength(0)
+    expect(skipped).toHaveLength(1)
+    expect(skipped[0]!.id).toBe("u-missing")
+  })
 })
 
 describe("UploadJobStore", () => {

@@ -81,6 +81,12 @@ namespace create/delete robustness (`-010`/`-011`), and the blob error contract
 [`../docs/guide/blobs.md`](../docs/guide/blobs.md) — see
 [`done/blob-hardening.md`](done/blob-hardening.md).
 
+The follow-up **policy clear + upload restore** pair is also complete:
+`rateLimit: null`/`enabled:false` and `throttle: null` now switch limits off,
+and `UploadQueue.restore()` rebuilds paused jobs for synchronous persistence
+instead of returning `[]` — see
+[`done/policy-rate-limit-clear-and-upload-restore.md`](done/policy-rate-limit-clear-and-upload-restore.md).
+
 The **secure workflow runtime** refactor spec was validated against the codebase
 and Hermes v1.3.0 on 2026-11-13 and adopted as
 [`active/secure-workflow-runtime.md`](active/secure-workflow-runtime.md). The
@@ -128,6 +134,7 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
+| [`done/policy-rate-limit-clear-and-upload-restore.md`](done/policy-rate-limit-clear-and-upload-restore.md) | Explicitly disable/clear rate limits and throttles on policy update, and make `UploadQueue.restore()` real for synchronous persistence with shared job wiring and an `onUnrestorable` report. |
 | [`done/blob-hardening.md`](done/blob-hardening.md) | Seven-note blob hardening batch: attachment-by-default downloads with CSP/validators/conditional GETs, stable zero-byte rejection, atomic put-if-absent, reserved namespace public flag with policy enforcement, validated/compensated create, retry-safe force delete, and one instance-wide error mapper with structured rename/verify outputs. |
 | [`done/blob-namespace-compaction-schedule.md`](done/blob-namespace-compaction-schedule.md) | Protected nightly (03:00) `system:blobs:namespace:compact:all` job that compacts namespaces with dead chunks and reports aggregated freed bytes. |
 | [`done/codegen-automatic.md`](done/codegen-automatic.md) | Run `cmd/gen-routes` via a `//go:generate` directive, a `make generate` target wired into `build`/`test`/`test-server`, and `go generate ./...` in CI; regenerated the stale route table. |

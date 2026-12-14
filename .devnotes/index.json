@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-14T03:34:59.219133985Z",
+  "generatedAt": "2026-12-14T03:56:16.545822331Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -1006,9 +1006,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 931,
+        "startLine": 964,
         "startCol": 3,
-        "endLine": 940,
+        "endLine": 973,
         "endCol": 3
       },
       "hash": "52afcd6c462d661b"
@@ -1016,7 +1016,7 @@
     "blob-20261029-017": {
       "id": "blob-20261029-017",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "blobs",
@@ -1024,7 +1024,7 @@
         "ergonomics"
       ],
       "title": "UploadQueue.restore() is a stub that always returns an empty array",
-      "body": "restore() reads the persistence, discards the result and returns []. Only restoreAsync() works, and the name and doc comment suggest otherwise. Restored jobs are added to jobs but not to queue and get no onStatusChange hook, so they bypass the maxConcurrent accounting that enqueue() sets up, and snapshots with no File and no fileProvider result are skipped silently and stay in persistence forever.\nFix: delete restore() (or make it throw), route restored jobs through the same wiring as enqueue(), and report or clean unrestorable snapshots. Lost options are in #blob-20261029-016.",
+      "body": "restore() read the persistence, discarded the result and returned []. Only\nrestoreAsync() worked, and restored jobs were added to jobs without the\nonStatusChange hook that enqueue() installs, so resuming one bypassed the\nmaxConcurrent accounting. Snapshots with no File and no provider result\nwere skipped silently and stayed in persistence forever.\n\nResolved 2026-12-14: restore() now works for synchronous persistence and\nthrows a clear error telling callers to use restoreAsync() when load()\nreturns a Promise. Both paths share adopt() and wire(), so a restored job\nis registered paused with the same status hook as enqueue(). Snapshots\nthat cannot be rebuilt are reported through the new\nUploadQueueOptions.onUnrestorable callback and left in persistence so a\nlater provider can recover them. Covered by the \"restore\" tests in\nblobs.test.ts.",
       "authors": [
         "claude"
       ],
@@ -1033,12 +1033,12 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 913,
+        "startLine": 924,
         "startCol": 3,
-        "endLine": 920,
+        "endLine": 944,
         "endCol": 3
       },
-      "hash": "128a7f4d43d71714"
+      "hash": "08620df8d7c66ed5"
     },
     "blob-20261029-018": {
       "id": "blob-20261029-018",
@@ -1061,9 +1061,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1552,
+        "startLine": 1600,
         "startCol": 3,
-        "endLine": 1560,
+        "endLine": 1608,
         "endCol": 3
       },
       "hash": "e33bc2ca6c553861"
@@ -1088,9 +1088,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1267,
+        "startLine": 1315,
         "startCol": 3,
-        "endLine": 1274,
+        "endLine": 1322,
         "endCol": 3
       },
       "hash": "6ac0c6f4b6c3b075"
@@ -1143,9 +1143,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1139,
+        "startLine": 1187,
         "startCol": 3,
-        "endLine": 1147,
+        "endLine": 1195,
         "endCol": 3
       },
       "hash": "b908c62dd5e6973a"
@@ -1169,9 +1169,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1187,
+        "startLine": 1235,
         "startCol": 3,
-        "endLine": 1194,
+        "endLine": 1242,
         "endCol": 3
       },
       "hash": "c0e661fa3328a35b"
@@ -1196,9 +1196,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1786,
+        "startLine": 1834,
         "startCol": 3,
-        "endLine": 1793,
+        "endLine": 1841,
         "endCol": 3
       },
       "hash": "ec3d96755ac3ceea"
@@ -1220,9 +1220,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1103,
+        "startLine": 1151,
         "startCol": 3,
-        "endLine": 1109,
+        "endLine": 1157,
         "endCol": 3
       },
       "hash": "262e813fffd0027c"
@@ -1248,9 +1248,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1207,
+        "startLine": 1255,
         "startCol": 3,
-        "endLine": 1215,
+        "endLine": 1263,
         "endCol": 3
       },
       "hash": "c12ca96cdd885923"
@@ -1886,40 +1886,40 @@
     "policy-20261211-001": {
       "id": "policy-20261211-001",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "title": "Rate limits cannot be disabled or removed",
-      "body": "parseRateLimit drops any payload with `enabled: false`, and UpdatePolicy only\nwrites non-nil configs, so a stored rate limit can never be cleared or\nswitched off through system:policies:policy:update — `enabled: false` is a\nsilent no-op. Clients can only add one or edit the existing values; a\n\"remove rate limit\" control would lie. Fixing this needs the update path to\naccept an explicit clear/disable signal (or a nullable rateLimit) rather\nthan inferring \"absent\" from a parsed nil.",
+      "body": "parseRateLimit dropped any payload with `enabled: false`, and UpdatePolicy\nonly wrote non-nil configs, so a stored rate limit could never be cleared or\nswitched off through system:policies:policy:update — `enabled: false` was a\nsilent no-op. Clients could only add one or edit the existing values; a\n\"remove rate limit\" control would lie.\n\nResolved 2026-12-14: parseRateLimit now reports whether the key was present\nand maps JSON null or `enabled: false` to an explicit disabled config. That\nconfig is written through UpdatePolicy (zeroing the stored columns) and the\nread model/live lookup then exposes no rate limit. An object without\n`enabled` defaults to enabled so partial edits cannot silently disable the\nlimiter. Covered by TestParseRateLimit and\nTestUpdatePolicyCanDisableRateLimit.\n\nparseRateLimit reads body's rate-limit config. The bool reports whether the\ncaller supplied the key at all, so a present-but-disabled value is not\nmistaken for \"leave unchanged\" (the bug in #policy-20261211-001).\n\nA JSON null or `enabled: false` is an explicit disable: it returns a\nRateLimitPolicy with Enabled=false, which zeroes the stored rate columns and\ndrops the config from the live lookup. An object without an `enabled` field\ndefaults to enabled so a partial edit (for example only `capacity`) does not\nsilently switch the limiter off. Non-object junk is ignored (present=false).",
       "references": [
         "#policy-20261211-002"
       ],
       "location": {
         "file": "core/system/policies/service.go",
-        "startLine": 534,
+        "startLine": 539,
         "startCol": 3,
-        "endLine": 544,
+        "endLine": 566,
         "endCol": 3
       },
-      "hash": "3e79ba1a9c262d5f"
+      "hash": "b30ba5ba6ff00fdc"
     },
     "policy-20261211-002": {
       "id": "policy-20261211-002",
       "category": "observation",
-      "status": "open",
+      "status": "resolved",
       "priority": "low",
       "title": "Throttle removal is expressed as a zero limit",
-      "body": "Unlike rate limits, a throttle can be neutralised: parseThrottle always\nreturns a config, so UpdatePolicy writes `{ limit: 0, window: 0 }` and\nThrottleDispatcher skips throttles with `Limit \u003c= 0`. There is still no\ndelete path — the stored row keeps the zero config — but re-enabling later\nworks by writing a positive limit, which makes the off switch reversible.",
+      "body": "Unlike rate limits, a throttle could be neutralised: parseThrottle always\nreturned a config, so UpdatePolicy wrote `{ limit: 0, window: 0 }` and\nThrottleDispatcher skips throttles with `Limit \u003c= 0`. There was still no\ndelete path — the stored row keeps the zero config — but re-enabling later\nworks by writing a positive limit, which makes the off switch reversible.\n\nResolved 2026-12-14 (as part of #policy-20261211-001): the update path now\nalso accepts `throttle: null` as an explicit neutralise signal and reports\nkey presence separately from \"parsed nil\", so the client's nullable type is\nhonest. Covered by TestParseThrottle and\nTestUpdatePolicyCanNeutraliseThrottle.\n\nparseThrottle reads body's throttle config. Like parseRateLimit, the bool\nreports whether the key was supplied; a JSON null means \"neutralise\" and is\nwritten as a zero limit, which ThrottleDispatcher skips. The stored row is\nkept (no delete path), but re-enabling works by writing a positive limit.",
       "references": [
         "#policy-20261211-001"
       ],
       "location": {
         "file": "core/system/policies/service.go",
-        "startLine": 567,
+        "startLine": 595,
         "startCol": 3,
-        "endLine": 575,
+        "endLine": 615,
         "endCol": 3
       },
-      "hash": "3fb129333df9e4ec"
+      "hash": "1484518225d3c693"
     },
     "policy-20261211-003": {
       "id": "policy-20261211-003",
@@ -2818,7 +2818,7 @@
       "hash": "caeb4c48011e740e"
     },
     "client/packages/core/system/blobs/blobs.test.ts": {
-      "hash": "2ddf04f508d33f12"
+      "hash": "19f61cc2f97fd1d1"
     },
     "client/packages/core/system/blobs/compaction.test.ts": {
       "hash": "3e682f2fb642d6c6"
@@ -2827,7 +2827,7 @@
       "hash": "433c9052aa4908aa"
     },
     "client/packages/core/system/blobs/store.ts": {
-      "hash": "e35cefefeabbe1dd",
+      "hash": "438a653ec3554954",
       "noteIds": [
         "blob-20261029-016",
         "blob-20261029-017",
@@ -2842,7 +2842,7 @@
       ]
     },
     "client/packages/core/system/blobs/types.ts": {
-      "hash": "7803e9ef2e7d2abc",
+      "hash": "d0e2979e3a2c6a1a",
       "noteIds": [
         "blob-20261029-026"
       ]
@@ -4071,7 +4071,7 @@
       "hash": "97ad06e73cab57da"
     },
     "core/system/blobs/model/inputs.go": {
-      "hash": "8611ba340f54c1bf",
+      "hash": "67d24459b633993a",
       "noteIds": [
         "blob-20261029-008"
       ]
@@ -4366,7 +4366,7 @@
       "hash": "25f509f1460e3b92"
     },
     "core/system/policies/policies_test.go": {
-      "hash": "9ebe160b1f1a098a"
+      "hash": "b7fe8823e196e99e"
     },
     "core/system/policies/policystore.go": {
       "hash": "2e751ae186793eee"
@@ -4384,11 +4384,14 @@
       "hash": "66250e0a9f6d3021"
     },
     "core/system/policies/service.go": {
-      "hash": "89e86130bac920f5",
+      "hash": "877ec361785088c7",
       "noteIds": [
         "policy-20261211-001",
         "policy-20261211-002"
       ]
+    },
+    "core/system/policies/service_internal_test.go": {
+      "hash": "d4fc5b81c117cfc2"
     },
     "core/system/policies/views.go": {
       "hash": "ce1052193fa3ff27"

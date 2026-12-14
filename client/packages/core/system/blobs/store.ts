@@ -857,6 +857,7 @@ export class UploadQueue {
   private runningJobs = new WeakSet<ResumableUpload>();
   private readonly maxConcurrent: number;
   private readonly persistence?: UploadPersistence;
+  private readonly onUnrestorable?: (snapshot: UploadJobSnapshot) => void;
   private readonly transport: UploadTransport;
   // private readonly _ns: string;
 
@@ -869,12 +870,26 @@ export class UploadQueue {
     // this._ns = ns;
     this.maxConcurrent = Math.max(1, options.maxConcurrent ?? 3);
     this.persistence = options.persistence;
+    this.onUnrestorable = options.onUnrestorable;
   }
 
   enqueue(file: UploadFile, options: UploadOptions): ResumableUpload {
     const key = options.key as string;
     if (!key) throw new Error("options.key is required for blob upload");
     const upload = new ResumableUpload(this.transport, file, key, options, this.persistence);
+    this.wire(upload);
+    this.jobs.set(upload.id, upload);
+    this.queue.push(upload.id);
+    this.pump();
+    return upload;
+  }
+
+  /**
+   * Install the queue's concurrency bookkeeping on an upload. Shared by
+   * enqueue() and restore paths so a resumed restored job occupies a slot
+   * exactly like a freshly enqueued one.
+   */
+  private wire(upload: ResumableUpload): void {
     upload.onStatusChange = (s) => {
       if (s === "queued") return;
       const running = s === "hashing" || s === "uploading" || s === "completing";
@@ -893,10 +908,6 @@ export class UploadQueue {
         if (idx !== -1) this.queue.splice(idx, 1);
       }
     };
-    this.jobs.set(upload.id, upload);
-    this.queue.push(upload.id);
-    this.pump();
-    return upload;
   }
 
   private pump(): void {
@@ -904,29 +915,54 @@ export class UploadQueue {
       const id = this.queue.shift();
       if (!id) continue;
       const upload = this.jobs.get(id);
-      if (!upload) continue;
+      if (!upload || this.runningJobs.has(upload)) continue;
+      const resumable = upload.status === "paused" || upload.status === "error";
+      if (upload.status !== "queued" && !resumable) continue;
       this.runningJobs.add(upload);
       this.active++;
-      upload.start();
+      if (resumable) upload.resume();
+      else upload.start();
     }
   }
 
   // @note #blob-20261029-017 issue : UploadQueue.restore() is a stub that always returns an empty array
+  // @status resolved
   // @priority medium
   // @tags #blobs #client #ergonomics
   // @author claude
   // @see #blob-20261029-016
   //
-  // restore() reads the persistence, discards the result and returns []. Only restoreAsync() works, and the name and doc comment suggest otherwise. Restored jobs are added to jobs but not to queue and get no onStatusChange hook, so they bypass the maxConcurrent accounting that enqueue() sets up, and snapshots with no File and no fileProvider result are skipped silently and stay in persistence forever.
-  // Fix: delete restore() (or make it throw), route restored jobs through the same wiring as enqueue(), and report or clean unrestorable snapshots. Lost options are in #blob-20261029-016.
+  // restore() read the persistence, discarded the result and returned []. Only
+  // restoreAsync() worked, and restored jobs were added to jobs without the
+  // onStatusChange hook that enqueue() installs, so resuming one bypassed the
+  // maxConcurrent accounting. Snapshots with no File and no provider result
+  // were skipped silently and stayed in persistence forever.
+  //
+  // Resolved 2026-12-14: restore() now works for synchronous persistence and
+  // throws a clear error telling callers to use restoreAsync() when load()
+  // returns a Promise. Both paths share adopt() and wire(), so a restored job
+  // is registered paused with the same status hook as enqueue(). Snapshots
+  // that cannot be rebuilt are reported through the new
+  // UploadQueueOptions.onUnrestorable callback and left in persistence so a
+  // later provider can recover them. Covered by the "restore" tests in
+  // blobs.test.ts.
 
-  /** Reconstruct uploads from persisted snapshots, paused and ready to resume. */
-  restore(_fileProvider?: (snapshot: UploadJobSnapshot) => File | undefined): ResumableUpload[] {
-    const snapshots = this.persistence ? this.persistence.load() : Promise.resolve([]);
-    const loaded = snapshots instanceof Promise ? null : snapshots;
-    void loaded;
-    // Restore is async-friendly: callers use restoreAsync for Promise adapters.
-    return [];
+  /**
+   * Reconstruct uploads from persisted snapshots, paused and ready to resume.
+   *
+   * Requires a synchronous `persistence.load()`; Promise-based adapters must
+   * use {@link restoreAsync}. Each restored job gets the same status wiring as
+   * an enqueued one so resuming it honours the queue's concurrency cap.
+   */
+  restore(fileProvider?: (snapshot: UploadJobSnapshot) => File | undefined): ResumableUpload[] {
+    if (!this.persistence) return [];
+    const snapshots = this.persistence.load();
+    if (snapshots instanceof Promise) {
+      throw new Error(
+        "UploadQueue.restore() requires a synchronous persistence.load(); use restoreAsync() for Promise-based adapters",
+      );
+    }
+    return this.adopt(snapshots, fileProvider);
   }
 
   // @note #blob-20261029-016 issue : Restored uploads lose overwrite and other options, and can be discarded at completion
@@ -954,10 +990,24 @@ export class UploadQueue {
   ): Promise<ResumableUpload[]> {
     if (!this.persistence) return [];
     const snapshots = await this.persistence.load();
+    return this.adopt(snapshots, fileProvider, optionOverrides);
+  }
+
+  /** Shared snapshot → paused job reconstruction for restore/restoreAsync. */
+  private adopt(
+    snapshots: UploadJobSnapshot[],
+    fileProvider?: (snapshot: UploadJobSnapshot) => File | undefined,
+    optionOverrides?: (
+      snapshot: UploadJobSnapshot,
+    ) => Partial<UploadOptions> | undefined,
+  ): ResumableUpload[] {
     const restored: ResumableUpload[] = [];
     for (const snap of snapshots) {
       const file = snap.file ?? fileProvider?.(snap);
-      if (!file) continue;
+      if (!file) {
+        this.onUnrestorable?.(snap);
+        continue;
+      }
       const saved = snap.options ?? {};
       const options: UploadOptions = {
         ...saved,
@@ -976,6 +1026,7 @@ export class UploadQueue {
         this.persistence,
         snap,
       );
+      this.wire(upload);
       this.jobs.set(upload.id, upload);
       restored.push(upload);
     }
@@ -993,11 +1044,15 @@ export class UploadQueue {
   }
 
   resume(id: string): void {
-    this.jobs.get(id)?.resume();
+    const upload = this.jobs.get(id);
+    if (!upload) return;
+    if (upload.status !== "paused" && upload.status !== "error") return;
+    if (!this.queue.includes(id)) this.queue.push(id);
+    this.pump();
   }
 
   retry(id: string): void {
-    this.jobs.get(id)?.retry();
+    this.resume(id);
   }
 
   async cancel(id: string): Promise<void> {
@@ -1009,7 +1064,11 @@ export class UploadQueue {
   }
 
   pauseAll(): void {
-    for (const upload of this.jobs.values()) {
+    for (const [id, upload] of this.jobs) {
+      if (upload.status === "queued") {
+        const idx = this.queue.indexOf(id);
+        if (idx !== -1) this.queue.splice(idx, 1);
+      }
       if (upload.status === "uploading" || upload.status === "hashing" || upload.status === "queued") {
         upload.pause();
       }
@@ -1018,7 +1077,7 @@ export class UploadQueue {
 
   resumeAll(): void {
     for (const upload of this.jobs.values()) {
-      if (upload.status === "paused" || upload.status === "error") upload.resume();
+      if (upload.status === "paused" || upload.status === "error") this.resume(upload.id);
     }
   }
 

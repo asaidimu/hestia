@@ -437,12 +437,14 @@ func (s *PoliciesService) CreatePolicy(ctx context.Context, msg abstract.Message
 	body := input.Payload
 	ruleName, _ := body["rule"].(string)
 
+	rateLimit, _ := parseRateLimit(body)
+	throttle, _ := parseThrottle(body)
 	p := Policy{
 		Operation: operationName,
 		Rule:      ruleName,
 		Enabled:   true,
-		RateLimit: parseRateLimit(body),
-		Throttle:  parseThrottle(body),
+		RateLimit: rateLimit,
+		Throttle:  throttle,
 	}
 	created, err := s.model.CreatePolicy(ctx, p)
 	if err != nil {
@@ -486,13 +488,16 @@ func (s *PoliciesService) UpdatePolicy(ctx context.Context, msg abstract.Message
 	}
 
 	update := Policy{}
-	if _, ok := body["rateLimit"]; ok {
-		update.RateLimit = parseRateLimit(body)
+	touched := false
+	if rl, present := parseRateLimit(body); present {
+		update.RateLimit = rl
+		touched = true
 	}
-	if _, ok := body["throttle"]; ok {
-		update.Throttle = parseThrottle(body)
+	if th, present := parseThrottle(body); present {
+		update.Throttle = th
+		touched = true
 	}
-	if update.RateLimit != nil || update.Throttle != nil {
+	if touched {
 		updated, err = s.model.UpdatePolicy(ctx, operationName, update)
 		if err != nil {
 			return nil, err
@@ -533,55 +538,93 @@ func (s *PoliciesService) ListPolicies(ctx context.Context, msg abstract.Message
 }
 
 // @note #policy-20261211-001 issue : Rate limits cannot be disabled or removed
+// @status resolved
 // @priority P2
 // @see #policy-20261211-002
 //
-// parseRateLimit drops any payload with `enabled: false`, and UpdatePolicy only
-// writes non-nil configs, so a stored rate limit can never be cleared or
-// switched off through system:policies:policy:update — `enabled: false` is a
-// silent no-op. Clients can only add one or edit the existing values; a
-// "remove rate limit" control would lie. Fixing this needs the update path to
-// accept an explicit clear/disable signal (or a nullable rateLimit) rather
-// than inferring "absent" from a parsed nil.
-func parseRateLimit(body map[string]any) *runtime.RateLimitPolicy {
+// parseRateLimit dropped any payload with `enabled: false`, and UpdatePolicy
+// only wrote non-nil configs, so a stored rate limit could never be cleared or
+// switched off through system:policies:policy:update — `enabled: false` was a
+// silent no-op. Clients could only add one or edit the existing values; a
+// "remove rate limit" control would lie.
+//
+// Resolved 2026-12-14: parseRateLimit now reports whether the key was present
+// and maps JSON null or `enabled: false` to an explicit disabled config. That
+// config is written through UpdatePolicy (zeroing the stored columns) and the
+// read model/live lookup then exposes no rate limit. An object without
+// `enabled` defaults to enabled so partial edits cannot silently disable the
+// limiter. Covered by TestParseRateLimit and
+// TestUpdatePolicyCanDisableRateLimit.
+//
+// parseRateLimit reads body's rate-limit config. The bool reports whether the
+// caller supplied the key at all, so a present-but-disabled value is not
+// mistaken for "leave unchanged" (the bug in #policy-20261211-001).
+//
+// A JSON null or `enabled: false` is an explicit disable: it returns a
+// RateLimitPolicy with Enabled=false, which zeroes the stored rate columns and
+// drops the config from the live lookup. An object without an `enabled` field
+// defaults to enabled so a partial edit (for example only `capacity`) does not
+// silently switch the limiter off. Non-object junk is ignored (present=false).
+func parseRateLimit(body map[string]any) (*runtime.RateLimitPolicy, bool) {
 	raw, ok := body["rateLimit"]
 	if !ok {
-		return nil
+		return nil, false
+	}
+	if raw == nil {
+		return &runtime.RateLimitPolicy{Enabled: false}, true
 	}
 	r, ok := raw.(map[string]any)
 	if !ok {
-		return nil
+		return nil, false
 	}
-	rl := &runtime.RateLimitPolicy{
-		Enabled:  getBool(r, "enabled"),
+	enabled := true
+	if v, ok := r["enabled"]; ok {
+		enabled, _ = v.(bool)
+	}
+	if !enabled {
+		return &runtime.RateLimitPolicy{Enabled: false}, true
+	}
+	return &runtime.RateLimitPolicy{
+		Enabled:  true,
 		Identity: getString(r, "identity"),
 		Capacity: int64(getFloat(r, "capacity")),
 		Refill:   int64(getFloat(r, "refill")),
 		Period:   int64(getFloat(r, "period")),
-	}
-	if !rl.Enabled {
-		return nil
-	}
-	return rl
+	}, true
 }
 
 // @note #policy-20261211-002 observation : Throttle removal is expressed as a zero limit
+// @status resolved
 // @priority P3
 // @see #policy-20261211-001
 //
-// Unlike rate limits, a throttle can be neutralised: parseThrottle always
-// returns a config, so UpdatePolicy writes `{ limit: 0, window: 0 }` and
-// ThrottleDispatcher skips throttles with `Limit <= 0`. There is still no
+// Unlike rate limits, a throttle could be neutralised: parseThrottle always
+// returned a config, so UpdatePolicy wrote `{ limit: 0, window: 0 }` and
+// ThrottleDispatcher skips throttles with `Limit <= 0`. There was still no
 // delete path — the stored row keeps the zero config — but re-enabling later
 // works by writing a positive limit, which makes the off switch reversible.
-func parseThrottle(body map[string]any) *runtime.ThrottlePolicy {
+//
+// Resolved 2026-12-14 (as part of #policy-20261211-001): the update path now
+// also accepts `throttle: null` as an explicit neutralise signal and reports
+// key presence separately from "parsed nil", so the client's nullable type is
+// honest. Covered by TestParseThrottle and
+// TestUpdatePolicyCanNeutraliseThrottle.
+//
+// parseThrottle reads body's throttle config. Like parseRateLimit, the bool
+// reports whether the key was supplied; a JSON null means "neutralise" and is
+// written as a zero limit, which ThrottleDispatcher skips. The stored row is
+// kept (no delete path), but re-enabling works by writing a positive limit.
+func parseThrottle(body map[string]any) (*runtime.ThrottlePolicy, bool) {
 	raw, ok := body["throttle"]
 	if !ok {
-		return nil
+		return nil, false
+	}
+	if raw == nil {
+		return &runtime.ThrottlePolicy{}, true
 	}
 	t, ok := raw.(map[string]any)
 	if !ok {
-		return nil
+		return nil, false
 	}
 	tp := &runtime.ThrottlePolicy{
 		Limit:  int64(getFloat(t, "limit")),
@@ -593,7 +636,7 @@ func parseThrottle(body map[string]any) *runtime.ThrottlePolicy {
 			Input:   getMap(actionRaw, "input"),
 		}
 	}
-	return tp
+	return tp, true
 }
 
 func getString(m map[string]any, key string) string {
@@ -611,11 +654,6 @@ func getFloat(m map[string]any, key string) float64 {
 		return float64(v)
 	}
 	return 0
-}
-
-func getBool(m map[string]any, key string) bool {
-	b, _ := m[key].(bool)
-	return b
 }
 
 func getMap(m map[string]any, key string) map[string]any {

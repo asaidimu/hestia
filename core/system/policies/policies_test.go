@@ -212,6 +212,97 @@ func TestSetPolicyEnabledPreservesRule(t *testing.T) {
 	}
 }
 
+func TestUpdatePolicyCanDisableRateLimit(t *testing.T) {
+	ctx := context.Background()
+	model := newTestModel(t)
+
+	_, err := model.CreatePolicy(ctx, policies.Policy{
+		Operation: "test:ratelimit",
+		Rule:      "root",
+		Enabled:   true,
+		RateLimit: &runtime.RateLimitPolicy{
+			Enabled:  true,
+			Identity: "user",
+			Capacity: 10,
+			Refill:   2,
+			Period:   60,
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreatePolicy failed: %v", err)
+	}
+
+	got, err := model.GetPolicyForOperation(ctx, "test:ratelimit")
+	if err != nil {
+		t.Fatalf("GetPolicyForOperation failed: %v", err)
+	}
+	if got.RateLimit == nil || !got.RateLimit.Enabled {
+		t.Fatalf("expected an enabled rate limit, got %#v", got.RateLimit)
+	}
+
+	// A disabled config must be written (not treated as "absent"), so the
+	// stored limit disappears from the read model and the live lookup.
+	updated, err := model.UpdatePolicy(ctx, "test:ratelimit", policies.Policy{
+		RateLimit: &runtime.RateLimitPolicy{Enabled: false},
+	})
+	if err != nil {
+		t.Fatalf("UpdatePolicy(disable) failed: %v", err)
+	}
+	if updated.RateLimit != nil {
+		t.Fatalf("rate limit still present after disable: %#v", updated.RateLimit)
+	}
+
+	got, err = model.GetPolicyForOperation(ctx, "test:ratelimit")
+	if err != nil {
+		t.Fatalf("GetPolicyForOperation after disable failed: %v", err)
+	}
+	if got.RateLimit != nil {
+		t.Fatalf("rate limit persisted after disable: %#v", got.RateLimit)
+	}
+
+	// Re-enabling writes a fresh config over the zeroed columns.
+	updated, err = model.UpdatePolicy(ctx, "test:ratelimit", policies.Policy{
+		RateLimit: &runtime.RateLimitPolicy{
+			Enabled:  true,
+			Identity: "ip",
+			Capacity: 5,
+			Refill:   1,
+			Period:   30,
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdatePolicy(re-enable) failed: %v", err)
+	}
+	if updated.RateLimit == nil || updated.RateLimit.Capacity != 5 || updated.RateLimit.Identity != "ip" {
+		t.Fatalf("rate limit not restored: %#v", updated.RateLimit)
+	}
+}
+
+func TestUpdatePolicyCanNeutraliseThrottle(t *testing.T) {
+	ctx := context.Background()
+	model := newTestModel(t)
+
+	_, err := model.CreatePolicy(ctx, policies.Policy{
+		Operation: "test:throttle",
+		Rule:      "root",
+		Enabled:   true,
+		Throttle:  &runtime.ThrottlePolicy{Limit: 3, Window: 60},
+	})
+	if err != nil {
+		t.Fatalf("CreatePolicy failed: %v", err)
+	}
+
+	updated, err := model.UpdatePolicy(ctx, "test:throttle", policies.Policy{
+		Throttle: &runtime.ThrottlePolicy{},
+	})
+	if err != nil {
+		t.Fatalf("UpdatePolicy(neutralise) failed: %v", err)
+	}
+	if updated.Throttle != nil {
+		t.Fatalf("throttle still present after neutralise: %#v", updated.Throttle)
+	}
+}
+
 func TestGoDefaultRules(t *testing.T) {
 	rules := policies.GoDefaultRules()
 	if rules == nil {

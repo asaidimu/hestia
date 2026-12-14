@@ -409,4 +409,10 @@ export interface UploadQueueOptions {
   /** Maximum concurrently running uploads (default 3). */
   maxConcurrent?: number
   persistence?: UploadPersistence
+  /**
+   * Called for a persisted snapshot that cannot be restored because it has no
+   * File and the supplied file provider returned undefined. The snapshot stays
+   * in persistence so a later provider can still recover it.
+   */
+  onUnrestorable?: (snapshot: UploadJobSnapshot) => void
 }
