@@ -87,6 +87,12 @@ and `UploadQueue.restore()` rebuilds paused jobs for synchronous persistence
 instead of returning `[]` — see
 [`done/policy-rate-limit-clear-and-upload-restore.md`](done/policy-rate-limit-clear-and-upload-restore.md).
 
+An investigation into **per-actor rate limits/throttles** is captured in
+[`pending/per-actor-rate-limits.md`](pending/per-actor-rate-limits.md). It
+records that `identity: apikey` currently collapses to one global bucket
+(API-key auth never populates `token_id`), throttles have no actor dimension at
+all, and the per-key `limits.rph/rpm` fields are persisted but never enforced.
+
 The **secure workflow runtime** refactor spec was validated against the codebase
 and Hermes v1.3.0 on 2026-11-13 and adopted as
 [`active/secure-workflow-runtime.md`](active/secure-workflow-runtime.md). The
@@ -124,6 +130,7 @@ startup recovery) is next.
 | [`pending/login_credential_boundary.md`](pending/login_credential_boundary.md) | Unify the auth/users credential boundary: no raw `SystemUser` (password hash) across it; add a login-response regression test. |
 | [`pending/mcp-server.md`](pending/mcp-server.md) | Embedded opt-in MCP server (Streamable HTTP) so agents can observe/diagnose/fix a live instance **and** assist business operations: surface profiles, meta-tools + curated tools, API-key or delegated auth, policy/audit/workflow reuse. Plan only; open questions unanswered. |
 | [`pending/notifications_security_check.md`](pending/notifications_security_check.md) | Open questions on notifications: `MarkRead` must filter by recipient as well as notification ID, `TrySend` backpressure may drop events, and stream subscription/ack/list ordering needs verification. |
+| [`pending/per-actor-rate-limits.md`](pending/per-actor-rate-limits.md) | Investigate per-actor (API key/user/tenant) rate limits and throttles: `identity: apikey` falls back to a shared global bucket, throttle has no dimension, and per-key `limits.rph/rpm` are unenforced. |
 | [`pending/persistence-events-stream.md`](pending/persistence-events-stream.md) | Expose go-anansi persistence events over SSE. Guide written in `docs/guide/streaming.md`; design questions and implementation tasks are open. |
 | [`pending/resource-level-security.md`](pending/resource-level-security.md) | Epic A (planned): resource Ref/scope descriptors, durable grants and quotas, `Authorizer.Decide` returning allow/deny + query predicate + quota claims, and persistence/blob decorators rolled out shadow → strict. Prerequisite for workflow-runtime hardening. |
 | [`pending/sanitize_type_blindness_followups.md`](pending/sanitize_type_blindness_followups.md) | Surface document sanitization failures instead of dropping rows; make the upstream sanitizer type-aware. |
