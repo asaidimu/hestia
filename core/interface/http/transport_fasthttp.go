@@ -475,12 +475,15 @@ func (t *HTTPTransport) writeSuccess(ctx *fasthttp.RequestCtx, resp abstract.Res
                 return
         }
 
-        ctx.SetContentType("application/json")
-        ctx.SetStatusCode(resp.Status)
-
-        if resp.Status == fasthttp.StatusNoContent {
+        if resp.Status == fasthttp.StatusNoContent || resp.Status == fasthttp.StatusNotModified {
+                // 204/304 are bodyless; fasthttp would otherwise advertise
+                // application/json for a response that has no representation.
+                ctx.SetStatusCode(resp.Status)
                 return
         }
+
+        ctx.SetContentType("application/json")
+        ctx.SetStatusCode(resp.Status)
 
         meta := buildResponseMeta(resp, ctx)
         json.NewEncoder(ctx).Encode(map[string]any{
@@ -958,6 +961,8 @@ var codeToStatus = map[string]int{
         "SERVICE_UNAVAILABLE":   fasthttp.StatusServiceUnavailable,
         "RATE_LIMITED":          fasthttp.StatusTooManyRequests,
         "RESTART_REQUIRED":      fasthttp.StatusServiceUnavailable,
+        "NAMESPACE_NOT_EMPTY":   fasthttp.StatusConflict,
+        "QUOTA_EXCEEDED":        fasthttp.StatusRequestEntityTooLarge,
 }
 
 // codeToStatusFn maps SystemError codes to HTTP statuses. Exact codes win;

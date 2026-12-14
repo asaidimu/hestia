@@ -38,6 +38,8 @@ type BlobMetaView struct {
 	CreatedAt              string            `anansi:"created_at"`
 	UpdatedAt              *string           `anansi:"updated_at,omitempty"`
 	Custom                 map[string]string `anansi:"custom"`
+	// ETag is the content-addressed blob id without its "sha256:" prefix.
+	ETag string `anansi:"etag,omitempty"`
 }
 
 // BlobListDocument is the body of a blob list response.
@@ -100,6 +102,21 @@ type UploadProgressDocument struct {
 // UploadProgressOutput is the envelope declaring the progress schema.
 type UploadProgressOutput struct {
 	Document UploadProgressDocument `anansi:"document"`
+}
+
+// NamespaceVerifyDocument is the structured result of a namespace integrity
+// check. Verify currently reports success/failure for the namespace as a
+// whole; a per-blob report would need library support.
+type NamespaceVerifyDocument struct {
+	document.DocumentModel `json:"-" anansi:"-"`
+	NamespaceID            string `anansi:"namespace_id"`
+	OK                     bool   `anansi:"ok"`
+	Message                string `anansi:"message"`
+}
+
+// NamespaceVerifyOutput is the envelope declaring the verify schema.
+type NamespaceVerifyOutput struct {
+	Document NamespaceVerifyDocument `anansi:"document"`
 }
 
 // NamespaceStatsDocument is the body of a namespace stats response.

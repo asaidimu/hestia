@@ -13,6 +13,7 @@ import type { Document } from "../../core/types"
 export interface NamespaceInfo {
   id: string
   display_name: string
+  public?: boolean
   custom?: Record<string, string>
 }
 
@@ -42,6 +43,8 @@ export interface BlobMeta {
   created_at: string
   updated_at?: string
   custom?: Record<string, any>
+  /** Content validator, quoted by the server as a strong ETag. */
+  etag?: string
 }
 
 export type BlobDocument = Document<BlobMeta>
@@ -54,7 +57,16 @@ export interface ListBlobsRequest {
 export interface CreateNamespaceRequest {
   display_name?: string
   ns: string
+  /** Expose downloads to anonymous callers (seeds the public download rule). */
+  public?: boolean
   custom?: Record<string, string>
+}
+
+/** Result of an integrity check over one namespace. */
+export interface NamespaceVerifyReport {
+  namespace_id: string
+  ok: boolean
+  message: string
 }
 
 export interface UploadBeginResult {

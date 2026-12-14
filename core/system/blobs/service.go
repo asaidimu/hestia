@@ -79,7 +79,7 @@ func (s *BlobsService) CreateNamespace(ctx context.Context, msg abstract.Message
 //	description="Delete a blob namespace",
 //
 // )
-func (s *BlobsService) DeleteNamespace(ctx context.Context, msg abstract.Message, input *model.NsInput) (*abstract.Result, error) {
+func (s *BlobsService) DeleteNamespace(ctx context.Context, msg abstract.Message, input *model.NsDeleteInput) (*abstract.Result, error) {
 	return NewDeleteNamespaceHandler(s.blobStore, s.policy, s.registry)(ctx, msg)
 }
 
@@ -265,6 +265,7 @@ func (s *BlobsService) AbortUpload(ctx context.Context, msg abstract.Message, in
 //	resource_id="key",
 //	catchall="key",
 //	description="Rename a blob key",
+//	output="model.BlobMetaOutput",
 //
 // )
 func (s *BlobsService) RenameBlob(ctx context.Context, msg abstract.Message, input *model.BlobRenameInput) (*abstract.Result, error) {
@@ -294,6 +295,7 @@ func (s *BlobsService) NamespaceStats(ctx context.Context, msg abstract.Message,
 //	intent="query",
 //	rule="root",
 //	description="Verify namespace integrity",
+//	output="model.NamespaceVerifyOutput",
 //
 // )
 func (s *BlobsService) VerifyNamespace(ctx context.Context, msg abstract.Message, input *model.NsInput) (*abstract.Result, error) {

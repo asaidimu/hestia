@@ -4,6 +4,12 @@ type NsInput struct {
 	NS string `input:"arguments.ns"`
 }
 
+// NsDeleteInput requires force=true to destroy a non-empty namespace.
+type NsDeleteInput struct {
+	NS    string `input:"arguments.ns"`
+	Force string `input:"modifiers.force"`
+}
+
 type NsCreateInput struct {
 	NS          string            `input:"arguments.ns"`
 	DisplayName string            `input:"payload.display_name"`
@@ -16,13 +22,17 @@ type BlobKeyInput struct {
 	Key string `input:"arguments.key"`
 }
 
-// BlobDownloadInput is BlobKeyInput plus the HTTP Range header. The HTTP
-// interface lifts context fields from request headers via
-// contextHeaderCandidates, so "range" maps to the standard Range header.
+// BlobDownloadInput is BlobKeyInput plus the HTTP Range and conditional
+// request headers. The HTTP interface lifts context fields from request
+// headers via contextHeaderCandidates, so "range" maps to the standard Range
+// header, "if_none_match" to If-None-Match, and "if_modified_since" to
+// If-Modified-Since.
 type BlobDownloadInput struct {
-	NS    string `input:"arguments.ns"`
-	Key   string `input:"arguments.key"`
-	Range string `input:"context.range"`
+	NS              string `input:"arguments.ns"`
+	Key             string `input:"arguments.key"`
+	Range           string `input:"context.range"`
+	IfNoneMatch     string `input:"context.if_none_match"`
+	IfModifiedSince string `input:"context.if_modified_since"`
 }
 
 type BlobListInput struct {
@@ -88,7 +98,8 @@ type BlobProgressInput struct {
 }
 
 type BlobRenameInput struct {
-	NS     string `input:"arguments.ns"`
-	Key    string `input:"arguments.key"`
-	NewKey string `input:"payload.new_key"`
+	NS        string `input:"arguments.ns"`
+	Key       string `input:"arguments.key"`
+	NewKey    string `input:"payload.new_key"`
+	Overwrite string `input:"modifiers.overwrite"`
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 )
 
 var ErrChecksumMismatch = errors.New("blob: chunk checksum mismatch")
@@ -27,6 +28,19 @@ type Blob struct {
 	Checksum      string
 	TotalChecksum string
 	Stream        io.Reader
+
+	// Name is the original blob key, used as the download filename in a
+	// Content-Disposition header.
+	Name string
+
+	// ETag and LastModified are response cache validators. ETag is unquoted;
+	// transports quote it (falling back to TotalChecksum when empty).
+	ETag         string
+	LastModified time.Time
+
+	// NotModified marks a conditional GET that matched the stored validators.
+	// The transport answers 304 with the cache headers and no body.
+	NotModified bool
 
 	// Range is set when Data is only a slice of the stored blob. The HTTP
 	// transport turns it into 206 + Content-Range; a nil Range means a full body.

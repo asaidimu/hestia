@@ -516,11 +516,8 @@ func (m *SystemModule) registerExistingBlobHandlers(ctx context.Context) error {
 		return err
 	}
 	for _, ns := range namespaces {
-		for _, op := range blobs.BlobOps() {
-			opName := "system:blobs:" + ns.ID + ":" + op.Suffix
-			if err := m.providers.PolicyBridge.EnsureBinding(ctx, opName, op.RuleKey); err != nil {
-				return fmt.Errorf("seed operation %s: %w", opName, err)
-			}
+		if err := blobs.SeedNamespaceBindings(ctx, m.providers.PolicyBridge, ns.ID, ns.Public); err != nil {
+			return fmt.Errorf("seed blob operations for %q: %w", ns.ID, err)
 		}
 		if err := blobs.RegisterBlobHandlers(m.disp, m.providers.BlobSvc, m.providers.BlobSvc.Staging(), ns.ID); err != nil {
 			return fmt.Errorf("register blob handlers for %q: %w", ns.ID, err)

@@ -26,6 +26,7 @@ import type {
     LocalBlobSavedFile,
     NamespaceInfo,
     NamespaceStats,
+    NamespaceVerifyReport,
     PickAndUploadOptions,
     UploadBeginResult,
     UploadFile,
@@ -117,6 +118,19 @@ function errorInfo(err: unknown): { code: string; message: string } {
 function cancelledError(): Error {
   const err = new Error("blob upload cancelled") as Error & { code: string };
   err.code = "CANCELLED";
+  return err;
+}
+
+/**
+ * The storage engine refuses blobs with no chunks, so an empty file cannot be
+ * stored. Fail before dispatching instead of surfacing a server-side internal
+ * error (see #blob-20261029-005).
+ */
+function emptyBlobError(): Error {
+  const err = new Error(
+    "zero-byte blobs are not supported by the storage engine",
+  ) as Error & { code: string };
+  err.code = "ZERO_BYTE_BLOB_INVALID";
   return err;
 }
 
@@ -1198,8 +1212,8 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
   // @see #blob-20261029-012
   // @see #blob-20261029-009
   //
-  // delete() is Head + Delete on the server, so deleting an absent key fails with NOT_FOUND (not idempotent) and costs two lookups. rename() returns void although the server knows the new key, has no overwrite control, and answers {message} (#blob-20261029-012). verify() returns void. createNamespace() cannot send public (#blob-20261029-009) and deleteNamespace() has no force flag.
-  // Fix: idempotent delete (or an ignoreMissing option), rename returning the BlobDocument, verify returning a report.
+  // delete() is still Head + Delete on the server, so deleting an absent key fails with NOT_FOUND (not idempotent) and costs two lookups. rename(), verify(), createNamespace(public) and deleteNamespace(force) were wired to the structured server responses in 2026-12-14 (#blob-20261029-012/#009); only idempotent delete remains here.
+  // Fix: idempotent delete (or an ignoreMissing option).
 
   async delete(key: string): Promise<void> {
     await this.client.dispatch("system:blobs:blob:delete", {
@@ -1207,11 +1221,20 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
     });
   }
 
-  async rename(oldKey: string, newKey: string): Promise<void> {
-    await this.client.dispatch("system:blobs:blob:rename", {
-      arguments: { ns: this.ns, key: oldKey },
-      payload: { new_key: newKey },
-    });
+  async rename(
+    oldKey: string,
+    newKey: string,
+    options?: { overwrite?: boolean },
+  ): Promise<BlobMeta> {
+    const res = await this.client.dispatch<{ data: BlobMeta }>(
+      "system:blobs:blob:rename",
+      {
+        arguments: { ns: this.ns, key: oldKey },
+        payload: { new_key: newKey },
+        modifiers: options?.overwrite ? { overwrite: "true" } : undefined,
+      },
+    );
+    return res.data!.data;
   }
 
   async stats(): Promise<NamespaceStats> {
@@ -1222,10 +1245,12 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
     return res.data!.data;
   }
 
-  async verify(): Promise<void> {
-    await this.client.dispatch("system:blobs:namespace:verify", {
-      arguments: { ns: this.ns },
-    })
+  async verify(): Promise<NamespaceVerifyReport> {
+    const res = await this.client.dispatch<{ data: NamespaceVerifyReport }>(
+      "system:blobs:namespace:verify",
+      { arguments: { ns: this.ns } },
+    )
+    return res.data!.data
   }
 
   async compact(): Promise<CompactResult> {
@@ -1453,6 +1478,8 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
       options.onProgress?.(progress, { source, index, count })
     const contentType = options.contentType || source.type
 
+    if (source.size === 0) throw emptyBlobError()
+
     if (isLocalBlobReference(source) && source.isWholeFile) {
       if (!this.localBlobs) {
         throw new Error(
@@ -1504,6 +1531,7 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
 
   /** Create a ResumableUpload controller without starting it. */
   createUpload(file: UploadFile, options: UploadOptions = {}): ResumableUpload {
+    if (file.size === 0) throw emptyBlobError()
     const key = options.key ?? defaultBlobKey(file.name)
     return new ResumableUpload(
       this,
@@ -1565,6 +1593,7 @@ export class BlobNamespace implements DocumentStore<BlobMeta, QueryDSL<BlobMeta>
     blockSize?: number;
     overwrite?: boolean;
   }): Promise<UploadBeginResult> {
+    if (props.size === 0) throw emptyBlobError()
     const res = await this.client.dispatch<{ data: UploadBeginResult }>(
       "system:blobs:blob:begin",
       {
@@ -1796,14 +1825,26 @@ export class HestiaBlobClient {
   async createNamespace(data: CreateNamespaceRequest): Promise<NamespaceInfo> {
     const res = await this.client.dispatch<{ data: NamespaceInfo }>(
       "system:blobs:namespace:create",
-      { arguments: { ns: data.ns }, payload: { display_name: data.display_name, custom: data.custom } },
+      {
+        arguments: { ns: data.ns },
+        payload: {
+          display_name: data.display_name,
+          public: data.public,
+          custom: data.custom,
+        },
+      },
     );
     return res.data!.data;
   }
 
-  async deleteNamespace(ns: string): Promise<void> {
+  /**
+   * Delete a namespace. A namespace holding blobs requires `force: true`;
+   * without it the server answers NAMESPACE_NOT_EMPTY (HTTP 409).
+   */
+  async deleteNamespace(ns: string, options?: { force?: boolean }): Promise<void> {
     await this.client.dispatch("system:blobs:namespace:delete", {
       arguments: { ns },
+      modifiers: options?.force ? { force: "true" } : undefined,
     });
   }
 

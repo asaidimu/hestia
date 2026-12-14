@@ -34,6 +34,7 @@ type BlobMetaView struct {
 	CreatedAt              string            `anansi:"created_at"`
 	UpdatedAt              *string           `anansi:"updated_at,omitempty"`
 	Custom                 map[string]string `anansi:"custom"`
+	ETag                   string            `anansi:"etag,omitempty"`
 }
 
 type BlobListDocument struct {
@@ -102,6 +103,17 @@ type NamespaceStatsDocument struct {
 
 type NamespaceStatsOutput struct {
 	Document NamespaceStatsDocument `anansi:"document"`
+}
+
+type NamespaceVerifyDocument struct {
+	document.DocumentModel `json:"-" anansi:"-"`
+	NamespaceID            string `anansi:"namespace_id"`
+	OK                     bool   `anansi:"ok"`
+	Message                string `anansi:"message"`
+}
+
+type NamespaceVerifyOutput struct {
+	Document NamespaceVerifyDocument `anansi:"document"`
 }
 
 type MessageOutput struct {

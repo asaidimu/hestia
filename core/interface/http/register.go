@@ -28,6 +28,7 @@ const (
         statusAccepted       = 202
         statusNoContent      = 204
         statusPartialContent = 206
+        statusNotModified    = 304
         statusNotFound       = 404
         statusTooMany        = 429
 )
@@ -419,7 +420,7 @@ func serializeResponse(ctx context.Context, result *abstract.Result, output *def
                 return streamResp
         }
 
-        if result.Blob.Data != nil || result.Blob.Stream != nil {
+        if result.Blob.NotModified || result.Blob.Data != nil || result.Blob.Stream != nil {
                 resp := blobResponse(result.Blob)
                 copyMeta(&resp, result)
                 return resp
@@ -556,6 +557,7 @@ func serializeStreamResult(ctx context.Context, result *abstract.Result) (Respon
 }
 
 // @note #blob-20261029-003 issue : Blob downloads are served with only Content-Type, and that type is whatever the uploader declared
+// @status resolved
 // @priority high
 // @tags #blobs #security #http
 // @author claude
@@ -564,15 +566,29 @@ func serializeStreamResult(ctx context.Context, result *abstract.Result) (Respon
 // blobResponse now always sends X-Content-Type-Options: nosniff and Accept-Ranges: bytes, and emits 206 + Content-Range for ranged downloads (416 + "bytes */<size>" when unsatisfiable). Still missing: Content-Disposition, a CSP sandbox, and type sniffing/allow-listing. The stored type is client-supplied (BlobUploadInput.ContentType / begin content_type) and is never sniffed or allow-listed, and the client's blob(ns, key) hands out same-origin URLs. An uploader with write access can store text/html or image/svg+xml and get script running on the API origin inside a viewer's session (SameSite=Strict limits cross-site use, not same-site navigation). Not exercised; verify.
 // Also missing, for ergonomics: ETag/Last-Modified/Cache-Control and conditional requests. Range support landed with the blob-range-support worktree, so seeking in audio/video is now possible (the server still reads up to the start offset unless the store reader is seekable).
 // Fix: default to Content-Disposition: attachment unless the type is on an inline allow-list (or a per-namespace setting); derive an ETag from the stored blob. Streaming is covered by #blob-20261029-004.
+//
+// Resolved 2026-12-14: core/abstract/blobtype.go owns the transport-neutral
+// policy. Uploads coerce active web types (HTML, SVG, XML, JavaScript) to
+// application/octet-stream and drop invalid declarations, downloads default to
+// Content-Disposition: attachment with inline only for a conservative
+// allow-list, and every blob response carries CSP sandbox, nosniff,
+// Accept-Ranges, ETag (content hash), Last-Modified and Cache-Control. The
+// download handler evaluates If-None-Match (weak validators compare equal) and
+// If-Modified-Since and answers 304 with no body; the fasthttp and Wails
+// transports both emit the bodyless 304 and share the header policy.
+// Regression coverage: core/abstract/blobtype_test.go,
+// core/interface/http/blob_response_test.go, and the conditional-download tests
+// in core/system/blobs/blobs_test.go.
 
 // blobResponse turns a blob payload into an HTTP response. Every blob
 // advertises byte ranges; a Blob carrying a Range becomes a 206 with an
 // inclusive Content-Range (fasthttp derives Content-Length from Body).
+// Content-Disposition, CSP, nosniff and the cache validators come from the
+// transport-neutral blob policy in core/abstract.
 func blobResponse(blob abstract.Blob) Response {
-        headers := map[string][]string{
-                "Content-Type":           {blob.ContentType},
-                "Accept-Ranges":          {"bytes"},
-                "X-Content-Type-Options": {"nosniff"}, // partial fix for #blob-20261029-003
+        headers := blob.HTTPHeaders()
+        if blob.NotModified {
+                return Response{Status: statusNotModified, Headers: headers}
         }
         status := statusOK
         if r := blob.Range; r != nil {

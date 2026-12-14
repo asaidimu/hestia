@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ import (
 	"go.uber.org/zap"
 
 	bserrors "github.com/asaidimu/blobs/errors"
+	"github.com/asaidimu/blobs/object"
 	"github.com/asaidimu/blobs/staging"
 
 	"github.com/asaidimu/hestia/core/abstract"
@@ -62,6 +64,7 @@ func NewListNamespacesHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 }
 
 // @note #blob-20261029-010 todo : Namespace creation is not atomic and its id is barely validated
+// @status resolved
 // @priority medium
 // @tags #blobs #robustness
 // @author claude
@@ -70,6 +73,38 @@ func NewListNamespacesHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 // The steps are svc.CreateNamespace, SeedNamespaceBindings, RegisterBlobHandlers, with no rollback. A failure after the first leaves a namespace that exists but has no bindings or handlers, and retrying create then fails because it already exists, so it needs manual cleanup.
 // The id falls back to display_name when ns is empty and the only check is non-empty: spaces, ':' and '/' are accepted, and the ids "blob" or "namespace" produce per-namespace operation names (system:blobs:blob:*, system:blobs:namespace:list|stats|verify|delete) that collide with the static generic routes. Whether the blobs library itself rejects such ids was not verified.
 // Fix: validate ids (lowercase slug plus reserved words), drop the display_name fallback, and compensate (delete the namespace) on later failure. Deletion has the mirror problem: #blob-20261029-011.
+//
+// Resolved 2026-12-14: arguments.ns is required (no display_name fallback),
+// validated with object.ValidateNamespaceID, and the route-colliding ids
+// "blob" and "namespace" are reserved. A failure after CreateNamespace
+// unregisters handlers, deletes the namespace bindings, reloads policies and
+// deletes the namespace (all best-effort) before returning the classified
+// error, so a retry starts clean. Covered by TestCreateNamespaceValidatesID,
+// TestCreateNamespaceRollsBackOnFailure and
+// TestCreateNamespaceSeedsPublicDownloadOnly.
+
+// reservedNamespaceIDs collide with the static generic routes
+// (system:blobs:blob:* and system:blobs:namespace:*), so they would shadow or
+// be shadowed by the per-namespace operations.
+var reservedNamespaceIDs = map[string]bool{
+	"blob":      true,
+	"namespace": true,
+}
+
+func validateNewNamespaceID(nsID string) error {
+	if nsID == "" {
+		return common.NewSystemError("VALIDATION_ERROR", "arguments.ns is required")
+	}
+	if reservedNamespaceIDs[nsID] {
+		return common.NewSystemError("VALIDATION_ERROR", "namespace id "+nsID+" collides with a system route")
+	}
+	if err := object.ValidateNamespaceID(nsID); err != nil {
+		return common.NewSystemError("VALIDATION_ERROR", err.Error()).
+			WithOperation("CreateNamespace").
+			WithPath(nsID)
+	}
+	return nil
+}
 
 func NewCreateNamespaceHandler(svc blobutil.BlobStore, mgr *staging.Manager, policyOp abstract.BindingPolicyStore, registry abstract.Registry) abstract.MessageHandler {
 	return func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -80,11 +115,8 @@ func NewCreateNamespaceHandler(svc blobutil.BlobStore, mgr *staging.Manager, pol
 		msg.Input().Release()
 
 		nsID := input.NS
-		if nsID == "" {
-			nsID = input.DisplayName
-		}
-		if nsID == "" {
-			return nil, common.NewSystemError("VALIDATION_ERROR", "namespace ID is required")
+		if err := validateNewNamespaceID(nsID); err != nil {
+			return nil, err
 		}
 
 		var opts []blobutil.NamespaceOption
@@ -96,22 +128,43 @@ func NewCreateNamespaceHandler(svc blobutil.BlobStore, mgr *staging.Manager, pol
 		}
 
 		if err := svc.CreateNamespace(ctx, nsID, input.DisplayName, opts...); err != nil {
-			return nil, fmt.Errorf("create namespace: %w", err)
+			return nil, mapBlobError(err)
 		}
 
-		if err := SeedNamespaceBindings(ctx, policyOp, nsID); err != nil {
-			return nil, fmt.Errorf("seed namespace operations: %w", err)
+		// Creation is three steps and the blobs library has no cross-store
+		// transaction. If a later step fails, undo the earlier ones so a
+		// retry starts from a clean slate instead of needing manual cleanup.
+		compensate := func(cause error) error {
+			UnregisterBlobHandlers(registry, nsID)
+			for _, op := range blobOps {
+				_ = policyOp.DeleteBinding(ctx, "system:blobs:"+nsID+":"+op.Suffix)
+			}
+			_ = policyOp.ReloadPolicies(ctx)
+			_ = svc.DeleteNamespace(ctx, nsID)
+			return common.SystemErrorFrom(cause).
+				WithOperation("CreateNamespace").
+				WithPath(nsID).
+				WithMessagef("create namespace %q failed and was rolled back", nsID)
 		}
 
+		if err := SeedNamespaceBindings(ctx, policyOp, nsID, input.Public); err != nil {
+			return nil, compensate(err)
+		}
 		if err := RegisterBlobHandlers(registry, svc, mgr, nsID); err != nil {
-			return nil, fmt.Errorf("register blob handlers: %w", err)
+			return nil, compensate(err)
 		}
 
-		return dispatch.NewDocumentResultFrom(&NamespaceView{ID: nsID, DisplayName: input.DisplayName, Public: input.Public, Custom: input.Custom})
+		info, err := svc.GetNamespace(ctx, nsID)
+		if err != nil {
+			return nil, compensate(err)
+		}
+		view := NamespaceView{ID: info.ID, DisplayName: info.DisplayName, Public: info.Public, Custom: info.Custom}
+		return dispatch.NewDocumentResultFrom(&view)
 	}
 }
 
 // @note #blob-20261029-011 todo : Namespace deletion destroys blobs without confirmation and can half-complete
+// @status resolved
 // @priority medium
 // @tags #blobs #robustness
 // @author claude
@@ -119,10 +172,17 @@ func NewCreateNamespaceHandler(svc blobutil.BlobStore, mgr *staging.Manager, pol
 //
 // Order is UnregisterBlobHandlers, delete each binding (returning on the first failure), ReloadPolicies, then svc.DeleteNamespace. A failure after the first step leaves a namespace that still holds data but has no handlers or bindings, and a namespace containing blobs is deleted outright: no emptiness check, no force or confirm flag, no soft delete.
 // Proposal: make each step idempotent so a retry converges, and require force=true for a non-empty namespace. Creation has the mirror problem: #blob-20261029-010.
+//
+// Resolved 2026-12-14: delete takes a force modifier. A non-empty namespace
+// fails with NAMESPACE_NOT_EMPTY (HTTP 409) unless force=true. Every step is
+// retry-safe: missing handlers/bindings are tolerated (NOT_FOUND or a
+// *_NOT_FOUND code), the store treats an already-gone namespace as success,
+// and cleanup continues through reload and namespace delete so a retry
+// converges. Covered by the delete tests in blobs_test.go.
 
 func NewDeleteNamespaceHandler(svc blobutil.BlobStore, policyOp abstract.BindingPolicyStore, registry abstract.Registry) abstract.MessageHandler {
 	return func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
-		var input NsInput
+		var input NsDeleteInput
 		if err := msg.Input().BindToTag(&input, "input"); err != nil {
 			return nil, err
 		}
@@ -130,28 +190,67 @@ func NewDeleteNamespaceHandler(svc blobutil.BlobStore, policyOp abstract.Binding
 
 		nsID := input.NS
 		if nsID == "" {
-			return nil, common.NewSystemError("VALIDATION_ERROR", "namespace ID is required")
+			return nil, common.NewSystemError("VALIDATION_ERROR", "arguments.ns is required")
 		}
 
+		// A namespace with data is destroyed only when the caller explicitly
+		// confirms it. Stats is served by the static route, so this check
+		// still works after the per-namespace handlers are removed. A
+		// namespace that is already gone means a previous attempt finished
+		// the delete, so a retry is a no-op.
+		stats, err := svc.Namespace(nsID).Stats(ctx)
+		if err != nil {
+			if isNotFoundError(err) {
+				return &abstract.Result{}, nil
+			}
+			return nil, mapBlobError(err)
+		}
+		if stats.BlobCount > 0 && input.Force != "true" {
+			return nil, common.NewSystemError("NAMESPACE_NOT_EMPTY",
+				fmt.Sprintf("namespace %q holds %d blob(s); pass force=true to delete it", nsID, stats.BlobCount)).
+				WithOperation("DeleteNamespace").
+				WithPath(nsID)
+		}
+
+		// Every step is retry-safe: handlers may already be gone, bindings
+		// may already be deleted, and the namespace may already be deleted
+		// after a partially failed earlier attempt.
 		UnregisterBlobHandlers(registry, nsID)
 
+		var firstErr error
 		for _, op := range blobOps {
 			opName := "system:blobs:" + nsID + ":" + op.Suffix
-			if err := policyOp.DeleteBinding(ctx, opName); err != nil {
-				return nil, fmt.Errorf("delete operation %s: %w", opName, err)
+			if err := policyOp.DeleteBinding(ctx, opName); err != nil && !isNotFoundError(err) && firstErr == nil {
+				firstErr = err
 			}
 		}
-
-		if err := policyOp.ReloadPolicies(ctx); err != nil {
-			return nil, fmt.Errorf("reload policies: %w", err)
+		if err := policyOp.ReloadPolicies(ctx); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		if firstErr != nil {
+			// Keep the data so a retry can finish the binding cleanup rather
+			// than orphaning stale policies around a deleted namespace.
+			return nil, common.SystemErrorFrom(firstErr).
+				WithOperation("DeleteNamespace").
+				WithPath(nsID).
+				WithMessagef("remove policy bindings for namespace %q", nsID)
 		}
 
 		if err := svc.DeleteNamespace(ctx, nsID); err != nil {
-			return nil, fmt.Errorf("delete namespace: %w", err)
+			return nil, mapBlobError(err)
 		}
 
 		return &abstract.Result{}, nil
 	}
+}
+
+func isNotFoundError(err error) bool {
+	var systemErr *common.SystemError
+	if errors.As(err, &systemErr) && (systemErr.Code == "NOT_FOUND" || strings.HasSuffix(systemErr.Code, "_NOT_FOUND")) {
+		return true
+	}
+	var notFound *bserrors.NotFoundError
+	return errors.As(err, &notFound)
 }
 
 // @note #blob-20261029-007 todo : List has no cursor, delimiter or truncation signal, and limit 0 returns everything
@@ -208,6 +307,7 @@ func NewHeadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 }
 
 // @note #blob-20261029-005 issue : Empty (zero-byte) blobs cannot be stored
+// @status resolved
 // @priority medium
 // @tags #blobs #ergonomics
 // @author claude
@@ -215,6 +315,16 @@ func NewHeadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 //
 // NewUploadBlobHandler rejects len(payload) == 0 ("request body is required") and NewBeginUploadHandler rejects size <= 0, so neither path accepts an empty file (placeholders, .gitkeep, empty exports). The TS client sends every file at or below its 16 MiB threshold, including 0 bytes, down the direct path, so the caller just receives VALIDATION_ERROR.
 // Fix: accept empty bodies on the direct path (a missing body and an empty one are different things), or document the limit and fail early in the client. Related client behaviour: #blob-20261029-018.
+//
+// Resolved 2026-12-14 by taking the second option: the blobs v1.3.6 volume
+// writer refuses a blob with no chunks ("refusing to store empty blob"), so
+// accepting an empty file would need an engine change. The direct handler now
+// rejects an empty buffered payload and a zero-length BlobSource, begin
+// rejects size <= 0, and both answer the stable ZERO_BYTE_BLOB_INVALID code.
+// The TS client throws the same code from upload(), createUpload() and
+// beginUpload() before dispatching. Covered by the upload tests in
+// blobs_test.go, TestZeroByteResumableUploadRejected, and the client
+// "zero-byte uploads" suite; documented in docs/guide/blobs.md.
 
 func NewUploadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 	return func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -226,21 +336,22 @@ func NewUploadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 		payload := append([]byte(nil), input.Payload...)
 		msg.Input().Release()
 
-		if !hasSource {
-			if len(payload) == 0 {
-				return nil, common.NewSystemError("VALIDATION_ERROR", "request body is required")
-			}
-			if len(payload) > maxDirectUploadBytes {
-				return nil, common.NewSystemError("VALIDATION_ERROR",
-					fmt.Sprintf("direct upload exceeds %d byte limit; use the resumable upload protocol", maxDirectUploadBytes))
-			}
+		if input.Key == "" {
+			return nil, common.NewSystemError("VALIDATION_ERROR", "arguments.key is required")
+		}
+		if !hasSource && len(payload) == 0 {
+			return nil, zeroByteBlobError()
+		}
+		if !hasSource && len(payload) > maxDirectUploadBytes {
+			return nil, common.NewSystemError("VALIDATION_ERROR",
+				fmt.Sprintf("direct upload exceeds %d byte limit; use the resumable upload protocol", maxDirectUploadBytes))
 		}
 
-		if err := ensureKeyWritable(ctx, svc, input.NS, input.Key, input.Overwrite == "true"); err != nil {
-			return nil, err
-		}
-
-		contentType := input.ContentType
+		overwrite := input.Overwrite == "true"
+		// The declared type is caller-controlled. Active web types are stored
+		// as opaque bytes; an empty or invalid declaration lets the store
+		// sniff the body.
+		contentType := abstract.SanitizeUploadedContentType(input.ContentType)
 		var body io.Reader
 
 		if hasSource {
@@ -248,6 +359,9 @@ func NewUploadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 			// request body over HTTP) streams straight into the store. The
 			// direct-upload cap is a buffered-body guard, not a store limit, so
 			// it does not apply: nothing above the store holds the bytes.
+			if src.Size() == 0 {
+				return nil, zeroByteBlobError()
+			}
 			rc, err := src.Open()
 			if err != nil {
 				return nil, common.SystemErrorFrom(err).WithOperation("OpenBlobSource").WithPath(src.Name()).WithMessage("open blob source")
@@ -255,13 +369,24 @@ func NewUploadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 			defer rc.Close()
 			body = rc
 			if contentType == "" {
-				contentType = src.ContentType()
+				contentType = abstract.SanitizeUploadedContentType(src.ContentType())
 			}
 		} else {
 			body = bytes.NewReader(payload)
 		}
 
-		meta, err := svc.Namespace(input.NS).Put(ctx, input.Key, contentType, body)
+		// overwrite=false must be atomic: the Head and the write happen under
+		// one per-key lock instead of racing another upload (#blob-20261029-006).
+		ns := svc.Namespace(input.NS)
+		var (
+			meta *blobutil.BlobMeta
+			err  error
+		)
+		if overwrite {
+			meta, err = ns.Put(ctx, input.Key, contentType, body)
+		} else {
+			meta, err = ns.PutIfAbsent(ctx, input.Key, contentType, body, nil)
+		}
 		if err != nil {
 			return nil, mapBlobError(err)
 		}
@@ -403,6 +528,18 @@ func NewDownloadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 			return nil, common.NewSystemError("NOT_FOUND", "blob metadata is unavailable").WithOperation("DownloadBlob").WithPath(input.Key)
 		}
 
+		lastModified := meta.UpdatedAt
+		if lastModified.IsZero() {
+			lastModified = meta.CreatedAt
+		}
+		if blobNotModified(input, meta.ETag, lastModified) {
+			return &abstract.Result{Blob: abstract.Blob{
+				NotModified:  true,
+				ETag:         meta.ETag,
+				LastModified: lastModified,
+			}}, nil
+		}
+
 		start, end, partial, err := parseByteRange(input.Range, meta.Size)
 		if err != nil {
 			return nil, &RangeNotSatisfiableError{Size: meta.Size}
@@ -435,11 +572,14 @@ func NewDownloadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 			size := end - start + 1
 			return &abstract.Result{
 				Blob: abstract.Blob{
-					Stream:      io.LimitReader(rc, size),
-					ContentType: meta.ContentType,
-					Range:       &abstract.ByteRange{Start: start, End: end, Total: meta.Size},
-					Size:        size,
-					Release:     func() { _ = rc.Close() },
+					Stream:       io.LimitReader(rc, size),
+					ContentType:  meta.ContentType,
+					Name:         meta.Key,
+					ETag:         meta.ETag,
+					LastModified: lastModified,
+					Range:        &abstract.ByteRange{Start: start, End: end, Total: meta.Size},
+					Size:         size,
+					Release:      func() { _ = rc.Close() },
 				},
 			}, nil
 		}
@@ -450,13 +590,47 @@ func NewDownloadBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 		// finish copying.
 		return &abstract.Result{
 			Blob: abstract.Blob{
-				Stream:      rc,
-				ContentType: meta.ContentType,
-				Size:        meta.Size,
-				Release:     func() { _ = rc.Close() },
+				Stream:       rc,
+				ContentType:  meta.ContentType,
+				Name:         meta.Key,
+				ETag:         meta.ETag,
+				LastModified: lastModified,
+				Size:         meta.Size,
+				Release:      func() { _ = rc.Close() },
 			},
 		}, nil
 	}
+}
+
+// blobNotModified evaluates the HTTP conditional request headers. If-None-Match
+// wins over If-Modified-Since, and a weak validator matches the strong one
+// because blob bodies are content-addressed.
+func blobNotModified(input BlobDownloadInput, etag string, lastModified time.Time) bool {
+	if noneMatch := strings.TrimSpace(input.IfNoneMatch); noneMatch != "" {
+		if etag == "" {
+			return false
+		}
+		if noneMatch == "*" {
+			return true
+		}
+		for _, candidate := range strings.Split(noneMatch, ",") {
+			candidate = strings.TrimSpace(candidate)
+			candidate = strings.TrimPrefix(candidate, "W/")
+			candidate = strings.Trim(candidate, `"`)
+			if candidate != "" && candidate == etag {
+				return true
+			}
+		}
+		return false
+	}
+	if since := strings.TrimSpace(input.IfModifiedSince); since != "" && !lastModified.IsZero() {
+		t, err := http.ParseTime(since)
+		if err != nil {
+			return false
+		}
+		return !lastModified.Truncate(time.Second).After(t)
+	}
+	return false
 }
 
 func NewUpdateBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
@@ -505,11 +679,25 @@ func NewRenameBlobHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 		}
 		msg.Input().Release()
 
-		if err := svc.Namespace(input.NS).Rename(ctx, input.Key, input.NewKey); err != nil {
+		if input.NewKey == "" {
+			return nil, common.NewSystemError("VALIDATION_ERROR", "payload.new_key is required")
+		}
+		if input.NewKey != input.Key {
+			if err := ensureKeyWritable(ctx, svc, input.NS, input.NewKey, input.Overwrite == "true"); err != nil {
+				return nil, err
+			}
+		}
+
+		ns := svc.Namespace(input.NS)
+		if err := ns.Rename(ctx, input.Key, input.NewKey); err != nil {
 			return nil, mapBlobError(err)
 		}
 
-		view := MessageOutput{Message: "renamed"}
+		meta, err := ns.Head(ctx, input.NewKey)
+		if err != nil {
+			return nil, mapBlobError(err)
+		}
+		view := blobMetaView(meta)
 		return dispatch.NewDocumentResultFrom(&view)
 	}
 }
@@ -553,7 +741,7 @@ func NewVerifyNamespaceHandler(svc blobutil.BlobStore) abstract.MessageHandler {
 			return nil, mapBlobError(err)
 		}
 
-		view := MessageOutput{Message: "ok"}
+		view := model.NamespaceVerifyDocument{NamespaceID: input.NS, OK: true, Message: "ok"}
 		return dispatch.NewDocumentResultFrom(&view)
 	}
 }
@@ -638,6 +826,7 @@ func NewCompactNamespaceHandler(svc blobutil.BlobStore) abstract.MessageHandler 
 }
 
 // @note #blob-20261029-006 issue : overwrite=false is check-then-put, so concurrent uploads to one key silently overwrite each other
+// @status resolved
 // @priority medium
 // @tags #blobs #correctness
 // @author claude
@@ -645,6 +834,14 @@ func NewCompactNamespaceHandler(svc blobutil.BlobStore) abstract.MessageHandler 
 //
 // ensureKeyWritable does Head, and the caller then does Put/PutCustom. Two requests that both see NOT_FOUND both succeed, the later one wins and neither receives ALREADY_EXISTS. The same applies at begin and again at complete (the repeated check narrows nothing). The contract "overwrite=false never replaces an existing blob" is therefore advisory under concurrency. Not exercised.
 // Fix: an atomic put-if-absent (or a per-key lock) in the store / blobs library. Complete-time behaviour is in #blob-20261029-002.
+//
+// Resolved 2026-12-14: store/locks.go adds a striped per-(namespace,key) lock
+// and store.Service.PutIfAbsent holds it across Head+Put, returning the new
+// KeyAlreadyExistsError (mapped to ALREADY_EXISTS) to losers. The direct
+// upload path and complete-time write use PutIfAbsent when overwrite is false;
+// begin keeps the cheap advisory Head for early failure. Covered by
+// TestPutIfAbsentHasOneWinner and the upload/complete tests in
+// core/system/blobs.
 
 // ensureKeyWritable enforces overwrite protection: unless overwrite is true,
 // an existing key rejects the write with runtime.ErrAlreadyExists.
@@ -676,6 +873,7 @@ func blobMetaView(m *blobutil.BlobMeta) BlobMetaView {
 		Size:        m.Size,
 		CreatedAt:   m.CreatedAt.Format(time.RFC3339Nano),
 		Custom:      m.Custom,
+		ETag:        m.ETag,
 	}
 	if !m.UpdatedAt.IsZero() {
 		updated := m.UpdatedAt.Format(time.RFC3339Nano)
@@ -685,6 +883,7 @@ func blobMetaView(m *blobutil.BlobMeta) BlobMetaView {
 }
 
 // @note #blob-20261029-012 todo : Inconsistent error model across blob operations
+// @status resolved
 // @priority medium
 // @tags #blobs #errors #ergonomics
 // @author claude
@@ -693,21 +892,21 @@ func blobMetaView(m *blobutil.BlobMeta) BlobMetaView {
 // mapBlobError covers head, upload, download, update, delete, rename, stats, verify and compact, but list, namespace create/delete and begin wrap with fmt.Errorf (untyped, surfaced as an internal error), and the NamespacedDispatcher hydrator does the same for an unknown namespace. A mistyped namespace is therefore not NOT_FOUND, and the client's read(), which returns undefined only on code NOT_FOUND, throws instead.
 // Similar failures use different codes: VALIDATION_ERROR for bad parameters, INVALID_REQUEST for staging size/checksum/alignment problems. Some responses are ad hoc: rename answers {message: "renamed"} and verify {message: "ok"} with no declared output schema, so clients discard them, and verify offers no per-blob report (a CORRUPTION error is the only detail).
 // Fix: one mapper for blobs, staging and the hydrator, a short code table in docs/guide/blobs.md, and structured outputs (rename returns the BlobMeta, verify returns a report). Client side: #blob-20261029-025.
+//
+// Resolved 2026-12-14: store/errors.go MapError is the single mapper (blobs
+// errors, staging errors, KeyAlreadyExistsError, preserved SystemErrors) and
+// is used by every handler, the staging manager and the hydrator; an unknown
+// namespace is NOT_FOUND with operation ResolveBlobNamespace. Rename returns
+// the new BlobMeta (with an overwrite modifier) and verify returns a
+// NamespaceVerifyDocument {namespace_id, ok, message}; both are declared in
+// registrations and the TS client. BlobMeta gained a content-hash ETag. The
+// code table is in docs/guide/blobs.md and the transport maps
+// NAMESPACE_NOT_EMPTY to 409 and QUOTA_EXCEEDED to 413. Covered by
+// store/errors_test.go, the rename/verify tests, and the hydrator tests in
+// store/dispatcher_test.go.
 
 func mapBlobError(err error) error {
-	var notFound *bserrors.NotFoundError
-	if errors.As(err, &notFound) {
-		return runtime.ErrNotFound.WithCause(err)
-	}
-	var exists *bserrors.AlreadyExistsError
-	if errors.As(err, &exists) {
-		return runtime.ErrAlreadyExists.WithCause(err)
-	}
-	var corruption *bserrors.CorruptionError
-	if errors.As(err, &corruption) {
-		return common.NewSystemError("CORRUPTION", corruption.Error()).WithCause(err)
-	}
-	return fmt.Errorf("blob: %w", err)
+	return blobutil.MapError(err)
 }
 
 // @note #blob-20261029-013 issue : blobOps, the static registrations and the dispatcher rewrite disagree
@@ -742,14 +941,31 @@ var blobOps = []BlobOp{
 
 func BlobOps() []BlobOp { return blobOps }
 
-func SeedNamespaceBindings(ctx context.Context, policyOp abstract.BindingPolicyStore, nsID string) error {
+func SeedNamespaceBindings(ctx context.Context, policyOp abstract.BindingPolicyStore, nsID string, public bool) error {
 	for _, op := range blobOps {
 		opName := "system:blobs:" + nsID + ":" + op.Suffix
-		if err := policyOp.EnsureBinding(ctx, opName, op.RuleKey); err != nil {
-			return fmt.Errorf("register operation %s: %w", opName, err)
+		if err := policyOp.EnsureBinding(ctx, opName, namespaceRuleKey(op, public)); err != nil {
+			return common.SystemErrorFrom(err).
+				WithOperation("SeedNamespaceBindings").
+				WithPath(opName)
 		}
 	}
-	return policyOp.ReloadPolicies(ctx)
+	if err := policyOp.ReloadPolicies(ctx); err != nil {
+		return common.SystemErrorFrom(err).
+			WithOperation("SeedNamespaceBindings").
+			WithPath(nsID)
+	}
+	return nil
+}
+
+// namespaceRuleKey is the policy rule for one per-namespace operation. A
+// public namespace exposes downloads to anonymous callers through the
+// built-in "public" rule; every write and management operation stays root.
+func namespaceRuleKey(op BlobOp, public bool) string {
+	if public && op.Suffix == "download" {
+		return "public"
+	}
+	return op.RuleKey
 }
 
 func RegisterBlobHandlers(registry abstract.Registry, svc blobutil.BlobStore, mgr *staging.Manager, nsID string) error {

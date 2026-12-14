@@ -183,3 +183,21 @@ func TestStagingRejectsOtherPrincipal(t *testing.T) {
 		t.Fatalf("code = %q, want NOT_FOUND (err: %v)", code, err)
 	}
 }
+
+func TestZeroByteResumableUploadRejected(t *testing.T) {
+	ctx := principalCtx("user-1")
+	svc := newStagingStore(t, "ns1")
+
+	h := blobs.NewBeginUploadHandler(svc, svc.Staging())
+	input := `{
+		"arguments": {"ns": "ns1"},
+		"payload": {"key": "empty.bin", "size": 0, "content_type": "text/plain"}
+	}`
+	_, err := h(ctx, testMessage{ctx: ctx, input: testutil.InputDoc(t, dispatch.SchemaFromTypeWithTag[blobs.BlobBeginInput]("input", true), input)})
+	if err == nil {
+		t.Fatal("expected a zero-byte begin to be rejected")
+	}
+	if code := common.SystemErrorFrom(err).Code; code != "ZERO_BYTE_BLOB_INVALID" {
+		t.Fatalf("code = %q, want ZERO_BYTE_BLOB_INVALID (err: %v)", code, err)
+	}
+}

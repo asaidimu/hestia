@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-13T19:22:14.513416003Z",
+  "generatedAt": "2026-12-14T03:34:59.219133985Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -608,9 +608,9 @@
       ],
       "location": {
         "file": "core/system/blobs/staging.go",
-        "startLine": 190,
+        "startLine": 199,
         "startCol": 3,
-        "endLine": 200,
+        "endLine": 209,
         "endCol": 3
       },
       "hash": "823251ba9506f218"
@@ -636,9 +636,9 @@
       ],
       "location": {
         "file": "core/system/blobs/staging.go",
-        "startLine": 202,
+        "startLine": 211,
         "startCol": 3,
-        "endLine": 213,
+        "endLine": 222,
         "endCol": 3
       },
       "hash": "d2c4c6d47fb4812d"
@@ -646,7 +646,7 @@
     "blob-20261029-003": {
       "id": "blob-20261029-003",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "high",
       "tags": [
         "blobs",
@@ -654,7 +654,7 @@
         "http"
       ],
       "title": "Blob downloads are served with only Content-Type, and that type is whatever the uploader declared",
-      "body": "blobResponse now always sends X-Content-Type-Options: nosniff and Accept-Ranges: bytes, and emits 206 + Content-Range for ranged downloads (416 + \"bytes */\u003csize\u003e\" when unsatisfiable). Still missing: Content-Disposition, a CSP sandbox, and type sniffing/allow-listing. The stored type is client-supplied (BlobUploadInput.ContentType / begin content_type) and is never sniffed or allow-listed, and the client's blob(ns, key) hands out same-origin URLs. An uploader with write access can store text/html or image/svg+xml and get script running on the API origin inside a viewer's session (SameSite=Strict limits cross-site use, not same-site navigation). Not exercised; verify.\nAlso missing, for ergonomics: ETag/Last-Modified/Cache-Control and conditional requests. Range support landed with the blob-range-support worktree, so seeking in audio/video is now possible (the server still reads up to the start offset unless the store reader is seekable).\nFix: default to Content-Disposition: attachment unless the type is on an inline allow-list (or a per-namespace setting); derive an ETag from the stored blob. Streaming is covered by #blob-20261029-004.",
+      "body": "blobResponse now always sends X-Content-Type-Options: nosniff and Accept-Ranges: bytes, and emits 206 + Content-Range for ranged downloads (416 + \"bytes */\u003csize\u003e\" when unsatisfiable). Still missing: Content-Disposition, a CSP sandbox, and type sniffing/allow-listing. The stored type is client-supplied (BlobUploadInput.ContentType / begin content_type) and is never sniffed or allow-listed, and the client's blob(ns, key) hands out same-origin URLs. An uploader with write access can store text/html or image/svg+xml and get script running on the API origin inside a viewer's session (SameSite=Strict limits cross-site use, not same-site navigation). Not exercised; verify.\nAlso missing, for ergonomics: ETag/Last-Modified/Cache-Control and conditional requests. Range support landed with the blob-range-support worktree, so seeking in audio/video is now possible (the server still reads up to the start offset unless the store reader is seekable).\nFix: default to Content-Disposition: attachment unless the type is on an inline allow-list (or a per-namespace setting); derive an ETag from the stored blob. Streaming is covered by #blob-20261029-004.\n\nResolved 2026-12-14: core/abstract/blobtype.go owns the transport-neutral\npolicy. Uploads coerce active web types (HTML, SVG, XML, JavaScript) to\napplication/octet-stream and drop invalid declarations, downloads default to\nContent-Disposition: attachment with inline only for a conservative\nallow-list, and every blob response carries CSP sandbox, nosniff,\nAccept-Ranges, ETag (content hash), Last-Modified and Cache-Control. The\ndownload handler evaluates If-None-Match (weak validators compare equal) and\nIf-Modified-Since and answers 304 with no body; the fasthttp and Wails\ntransports both emit the bodyless 304 and share the header policy.\nRegression coverage: core/abstract/blobtype_test.go,\ncore/interface/http/blob_response_test.go, and the conditional-download tests\nin core/system/blobs/blobs_test.go.",
       "authors": [
         "claude"
       ],
@@ -663,12 +663,12 @@
       ],
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 557,
+        "startLine": 558,
         "startCol": 3,
-        "endLine": 565,
+        "endLine": 580,
         "endCol": 3
       },
-      "hash": "e439e5fba03fedeb"
+      "hash": "bc98c04b2528ac02"
     },
     "blob-20261029-004": {
       "id": "blob-20261029-004",
@@ -690,9 +690,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 273,
+        "startLine": 398,
         "startCol": 3,
-        "endLine": 287,
+        "endLine": 412,
         "endCol": 3
       },
       "hash": "bc59cba49af2153b"
@@ -700,14 +700,14 @@
     "blob-20261029-005": {
       "id": "blob-20261029-005",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "blobs",
         "ergonomics"
       ],
       "title": "Empty (zero-byte) blobs cannot be stored",
-      "body": "NewUploadBlobHandler rejects len(payload) == 0 (\"request body is required\") and NewBeginUploadHandler rejects size \u003c= 0, so neither path accepts an empty file (placeholders, .gitkeep, empty exports). The TS client sends every file at or below its 16 MiB threshold, including 0 bytes, down the direct path, so the caller just receives VALIDATION_ERROR.\nFix: accept empty bodies on the direct path (a missing body and an empty one are different things), or document the limit and fail early in the client. Related client behaviour: #blob-20261029-018.",
+      "body": "NewUploadBlobHandler rejects len(payload) == 0 (\"request body is required\") and NewBeginUploadHandler rejects size \u003c= 0, so neither path accepts an empty file (placeholders, .gitkeep, empty exports). The TS client sends every file at or below its 16 MiB threshold, including 0 bytes, down the direct path, so the caller just receives VALIDATION_ERROR.\nFix: accept empty bodies on the direct path (a missing body and an empty one are different things), or document the limit and fail early in the client. Related client behaviour: #blob-20261029-018.\n\nResolved 2026-12-14 by taking the second option: the blobs v1.3.6 volume\nwriter refuses a blob with no chunks (\"refusing to store empty blob\"), so\naccepting an empty file would need an engine change. The direct handler now\nrejects an empty buffered payload and a zero-length BlobSource, begin\nrejects size \u003c= 0, and both answer the stable ZERO_BYTE_BLOB_INVALID code.\nThe TS client throws the same code from upload(), createUpload() and\nbeginUpload() before dispatching. Covered by the upload tests in\nblobs_test.go, TestZeroByteResumableUploadRejected, and the client\n\"zero-byte uploads\" suite; documented in docs/guide/blobs.md.",
       "authors": [
         "claude"
       ],
@@ -716,24 +716,24 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 209,
+        "startLine": 308,
         "startCol": 3,
-        "endLine": 216,
+        "endLine": 326,
         "endCol": 3
       },
-      "hash": "366bc5ec5deb35d0"
+      "hash": "677c3c555253f4e7"
     },
     "blob-20261029-006": {
       "id": "blob-20261029-006",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "blobs",
         "correctness"
       ],
       "title": "overwrite=false is check-then-put, so concurrent uploads to one key silently overwrite each other",
-      "body": "ensureKeyWritable does Head, and the caller then does Put/PutCustom. Two requests that both see NOT_FOUND both succeed, the later one wins and neither receives ALREADY_EXISTS. The same applies at begin and again at complete (the repeated check narrows nothing). The contract \"overwrite=false never replaces an existing blob\" is therefore advisory under concurrency. Not exercised.\nFix: an atomic put-if-absent (or a per-key lock) in the store / blobs library. Complete-time behaviour is in #blob-20261029-002.",
+      "body": "ensureKeyWritable does Head, and the caller then does Put/PutCustom. Two requests that both see NOT_FOUND both succeed, the later one wins and neither receives ALREADY_EXISTS. The same applies at begin and again at complete (the repeated check narrows nothing). The contract \"overwrite=false never replaces an existing blob\" is therefore advisory under concurrency. Not exercised.\nFix: an atomic put-if-absent (or a per-key lock) in the store / blobs library. Complete-time behaviour is in #blob-20261029-002.\n\nResolved 2026-12-14: store/locks.go adds a striped per-(namespace,key) lock\nand store.Service.PutIfAbsent holds it across Head+Put, returning the new\nKeyAlreadyExistsError (mapped to ALREADY_EXISTS) to losers. The direct\nupload path and complete-time write use PutIfAbsent when overwrite is false;\nbegin keeps the cheap advisory Head for early failure. Covered by\nTestPutIfAbsentHasOneWinner and the upload/complete tests in\ncore/system/blobs.",
       "authors": [
         "claude"
       ],
@@ -742,12 +742,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 639,
+        "startLine": 827,
         "startCol": 3,
-        "endLine": 646,
+        "endLine": 843,
         "endCol": 3
       },
-      "hash": "5116ec0bad574645"
+      "hash": "f5a028a067c855d7"
     },
     "blob-20261029-007": {
       "id": "blob-20261029-007",
@@ -769,9 +769,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 156,
+        "startLine": 255,
         "startCol": 3,
-        "endLine": 163,
+        "endLine": 262,
         "endCol": 3
       },
       "hash": "60b365de54b910eb"
@@ -796,9 +796,9 @@
       ],
       "location": {
         "file": "core/system/blobs/model/inputs.go",
-        "startLine": 47,
+        "startLine": 57,
         "startCol": 3,
-        "endLine": 54,
+        "endLine": 64,
         "endCol": 3
       },
       "hash": "fe08bffd4f488708"
@@ -806,14 +806,14 @@
     "blob-20261029-009": {
       "id": "blob-20261029-009",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "blobs",
         "api"
       ],
       "title": "Namespace public flag lives in-band in custom, can be overridden by callers, and nothing enforces it",
-      "body": "CreateNamespace writes custom[\"public\"] = \"true\" and then copies the caller's custom map over it, so custom: {public: \"false\"} silently wins, and GetNamespace/ListNamespaces strip the key on read so a caller's own \"public\" key disappears. The flag is read back only for display: no code in core/ consults NamespaceView.Public to allow unauthenticated reads (grep found no other consumer), so \"public\" has no effect on access. The TS client does not expose it at all (#blob-20261029-026).\nAlso missing: system:blobs:namespace:get and :update routes. GetNamespace exists but is used only by the dispatcher hydrator, so clients list every namespace to read one and cannot change display_name, custom or public after creation (#feat-ns-metadata).\nFix: remove the flag, or give it a real field plus enforcement, and reject custom keys that collide with reserved ones.",
+      "body": "CreateNamespace writes custom[\"public\"] = \"true\" and then copies the caller's custom map over it, so custom: {public: \"false\"} silently wins, and GetNamespace/ListNamespaces strip the key on read so a caller's own \"public\" key disappears. The flag is read back only for display: no code in core/ consults NamespaceView.Public to allow unauthenticated reads (grep found no other consumer), so \"public\" has no effect on access. The TS client does not expose it at all (#blob-20261029-026).\nAlso missing: system:blobs:namespace:get and :update routes. GetNamespace exists but is used only by the dispatcher hydrator, so clients list every namespace to read one and cannot change display_name, custom or public after creation (#feat-ns-metadata).\nFix: remove the flag, or give it a real field plus enforcement, and reject custom keys that collide with reserved ones.\n\nResolved 2026-12-14: the flag is persisted as _hestia_public, a reserved\nkey callers cannot supply (all _hestia_* keys and the legacy bare \"public\"\nkey are rejected on create and stripped on read). Reads still recognise the\nlegacy custom[\"public\"] value. Enforcement is by policy binding:\nSeedNamespaceBindings seeds the per-namespace download operation with the\nbuilt-in \"public\" rule when Public is true, while every write/management\noperation stays root. Covered by TestNamespacePublicFlagIsOutOfBand,\nTestNamespaceReadsLegacyPublicKey,\nTestCreateNamespaceRejectsReservedCustomKeys and\nTestCreateNamespaceSeedsPublicDownloadOnly.",
       "authors": [
         "claude"
       ],
@@ -823,24 +823,24 @@
       ],
       "location": {
         "file": "core/system/blobs/store/service.go",
-        "startLine": 114,
+        "startLine": 116,
         "startCol": 3,
-        "endLine": 123,
+        "endLine": 137,
         "endCol": 3
       },
-      "hash": "05468035cf84050d"
+      "hash": "611a0437576e0657"
     },
     "blob-20261029-010": {
       "id": "blob-20261029-010",
       "category": "todo",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "blobs",
         "robustness"
       ],
       "title": "Namespace creation is not atomic and its id is barely validated",
-      "body": "The steps are svc.CreateNamespace, SeedNamespaceBindings, RegisterBlobHandlers, with no rollback. A failure after the first leaves a namespace that exists but has no bindings or handlers, and retrying create then fails because it already exists, so it needs manual cleanup.\nThe id falls back to display_name when ns is empty and the only check is non-empty: spaces, ':' and '/' are accepted, and the ids \"blob\" or \"namespace\" produce per-namespace operation names (system:blobs:blob:*, system:blobs:namespace:list|stats|verify|delete) that collide with the static generic routes. Whether the blobs library itself rejects such ids was not verified.\nFix: validate ids (lowercase slug plus reserved words), drop the display_name fallback, and compensate (delete the namespace) on later failure. Deletion has the mirror problem: #blob-20261029-011.",
+      "body": "The steps are svc.CreateNamespace, SeedNamespaceBindings, RegisterBlobHandlers, with no rollback. A failure after the first leaves a namespace that exists but has no bindings or handlers, and retrying create then fails because it already exists, so it needs manual cleanup.\nThe id falls back to display_name when ns is empty and the only check is non-empty: spaces, ':' and '/' are accepted, and the ids \"blob\" or \"namespace\" produce per-namespace operation names (system:blobs:blob:*, system:blobs:namespace:list|stats|verify|delete) that collide with the static generic routes. Whether the blobs library itself rejects such ids was not verified.\nFix: validate ids (lowercase slug plus reserved words), drop the display_name fallback, and compensate (delete the namespace) on later failure. Deletion has the mirror problem: #blob-20261029-011.\n\nResolved 2026-12-14: arguments.ns is required (no display_name fallback),\nvalidated with object.ValidateNamespaceID, and the route-colliding ids\n\"blob\" and \"namespace\" are reserved. A failure after CreateNamespace\nunregisters handlers, deletes the namespace bindings, reloads policies and\ndeletes the namespace (all best-effort) before returning the classified\nerror, so a retry starts clean. Covered by TestCreateNamespaceValidatesID,\nTestCreateNamespaceRollsBackOnFailure and\nTestCreateNamespaceSeedsPublicDownloadOnly.",
       "authors": [
         "claude"
       ],
@@ -849,24 +849,24 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 63,
+        "startLine": 65,
         "startCol": 3,
-        "endLine": 71,
+        "endLine": 83,
         "endCol": 3
       },
-      "hash": "f66e9c1aebfc36a6"
+      "hash": "ba9fb0152f38623a"
     },
     "blob-20261029-011": {
       "id": "blob-20261029-011",
       "category": "todo",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "blobs",
         "robustness"
       ],
       "title": "Namespace deletion destroys blobs without confirmation and can half-complete",
-      "body": "Order is UnregisterBlobHandlers, delete each binding (returning on the first failure), ReloadPolicies, then svc.DeleteNamespace. A failure after the first step leaves a namespace that still holds data but has no handlers or bindings, and a namespace containing blobs is deleted outright: no emptiness check, no force or confirm flag, no soft delete.\nProposal: make each step idempotent so a retry converges, and require force=true for a non-empty namespace. Creation has the mirror problem: #blob-20261029-010.",
+      "body": "Order is UnregisterBlobHandlers, delete each binding (returning on the first failure), ReloadPolicies, then svc.DeleteNamespace. A failure after the first step leaves a namespace that still holds data but has no handlers or bindings, and a namespace containing blobs is deleted outright: no emptiness check, no force or confirm flag, no soft delete.\nProposal: make each step idempotent so a retry converges, and require force=true for a non-empty namespace. Creation has the mirror problem: #blob-20261029-010.\n\nResolved 2026-12-14: delete takes a force modifier. A non-empty namespace\nfails with NAMESPACE_NOT_EMPTY (HTTP 409) unless force=true. Every step is\nretry-safe: missing handlers/bindings are tolerated (NOT_FOUND or a\n*_NOT_FOUND code), the store treats an already-gone namespace as success,\nand cleanup continues through reload and namespace delete so a retry\nconverges. Covered by the delete tests in blobs_test.go.",
       "authors": [
         "claude"
       ],
@@ -875,17 +875,17 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 113,
+        "startLine": 165,
         "startCol": 3,
-        "endLine": 120,
+        "endLine": 180,
         "endCol": 3
       },
-      "hash": "23c50a3025a5e7a3"
+      "hash": "9fecd9b7009a453c"
     },
     "blob-20261029-012": {
       "id": "blob-20261029-012",
       "category": "todo",
-      "status": "open",
+      "status": "resolved",
       "priority": "medium",
       "tags": [
         "blobs",
@@ -893,7 +893,7 @@
         "ergonomics"
       ],
       "title": "Inconsistent error model across blob operations",
-      "body": "mapBlobError covers head, upload, download, update, delete, rename, stats, verify and compact, but list, namespace create/delete and begin wrap with fmt.Errorf (untyped, surfaced as an internal error), and the NamespacedDispatcher hydrator does the same for an unknown namespace. A mistyped namespace is therefore not NOT_FOUND, and the client's read(), which returns undefined only on code NOT_FOUND, throws instead.\nSimilar failures use different codes: VALIDATION_ERROR for bad parameters, INVALID_REQUEST for staging size/checksum/alignment problems. Some responses are ad hoc: rename answers {message: \"renamed\"} and verify {message: \"ok\"} with no declared output schema, so clients discard them, and verify offers no per-blob report (a CORRUPTION error is the only detail).\nFix: one mapper for blobs, staging and the hydrator, a short code table in docs/guide/blobs.md, and structured outputs (rename returns the BlobMeta, verify returns a report). Client side: #blob-20261029-025.",
+      "body": "mapBlobError covers head, upload, download, update, delete, rename, stats, verify and compact, but list, namespace create/delete and begin wrap with fmt.Errorf (untyped, surfaced as an internal error), and the NamespacedDispatcher hydrator does the same for an unknown namespace. A mistyped namespace is therefore not NOT_FOUND, and the client's read(), which returns undefined only on code NOT_FOUND, throws instead.\nSimilar failures use different codes: VALIDATION_ERROR for bad parameters, INVALID_REQUEST for staging size/checksum/alignment problems. Some responses are ad hoc: rename answers {message: \"renamed\"} and verify {message: \"ok\"} with no declared output schema, so clients discard them, and verify offers no per-blob report (a CORRUPTION error is the only detail).\nFix: one mapper for blobs, staging and the hydrator, a short code table in docs/guide/blobs.md, and structured outputs (rename returns the BlobMeta, verify returns a report). Client side: #blob-20261029-025.\n\nResolved 2026-12-14: store/errors.go MapError is the single mapper (blobs\nerrors, staging errors, KeyAlreadyExistsError, preserved SystemErrors) and\nis used by every handler, the staging manager and the hydrator; an unknown\nnamespace is NOT_FOUND with operation ResolveBlobNamespace. Rename returns\nthe new BlobMeta (with an overwrite modifier) and verify returns a\nNamespaceVerifyDocument {namespace_id, ok, message}; both are declared in\nregistrations and the TS client. BlobMeta gained a content-hash ETag. The\ncode table is in docs/guide/blobs.md and the transport maps\nNAMESPACE_NOT_EMPTY to 409 and QUOTA_EXCEEDED to 413. Covered by\nstore/errors_test.go, the rename/verify tests, and the hydrator tests in\nstore/dispatcher_test.go.",
       "authors": [
         "claude"
       ],
@@ -902,12 +902,12 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 686,
+        "startLine": 884,
         "startCol": 3,
-        "endLine": 694,
+        "endLine": 905,
         "endCol": 3
       },
-      "hash": "50c7b23a7d7f26a9"
+      "hash": "ae4eb854a519ab45"
     },
     "blob-20261029-013": {
       "id": "blob-20261029-013",
@@ -925,9 +925,9 @@
       ],
       "location": {
         "file": "core/system/blobs/handler.go",
-        "startLine": 712,
+        "startLine": 911,
         "startCol": 3,
-        "endLine": 718,
+        "endLine": 917,
         "endCol": 3
       },
       "hash": "5ee8902532b2a667"
@@ -951,9 +951,9 @@
       ],
       "location": {
         "file": "core/system/blobs/service.go",
-        "startLine": 335,
+        "startLine": 337,
         "startCol": 3,
-        "endLine": 342,
+        "endLine": 344,
         "endCol": 3
       },
       "hash": "81af617a03b82eb0"
@@ -1006,9 +1006,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 917,
+        "startLine": 931,
         "startCol": 3,
-        "endLine": 926,
+        "endLine": 940,
         "endCol": 3
       },
       "hash": "52afcd6c462d661b"
@@ -1033,9 +1033,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 899,
+        "startLine": 913,
         "startCol": 3,
-        "endLine": 906,
+        "endLine": 920,
         "endCol": 3
       },
       "hash": "128a7f4d43d71714"
@@ -1061,9 +1061,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1524,
+        "startLine": 1552,
         "startCol": 3,
-        "endLine": 1532,
+        "endLine": 1560,
         "endCol": 3
       },
       "hash": "e33bc2ca6c553861"
@@ -1088,9 +1088,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1242,
+        "startLine": 1267,
         "startCol": 3,
-        "endLine": 1249,
+        "endLine": 1274,
         "endCol": 3
       },
       "hash": "6ac0c6f4b6c3b075"
@@ -1115,9 +1115,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 551,
+        "startLine": 565,
         "startCol": 3,
-        "endLine": 558,
+        "endLine": 572,
         "endCol": 3
       },
       "hash": "d2d4cd375c65e35e"
@@ -1143,9 +1143,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1125,
+        "startLine": 1139,
         "startCol": 3,
-        "endLine": 1133,
+        "endLine": 1147,
         "endCol": 3
       },
       "hash": "b908c62dd5e6973a"
@@ -1169,9 +1169,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1173,
+        "startLine": 1187,
         "startCol": 3,
-        "endLine": 1180,
+        "endLine": 1194,
         "endCol": 3
       },
       "hash": "c0e661fa3328a35b"
@@ -1196,9 +1196,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1757,
+        "startLine": 1786,
         "startCol": 3,
-        "endLine": 1764,
+        "endLine": 1793,
         "endCol": 3
       },
       "hash": "ec3d96755ac3ceea"
@@ -1220,9 +1220,9 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1089,
+        "startLine": 1103,
         "startCol": 3,
-        "endLine": 1095,
+        "endLine": 1109,
         "endCol": 3
       },
       "hash": "262e813fffd0027c"
@@ -1238,7 +1238,7 @@
         "ergonomics"
       ],
       "title": "delete, rename, verify and namespace calls return nothing useful",
-      "body": "delete() is Head + Delete on the server, so deleting an absent key fails with NOT_FOUND (not idempotent) and costs two lookups. rename() returns void although the server knows the new key, has no overwrite control, and answers {message} (#blob-20261029-012). verify() returns void. createNamespace() cannot send public (#blob-20261029-009) and deleteNamespace() has no force flag.\nFix: idempotent delete (or an ignoreMissing option), rename returning the BlobDocument, verify returning a report.",
+      "body": "delete() is still Head + Delete on the server, so deleting an absent key fails with NOT_FOUND (not idempotent) and costs two lookups. rename(), verify(), createNamespace(public) and deleteNamespace(force) were wired to the structured server responses in 2026-12-14 (#blob-20261029-012/#009); only idempotent delete remains here.\nFix: idempotent delete (or an ignoreMissing option).",
       "authors": [
         "claude"
       ],
@@ -1248,12 +1248,12 @@
       ],
       "location": {
         "file": "client/packages/core/system/blobs/store.ts",
-        "startLine": 1193,
+        "startLine": 1207,
         "startCol": 3,
-        "endLine": 1201,
+        "endLine": 1215,
         "endCol": 3
       },
-      "hash": "e7d4ab80d2239c42"
+      "hash": "c12ca96cdd885923"
     },
     "blob-20261029-026": {
       "id": "blob-20261029-026",
@@ -1413,9 +1413,9 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 631,
+        "startLine": 634,
         "startCol": 3,
-        "endLine": 646,
+        "endLine": 649,
         "endCol": 3
       },
       "hash": "87263095e388dc00"
@@ -1440,9 +1440,9 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 730,
+        "startLine": 733,
         "startCol": 3,
-        "endLine": 743,
+        "endLine": 746,
         "endCol": 3
       },
       "hash": "3ce95efba285537e"
@@ -1549,9 +1549,9 @@
       ],
       "location": {
         "file": "core/interface/http/transport_fasthttp.go",
-        "startLine": 610,
+        "startLine": 613,
         "startCol": 3,
-        "endLine": 629,
+        "endLine": 632,
         "endCol": 3
       },
       "hash": "4b7fbf4336fe3d55"
@@ -1565,9 +1565,9 @@
       "body": "BlobNamespaceInfo currently only carries ID, DisplayName, and Public.\nUsers want to attach custom key-value metadata to namespaces (e.g. description,\nowner, environment tags, retention policy) similar to how BlobMeta.Custom works\non individual blobs.\n\nOptions: (1) add Custom map[string]string to BlobNamespaceInfo + persist in\nhestia's layer since the blobs library doesn't support it, (2) store namespace\nmetadata in a dedicated collection keyed by namespace ID, (3) extend NamespaceOptions\nwith a Custom field and persist alongside namespace creation.",
       "location": {
         "file": "core/system/blobs/store/types.go",
-        "startLine": 44,
+        "startLine": 59,
         "startCol": 3,
-        "endLine": 55,
+        "endLine": 70,
         "endCol": 3
       },
       "hash": "99345eb10871c5dc"
@@ -1616,9 +1616,9 @@
       "body": "Resolved (S-10, security batch 1; S-19, security batch 2): streamChannel\nselects on the request context while draining the source channel and while\nforwarding to the response stream, so on client disconnect the producer\nreturns instead of blocking forever on a full buffer. S-19 additionally\nverified fasthttp's RequestCtx.Done() never fires on client disconnect\n(server-shutdown only) and moved SSE teardown to managedStream, whose\nwriter-owned done channel releases the producer on flush error or stream\nend — the transport, not the request context, owns stream shutdown.\n\nstreamChannel (line 171) creates a channel with buffer size 64. If the\nconsumer stops reading (e.g., client disconnects), the producer goroutine\nblocks indefinitely, causing a goroutine leak.\n\nFor IoT/HFT:\n- IoT devices may disconnect frequently\n- HFT systems need clean resource management\n- Goroutine leaks accumulate over time\n\nResolution:\n1. Use a select with context cancellation when sending\n2. Add a timeout or context to the producer goroutine\n3. Consider using a bounded buffer with overflow handling\n4. Monitor goroutine count for leak detection\nmanagedStream pairs the SSE body channel with a done channel that the\nfasthttp response writer owns. The producer cannot rely on the request\ncontext alone: fasthttp's RequestCtx.Done() returns the server-shutdown\nchannel (server.go: ctx.s.done) and never fires on client disconnect —\nwithout the writer-owned done channel, every aborted SSE request leaked\nthe producer goroutine and its upstream subscription until server\nshutdown (S-19).",
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 448,
+        "startLine": 449,
         "startCol": 3,
-        "endLine": 481,
+        "endLine": 482,
         "endCol": 3
       },
       "hash": "8a3de110cd72163f"
@@ -1854,9 +1854,9 @@
       ],
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 686,
+        "startLine": 702,
         "startCol": 3,
-        "endLine": 700,
+        "endLine": 716,
         "endCol": 3
       },
       "hash": "f3fba472476a2829"
@@ -2288,9 +2288,9 @@
       "assignee": "opencode",
       "location": {
         "file": "core/system/blobs/service.go",
-        "startLine": 344,
+        "startLine": 346,
         "startCol": 3,
-        "endLine": 354,
+        "endLine": 356,
         "endCol": 3
       },
       "hash": "38cd7bd290e1f527"
@@ -2818,7 +2818,7 @@
       "hash": "caeb4c48011e740e"
     },
     "client/packages/core/system/blobs/blobs.test.ts": {
-      "hash": "da6a4c7200018b16"
+      "hash": "2ddf04f508d33f12"
     },
     "client/packages/core/system/blobs/compaction.test.ts": {
       "hash": "3e682f2fb642d6c6"
@@ -2827,7 +2827,7 @@
       "hash": "433c9052aa4908aa"
     },
     "client/packages/core/system/blobs/store.ts": {
-      "hash": "ba674d96a2678ab7",
+      "hash": "e35cefefeabbe1dd",
       "noteIds": [
         "blob-20261029-016",
         "blob-20261029-017",
@@ -2842,7 +2842,7 @@
       ]
     },
     "client/packages/core/system/blobs/types.ts": {
-      "hash": "81b3161d821ddce7",
+      "hash": "7803e9ef2e7d2abc",
       "noteIds": [
         "blob-20261029-026"
       ]
@@ -3306,10 +3306,16 @@
       "hash": "6979adc67f93a523"
     },
     "core/abstract/blob.go": {
-      "hash": "3d004307999458d7"
+      "hash": "01604c98cfd6403a"
     },
     "core/abstract/blobsource.go": {
       "hash": "098372ba0956c6b8"
+    },
+    "core/abstract/blobtype.go": {
+      "hash": "937ef8b651b980ce"
+    },
+    "core/abstract/blobtype_test.go": {
+      "hash": "dbaccf750aa6b96e"
     },
     "core/abstract/claims.go": {
       "hash": "283e8b140c593d70"
@@ -3385,6 +3391,9 @@
     "core/interface/http/access_log.go": {
       "hash": "36823746aa140df5"
     },
+    "core/interface/http/blob_response_test.go": {
+      "hash": "99bfdb893b33ba10"
+    },
     "core/interface/http/config.go": {
       "hash": "2a53758784654fbc"
     },
@@ -3424,7 +3433,7 @@
       ]
     },
     "core/interface/http/register.go": {
-      "hash": "b40322c534348eb4",
+      "hash": "94b4d21c9b70be55",
       "noteIds": [
         "blob-20261029-003",
         "mem-20260821-003",
@@ -3453,7 +3462,7 @@
       "hash": "1ec0f70a01ba67a1"
     },
     "core/interface/http/transport_fasthttp.go": {
-      "hash": "fe0f7d20e71b738a",
+      "hash": "ca781eec21189e09",
       "noteIds": [
         "err-20261103-1",
         "err-20261103-2",
@@ -4039,13 +4048,13 @@
       "hash": "bb43fe1ce7b05b3f"
     },
     "core/system/blobs/blobs_test.go": {
-      "hash": "88d74dd4becdd585"
+      "hash": "24fc39cceb885d1f"
     },
     "core/system/blobs/compact_all_test.go": {
       "hash": "bedee300c75a2848"
     },
     "core/system/blobs/handler.go": {
-      "hash": "304dcf19754fb8ad",
+      "hash": "b7b0027d3905a4aa",
       "noteIds": [
         "blob-20261029-004",
         "blob-20261029-005",
@@ -4059,38 +4068,38 @@
       ]
     },
     "core/system/blobs/inputs.go": {
-      "hash": "ea74d316e7f9d047"
+      "hash": "97ad06e73cab57da"
     },
     "core/system/blobs/model/inputs.go": {
-      "hash": "48e0eb7c379e2e31",
+      "hash": "8611ba340f54c1bf",
       "noteIds": [
         "blob-20261029-008"
       ]
     },
     "core/system/blobs/model/outputs.go": {
-      "hash": "4bc75a34c4c7853a"
+      "hash": "9eb11cc29fcfd9b2"
     },
     "core/system/blobs/outputs.go": {
-      "hash": "6135fa80627181a2"
+      "hash": "9c48801f4828b534"
     },
     "core/system/blobs/policies.go": {
       "hash": "f75af0d5ace172a1"
     },
     "core/system/blobs/registrations.go": {
-      "hash": "718c900a81699abb"
+      "hash": "e60601a9cfa63017"
     },
     "core/system/blobs/sanitization.go": {
       "hash": "569497ce08f2cd73"
     },
     "core/system/blobs/service.go": {
-      "hash": "82be6bee017c35a3",
+      "hash": "70b694a6d28a5b20",
       "noteIds": [
         "blob-20261029-014",
         "storage-leak-blobs-never-compact-ad27adbb"
       ]
     },
     "core/system/blobs/staging.go": {
-      "hash": "c36c712b4af4b40f",
+      "hash": "197008bca3b28b01",
       "noteIds": [
         "blob-20261029-001",
         "blob-20261029-002",
@@ -4098,25 +4107,40 @@
       ]
     },
     "core/system/blobs/staging_bindings_test.go": {
-      "hash": "a1166d090e927926"
+      "hash": "9deee65fe7c0af0b"
     },
     "core/system/blobs/store/bindings.go": {
       "hash": "50ab3a2fc802a0fb"
     },
     "core/system/blobs/store/dispatcher.go": {
-      "hash": "84f96a5849768888"
+      "hash": "d4a3d75d4d41c94c"
+    },
+    "core/system/blobs/store/dispatcher_test.go": {
+      "hash": "33403c1ebb2f56d8"
+    },
+    "core/system/blobs/store/errors.go": {
+      "hash": "233ae0bdfb9fb468"
+    },
+    "core/system/blobs/store/errors_test.go": {
+      "hash": "f81d0b122fd43901"
+    },
+    "core/system/blobs/store/locks.go": {
+      "hash": "bf93594de4585537"
+    },
+    "core/system/blobs/store/locks_test.go": {
+      "hash": "5ba2f765016e29e2"
     },
     "core/system/blobs/store/service.go": {
-      "hash": "a5e1ef14f9f68d4d",
+      "hash": "ed14fbae2b1198b7",
       "noteIds": [
         "blob-20261029-009"
       ]
     },
     "core/system/blobs/store/service_test.go": {
-      "hash": "bbef7a7ba4258a7e"
+      "hash": "c0872d15fe7c5e1d"
     },
     "core/system/blobs/store/types.go": {
-      "hash": "2579e4f841b0fd71",
+      "hash": "010e3e83d940fb6d",
       "noteIds": [
         "feat-ns-metadata"
       ]
@@ -4222,7 +4246,7 @@
       "hash": "9bc1d3921e9224ac"
     },
     "core/system/module.go": {
-      "hash": "4e779e6f6230f81a",
+      "hash": "1fe694d07d7635f3",
       "noteIds": [
         "blob-20261212-001"
       ]
@@ -4936,7 +4960,7 @@
       "hash": "3c9851695ee76087"
     },
     "utils/wails/dispatch.go": {
-      "hash": "8d61452ba879fd60",
+      "hash": "25ed34df393880b2",
       "noteIds": [
         "review2-20260821-002",
         "wails-dispatch-domain-errors-20261208-001"

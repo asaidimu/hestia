@@ -2,8 +2,9 @@ package store
 
 import (
 	"context"
-	"fmt"
 	"strings"
+
+	"github.com/asaidimu/go-anansi/v8/core/common"
 
 	"github.com/asaidimu/hestia/core/abstract"
 	"github.com/asaidimu/hestia/core/runtime"
@@ -34,13 +35,18 @@ func blobHydrator(svc BlobStore) func(abstract.Message) (abstract.Message, error
 	return func(msg abstract.Message) (abstract.Message, error) {
 		nsID, _ := msg.Input().GetOr("arguments.ns", "").(string)
 		if nsID == "" {
-			return nil, fmt.Errorf("blob hydrator: missing namespace id in message %q", msg.Name())
+			return nil, runtime.ErrValidation.
+				WithMessagef("blob hydrator: message %q is missing arguments.ns", msg.Name())
 		}
 
-		// Verify namespace exists
+		// Verify namespace exists. A mistyped namespace is NOT_FOUND, not an
+		// internal error, so clients can treat it like any other missing
+		// resource.
 		sysCtx := runtimecontext.SystemContext(context.Background())
 		if _, err := svc.GetNamespace(sysCtx, nsID); err != nil {
-			return nil, fmt.Errorf("blob hydrator: fetch namespace %q: %w", nsID, err)
+			return nil, common.SystemErrorFrom(MapError(err)).
+				WithOperation("ResolveBlobNamespace").
+				WithPath(nsID)
 		}
 
 		// Rewrite system:blobs:blob:{action} → system:blobs:{ns}:{action}

@@ -14,6 +14,21 @@ type BlobMeta struct {
 	CreatedAt   time.Time         `json:"created_at"`
 	UpdatedAt   time.Time         `json:"updated_at,omitempty"`
 	Custom      map[string]string `json:"custom,omitempty"`
+	// ETag is the content-addressed blob id without its "sha256:" prefix.
+	// Transports quote it as a strong validator.
+	ETag string `json:"etag,omitempty"`
+}
+
+// KeyAlreadyExistsError reports a put-if-absent that lost a race for an
+// already-occupied key. It is distinct from the blobs library's namespace
+// AlreadyExistsError so callers get an accurate message.
+type KeyAlreadyExistsError struct {
+	NamespaceID string
+	Key         string
+}
+
+func (e *KeyAlreadyExistsError) Error() string {
+	return "blob key " + e.Key + " already exists in namespace " + e.NamespaceID
 }
 
 type NamespaceOption func(*NamespaceOptions)
@@ -82,6 +97,9 @@ type CompactResult struct {
 type BlobNamespace interface {
 	Put(ctx context.Context, key, contentType string, reader io.Reader) (*BlobMeta, error)
 	PutCustom(ctx context.Context, key, contentType string, reader io.Reader, custom map[string]string) (*BlobMeta, error)
+	// PutIfAbsent performs an atomic Head+Put under a per-key lock: it writes
+	// only when key is absent and returns *KeyAlreadyExistsError otherwise.
+	PutIfAbsent(ctx context.Context, key, contentType string, reader io.Reader, custom map[string]string) (*BlobMeta, error)
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Head(ctx context.Context, key string) (*BlobMeta, error)
 	UpdateMetadata(ctx context.Context, key string, custom map[string]string) (*BlobMeta, error)

@@ -48,10 +48,10 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Intent:      abstract.Delete,
 			Enabled:     true,
 			Input: abstract.Input{
-				Schema:          dispatch.SchemaFromTypeWithTag[model.NsInput]("input"),
+				Schema:          dispatch.SchemaFromTypeWithTag[model.NsDeleteInput]("input"),
 				ResourceIDField: "ns",
 			},
-			Handler: dispatch.Handle[model.NsInput](s.DeleteNamespace),
+			Handler: dispatch.Handle[model.NsDeleteInput](s.DeleteNamespace),
 		},
 		{
 			Name:        "system:blobs:blob:list",
@@ -191,6 +191,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 				ResourceIDField: "key",
 				CatchAll:        "key",
 			},
+			Output:  dispatch.SchemaFromType[model.BlobMetaOutput](),
 			Handler: dispatch.Handle[model.BlobRenameInput](s.RenameBlob),
 		},
 		{
@@ -212,6 +213,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NsInput]("input"),
 			},
+			Output:  dispatch.SchemaFromType[model.NamespaceVerifyOutput](),
 			Handler: dispatch.Handle[model.NsInput](s.VerifyNamespace),
 		},
 		{

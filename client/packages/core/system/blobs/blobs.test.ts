@@ -1023,6 +1023,29 @@ describe("sha256Hex (secure context + insecure fallback)", () => {
   })
 })
 
+describe("zero-byte uploads", () => {
+  function client(): HestiaBlobClient {
+    return new HestiaBlobClient({ dispatch: vi.fn(), routeUrl: vi.fn() } as any, "/api")
+  }
+
+  it("rejects upload() before dispatching", async () => {
+    const transport = { dispatch: vi.fn(), routeUrl: vi.fn() }
+    const ns = new HestiaBlobClient(transport as any, "/api").namespace("test")
+    const file = new File([], "empty.txt", { type: "text/plain" })
+    await expect(ns.upload(file, { key: "empty.txt" })).rejects.toMatchObject({
+      code: "ZERO_BYTE_BLOB_INVALID",
+    })
+    expect(transport.dispatch).not.toHaveBeenCalled()
+  })
+
+  it("rejects createUpload() synchronously", () => {
+    const file = new File([], "empty.txt", { type: "text/plain" })
+    expect(() => client().namespace("test").createUpload(file)).toThrowError(
+      /zero-byte blobs/,
+    )
+  })
+})
+
 describe("structural blob source", () => {
   function stubTransport(): any {
     return { dispatch: vi.fn(), routeUrl: vi.fn() }

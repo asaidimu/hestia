@@ -73,6 +73,14 @@ transport (`#perf-20261129-002`/`-003`), and two browser tabs no longer
 deauthenticate each other on a sliding-refresh rotation (`#worb9o`) — see
 [`done/high-priority-perf-fixes.md`](done/high-priority-perf-fixes.md).
 
+The **blob hardening batch** is complete — seven devnotes covering download
+response hardening (`#blob-20261029-003`), stable zero-byte rejection (`-005`),
+atomic `overwrite=false` (`-006`), the namespace public flag (`-009`),
+namespace create/delete robustness (`-010`/`-011`), and the blob error contract
+(`-012`). All are resolved in source and documented in
+[`../docs/guide/blobs.md`](../docs/guide/blobs.md) — see
+[`done/blob-hardening.md`](done/blob-hardening.md).
+
 The **secure workflow runtime** refactor spec was validated against the codebase
 and Hermes v1.3.0 on 2026-11-13 and adopted as
 [`active/secure-workflow-runtime.md`](active/secure-workflow-runtime.md). The
@@ -120,6 +128,7 @@ startup recovery) is next.
 
 | File | Summary |
 |---|---|
+| [`done/blob-hardening.md`](done/blob-hardening.md) | Seven-note blob hardening batch: attachment-by-default downloads with CSP/validators/conditional GETs, stable zero-byte rejection, atomic put-if-absent, reserved namespace public flag with policy enforcement, validated/compensated create, retry-safe force delete, and one instance-wide error mapper with structured rename/verify outputs. |
 | [`done/blob-namespace-compaction-schedule.md`](done/blob-namespace-compaction-schedule.md) | Protected nightly (03:00) `system:blobs:namespace:compact:all` job that compacts namespaces with dead chunks and reports aggregated freed bytes. |
 | [`done/codegen-automatic.md`](done/codegen-automatic.md) | Run `cmd/gen-routes` via a `//go:generate` directive, a `make generate` target wired into `build`/`test`/`test-server`, and `go generate ./...` in CI; regenerated the stale route table. |
 | [`done/ci-wails-v3-deps.md`](done/ci-wails-v3-deps.md) | Install GTK4/WebKitGTK 6.0 build deps in CI and track a `frontend/dist` placeholder so `go vet`/`go test ./...` can compile the Wails v3 examples on a clean checkout. |

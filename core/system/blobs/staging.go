@@ -42,6 +42,15 @@ const (
 	maxDirectUploadBytes = 16 << 20 // 16 MiB
 )
 
+// zeroByteBlobError is the stable rejection for empty uploads. The storage
+// engine's volume writer refuses to store a blob with no chunks, so this is an
+// explicit, documented limit rather than a late BLOBS_INTERNAL failure.
+func zeroByteBlobError() error {
+	return common.NewSystemError("ZERO_BYTE_BLOB_INVALID",
+		"zero-byte blobs are not supported by the storage engine").
+		WithOperation("UploadBlob")
+}
+
 // NewBeginUploadHandler starts a resumable upload session. The key is chosen
 // by the caller and must not already exist unless ?overwrite=true.
 func NewBeginUploadHandler(svc blobutil.BlobStore, mgr *staging.Manager) abstract.MessageHandler {
@@ -61,9 +70,9 @@ func NewBeginUploadHandler(svc blobutil.BlobStore, mgr *staging.Manager) abstrac
 		}
 		size := input.Size
 		if size <= 0 {
-			return nil, common.NewSystemError("VALIDATION_ERROR", "payload.size must be greater than 0")
+			return nil, zeroByteBlobError()
 		}
-		contentType := input.ContentType
+		contentType := abstract.SanitizeUploadedContentType(input.ContentType)
 
 		blockSize := input.BlockSize
 		if blockSize < 0 || blockSize > size {
@@ -93,7 +102,7 @@ func NewBeginUploadHandler(svc blobutil.BlobStore, mgr *staging.Manager) abstrac
 			BlockSize:    blockSize,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("begin upload: %w", err)
+			return nil, mapBlobError(err)
 		}
 
 		// Record who was authorised for what before handing the session id
@@ -181,7 +190,7 @@ func NewUploadChunkHandler(svc blobutil.BlobStore, mgr *staging.Manager) abstrac
 				// orphaned binding so the id cannot be revived by a reuse.
 				_ = svc.Bindings().Delete(sessionID)
 			}
-			return nil, mapStagingError(err)
+			return nil, mapBlobError(err)
 		}
 
 		return dispatch.NewDocumentResultFrom(&UploadChunkDocument{Total: total})
@@ -237,7 +246,7 @@ func NewCompleteUploadHandler(svc blobutil.BlobStore, mgr *staging.Manager) abst
 
 		cu, err := mgr.Complete(ctx, sessionID)
 		if err != nil {
-			return nil, mapStagingError(err)
+			return nil, mapBlobError(err)
 		}
 		defer cu.Close()
 
@@ -246,17 +255,16 @@ func NewCompleteUploadHandler(svc blobutil.BlobStore, mgr *staging.Manager) abst
 				WithMessagef("upload session %q does not match its recorded target", sessionID)
 		}
 
-		if !binding.Overwrite {
-			if err := ensureKeyWritable(ctx, svc, binding.Namespace, binding.Key, false); err != nil {
-				// Deliberately keep the session and its bytes: the caller can
-				// retry (e.g. after renaming or choosing overwrite at begin)
-				// instead of losing a possibly multi-GiB upload to a flag
-				// mismatch.
-				return nil, err
-			}
+		// overwrite is the decision authorised at begin; the write below uses
+		// the atomic put-if-absent path when the key must not be replaced. A
+		// conflict leaves the session and its bytes intact for a retry.
+		ns := svc.Namespace(binding.Namespace)
+		var meta *blobutil.BlobMeta
+		if binding.Overwrite {
+			meta, err = ns.PutCustom(ctx, binding.Key, cu.ContentType, cu, cu.Custom)
+		} else {
+			meta, err = ns.PutIfAbsent(ctx, binding.Key, cu.ContentType, cu, cu.Custom)
 		}
-
-		meta, err := svc.Namespace(binding.Namespace).PutCustom(ctx, binding.Key, cu.ContentType, cu, cu.Custom)
 		if err != nil {
 			return nil, mapBlobError(err)
 		}
@@ -288,7 +296,7 @@ func NewProgressUploadHandler(svc blobutil.BlobStore, mgr *staging.Manager) abst
 
 		ranges, err := mgr.Ranges(sessionID)
 		if err != nil {
-			return nil, mapStagingError(err)
+			return nil, mapBlobError(err)
 		}
 		blockSize, _ := mgr.BlockSize(sessionID)
 		expectedSize, _ := mgr.ExpectedSize(sessionID)
@@ -329,26 +337,9 @@ func NewAbortUploadHandler(svc blobutil.BlobStore, mgr *staging.Manager) abstrac
 			if errors.Is(err, staging.ErrSessionNotFound) || errors.Is(err, staging.ErrInvalidSessionID) {
 				_ = svc.Bindings().Delete(sessionID)
 			}
-			return nil, mapStagingError(err)
+			return nil, mapBlobError(err)
 		}
 		_ = svc.Bindings().Delete(sessionID)
 		return &abstract.Result{}, nil
-	}
-}
-
-func mapStagingError(err error) error {
-	switch {
-	case errors.Is(err, staging.ErrSessionNotFound),
-		errors.Is(err, staging.ErrInvalidSessionID):
-		return runtime.ErrNotFound.WithCause(err)
-	case errors.Is(err, staging.ErrSizeMismatch),
-		errors.Is(err, staging.ErrIncompleteUpload),
-		errors.Is(err, staging.ErrBlockAlignment),
-		errors.Is(err, staging.ErrPieceCountMismatch),
-		errors.Is(err, staging.ErrPieceHashMismatch),
-		errors.Is(err, staging.ErrChecksumMismatch):
-		return common.NewSystemError("INVALID_REQUEST", err.Error()).WithCause(err)
-	default:
-		return fmt.Errorf("staging: %w", err)
 	}
 }

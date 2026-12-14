@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	bserrors "github.com/asaidimu/blobs/errors"
@@ -23,6 +24,7 @@ type Service struct {
 	staging    *staging.Manager
 	bindings   *StageBindings
 	stopReaper func()
+	locks      *keyLocker
 	logger     *zap.Logger
 }
 
@@ -92,7 +94,7 @@ func NewService(dataDir string, logger *zap.Logger) (*Service, error) {
 			WithMessage("init staging bindings")
 	}
 
-	return &Service{s: s, staging: mgr, bindings: bindings, stopReaper: stopReaper, logger: logger}, nil
+	return &Service{s: s, staging: mgr, bindings: bindings, stopReaper: stopReaper, locks: newKeyLocker(256), logger: logger}, nil
 }
 
 func (svc *Service) Staging() *staging.Manager {
@@ -113,6 +115,7 @@ func (svc *Service) Close() error {
 }
 
 // @note #blob-20261029-009 issue : Namespace public flag lives in-band in custom, can be overridden by callers, and nothing enforces it
+// @status resolved
 // @priority medium
 // @tags #blobs #api
 // @author claude
@@ -122,18 +125,69 @@ func (svc *Service) Close() error {
 // CreateNamespace writes custom["public"] = "true" and then copies the caller's custom map over it, so custom: {public: "false"} silently wins, and GetNamespace/ListNamespaces strip the key on read so a caller's own "public" key disappears. The flag is read back only for display: no code in core/ consults NamespaceView.Public to allow unauthenticated reads (grep found no other consumer), so "public" has no effect on access. The TS client does not expose it at all (#blob-20261029-026).
 // Also missing: system:blobs:namespace:get and :update routes. GetNamespace exists but is used only by the dispatcher hydrator, so clients list every namespace to read one and cannot change display_name, custom or public after creation (#feat-ns-metadata).
 // Fix: remove the flag, or give it a real field plus enforcement, and reject custom keys that collide with reserved ones.
+//
+// Resolved 2026-12-14: the flag is persisted as _hestia_public, a reserved
+// key callers cannot supply (all _hestia_* keys and the legacy bare "public"
+// key are rejected on create and stripped on read). Reads still recognise the
+// legacy custom["public"] value. Enforcement is by policy binding:
+// SeedNamespaceBindings seeds the per-namespace download operation with the
+// built-in "public" rule when Public is true, while every write/management
+// operation stays root. Covered by TestNamespacePublicFlagIsOutOfBand,
+// TestNamespaceReadsLegacyPublicKey,
+// TestCreateNamespaceRejectsReservedCustomKeys and
+// TestCreateNamespaceSeedsPublicDownloadOnly.
+
+// Namespace custom keys under this prefix are reserved for Hestia. Callers
+// cannot set them, and reads strip them so the flag cannot be spoofed through
+// the caller-controlled metadata map. The legacy bare "public" key is also
+// reserved because it used to carry the same flag.
+const (
+	reservedCustomPrefix = "_hestia_"
+	publicCustomKey      = reservedCustomPrefix + "public"
+	legacyPublicKey      = "public"
+)
+
+func reservedNamespaceCustomKey(key string) bool {
+	return key == legacyPublicKey || strings.HasPrefix(key, reservedCustomPrefix)
+}
+
+func stripNamespaceCustom(custom map[string]string) map[string]string {
+	if len(custom) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(custom))
+	for k, v := range custom {
+		if reservedNamespaceCustomKey(k) {
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func namespacePublic(custom map[string]string) bool {
+	return custom[publicCustomKey] == "true" || custom[legacyPublicKey] == "true"
+}
 
 func (svc *Service) CreateNamespace(ctx context.Context, nsID, displayName string, opts ...NamespaceOption) error {
 	var cfg NamespaceOptions
 	for _, o := range opts {
 		o(&cfg)
 	}
-	custom := make(map[string]string)
-	if cfg.Public {
-		custom["public"] = "true"
-	}
+	custom := make(map[string]string, len(cfg.Custom)+1)
 	for k, v := range cfg.Custom {
+		if reservedNamespaceCustomKey(k) {
+			return common.NewSystemError("VALIDATION_ERROR", "namespace custom key "+k+" is reserved").
+				WithOperation("CreateNamespace").
+				WithPath(nsID)
+		}
 		custom[k] = v
+	}
+	// Written after the caller map so the reserved flag can never be
+	// overridden, and omitted for private namespaces so a later flip cannot
+	// be shadowed by a stale value.
+	if cfg.Public {
+		custom[publicCustomKey] = "true"
 	}
 	ns := object.Namespace{
 		ID:          nsID,
@@ -148,18 +202,11 @@ func (svc *Service) GetNamespace(ctx context.Context, nsID string) (*BlobNamespa
 	if err != nil {
 		return nil, err
 	}
-	custom := make(map[string]string, len(ns.Custom))
-	for k, v := range ns.Custom {
-		if k == "public" {
-			continue
-		}
-		custom[k] = v
-	}
 	info := &BlobNamespaceInfo{
 		ID:          ns.ID,
 		DisplayName: ns.DisplayName,
-		Public:      ns.Custom["public"] == "true",
-		Custom:      custom,
+		Public:      namespacePublic(ns.Custom),
+		Custom:      stripNamespaceCustom(ns.Custom),
 	}
 	return info, nil
 }
@@ -167,6 +214,13 @@ func (svc *Service) GetNamespace(ctx context.Context, nsID string) (*BlobNamespa
 func (svc *Service) DeleteNamespace(ctx context.Context, nsID string) error {
 	err := svc.s.DeleteNamespace(ctx, nsID)
 	if err == nil {
+		return nil
+	}
+
+	// A retry after a partially failed delete (or a caller deleting twice)
+	// converges on "namespace gone" rather than NOT_FOUND.
+	var notFound *bserrors.NotFoundError
+	if errors.As(err, &notFound) && notFound.Key == "" {
 		return nil
 	}
 
@@ -194,29 +248,24 @@ func (svc *Service) ListNamespaces(ctx context.Context) ([]BlobNamespaceInfo, er
 	}
 	out := make([]BlobNamespaceInfo, len(objs))
 	for i, ns := range objs {
-		custom := make(map[string]string, len(ns.Custom))
-		for k, v := range ns.Custom {
-			if k == "public" {
-				continue
-			}
-			custom[k] = v
-		}
 		out[i] = BlobNamespaceInfo{
 			ID:          ns.ID,
 			DisplayName: ns.DisplayName,
-			Public:      ns.Custom["public"] == "true",
-			Custom:      custom,
+			Public:      namespacePublic(ns.Custom),
+			Custom:      stripNamespaceCustom(ns.Custom),
 		}
 	}
 	return out, nil
 }
 
 func (svc *Service) Namespace(nsID string) BlobNamespace {
-	return &nsHandle{ns: svc.s.Namespace(nsID)}
+	return &nsHandle{ns: svc.s.Namespace(nsID), nsID: nsID, locks: svc.locks}
 }
 
 type nsHandle struct {
-	ns *store.NamespaceHandle
+	ns    *store.NamespaceHandle
+	nsID  string
+	locks *keyLocker
 }
 
 func (h *nsHandle) Put(ctx context.Context, key, contentType string, reader io.Reader) (*BlobMeta, error) {
@@ -224,6 +273,31 @@ func (h *nsHandle) Put(ctx context.Context, key, contentType string, reader io.R
 }
 
 func (h *nsHandle) PutCustom(ctx context.Context, key, contentType string, reader io.Reader, custom map[string]string) (*BlobMeta, error) {
+	info, err := h.ns.Put(ctx, key, reader, store.PutOptions{ContentType: contentType, Custom: custom})
+	if err != nil {
+		return nil, err
+	}
+	return blobMetaFromInfo(info), nil
+}
+
+// PutIfAbsent serializes the existence check and the write for one
+// (namespace, key) pair. The blobs library exposes no CAS/put-if-absent
+// primitive, so hestia holds a striped lock across Head+Put; a racing writer
+// observes the winner's key and fails with ALREADY_EXISTS instead of silently
+// replacing it (#blob-20261029-006).
+func (h *nsHandle) PutIfAbsent(ctx context.Context, key, contentType string, reader io.Reader, custom map[string]string) (*BlobMeta, error) {
+	unlock := h.locks.lock(h.nsID, key)
+	defer unlock()
+
+	if _, err := h.ns.Head(ctx, key); err == nil {
+		return nil, &KeyAlreadyExistsError{NamespaceID: h.nsID, Key: key}
+	} else {
+		var notFound *bserrors.NotFoundError
+		if !errors.As(err, &notFound) {
+			return nil, err
+		}
+	}
+
 	info, err := h.ns.Put(ctx, key, reader, store.PutOptions{ContentType: contentType, Custom: custom})
 	if err != nil {
 		return nil, err
@@ -321,5 +395,6 @@ func blobMetaFromInfo(info *object.BlobInfo) *BlobMeta {
 		CreatedAt:   info.Metadata.CreatedAt,
 		UpdatedAt:   info.Metadata.UpdatedAt,
 		Custom:      info.Metadata.Custom,
+		ETag:        strings.TrimPrefix(string(info.Metadata.BlobID), "sha256:"),
 	}
 }

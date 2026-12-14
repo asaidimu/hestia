@@ -916,14 +916,16 @@ func writeResult(w http.ResponseWriter, result *abstract.Result, _ abstract.Verb
 	// were sanitized by the dispatcher; re-sanitizing here cloned them again.
 	defer result.Release()
 
-	if result.Blob.Data != nil || result.Blob.Stream != nil {
-		ct := result.Blob.ContentType
-		if ct == "" {
-			ct = "application/octet-stream"
+	if result.Blob.NotModified || result.Blob.Data != nil || result.Blob.Stream != nil {
+		for key, values := range result.Blob.HTTPHeaders() {
+			for _, value := range values {
+				w.Header().Add(key, value)
+			}
 		}
-		w.Header().Set("Content-Type", ct)
-		w.Header().Set("Accept-Ranges", "bytes")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if result.Blob.NotModified {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
 		if r := result.Blob.Range; r != nil {
 			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", r.Start, r.End, r.Total))
 		}
