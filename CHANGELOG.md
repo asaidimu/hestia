@@ -1,3 +1,21 @@
+# [1.20.0](https://github.com/asaidimu/hestia/compare/v1.19.1...v1.20.0) (2026-12-15)
+
+
+### Bug Fixes
+
+* **blobs:** fix resumable upload session authorization and overwrite handling ([61a5dc6](https://github.com/asaidimu/hestia/commit/61a5dc63eade519c5c112b7fd0c2ddaabf729742))
+* **blobs:** harden downloads, uploads, and namespace lifecycle ([0327b69](https://github.com/asaidimu/hestia/commit/0327b6908033f7805663066eba49209ac110cff9))
+* clear policy limits and restore queued uploads ([32d6d4e](https://github.com/asaidimu/hestia/commit/32d6d4edb2091ef204d7a8f64bca8cfadbe607d7)), closes [#policy-20261211-001](https://github.com/asaidimu/hestia/issues/policy-20261211-001) [#policy-20261211-002](https://github.com/asaidimu/hestia/issues/policy-20261211-002)
+* enforce per-actor rate limits and api key quotas ([49da0b0](https://github.com/asaidimu/hestia/commit/49da0b018e0d51a1565d294dd0a086eb502f35f2))
+* resolve remaining high-priority devnotes ([c3b40e0](https://github.com/asaidimu/hestia/commit/c3b40e0c7e36c18d3257f462ea178de0f35bfec2)), closes [hi#priority](https://github.com/hi/issues/priority)
+* resolve vuln scan and flaky API key validation test ([5f73e01](https://github.com/asaidimu/hestia/commit/5f73e015a044b15d3f0ae0bfb02c7a2f833216b9))
+
+
+### Features
+
+* **auth:** route notification dispatch through system dispatcher in auth and updates services ([78ce3c8](https://github.com/asaidimu/hestia/commit/78ce3c863c122f3e667d2ddfadfa7fde07c24c58))
+* **notifications:** generalize notification delivery as addressable sinks and add send operation ([418e520](https://github.com/asaidimu/hestia/commit/418e5208d9ce977ebbec676a794be72afca2aeea))
+
 ## [1.19.1](https://github.com/asaidimu/hestia/compare/v1.19.0...v1.19.1) (2026-12-08)
 
 
