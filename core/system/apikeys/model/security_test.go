@@ -82,7 +82,11 @@ func TestAPIKey_ValidateRequiresFullKey(t *testing.T) {
 	if _, err := m.ValidateKey(context.Background(), gen.Prefix); err == nil {
 		t.Fatal("prefix alone must not validate, got nil")
 	}
-	if _, err := m.ValidateKey(context.Background(), gen.FullKey[:len(gen.FullKey)-1]+"X"); err == nil {
+	wrong := gen.FullKey[:len(gen.FullKey)-1] + "A"
+	if gen.FullKey[len(gen.FullKey)-1] == 'A' {
+		wrong = gen.FullKey[:len(gen.FullKey)-1] + "B"
+	}
+	if _, err := m.ValidateKey(context.Background(), wrong); err == nil {
 		t.Fatal("wrong key must not validate, got nil")
 	}
 }
