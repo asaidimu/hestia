@@ -60,7 +60,10 @@ func TestParseRateLimit(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, present := parseRateLimit(tt.body)
+			got, present, err := parseRateLimit(tt.body)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
 			if present != tt.present {
 				t.Fatalf("present = %v, want %v", present, tt.present)
 			}
@@ -81,12 +84,15 @@ func TestParseRateLimit(t *testing.T) {
 }
 
 func TestParseRateLimitValues(t *testing.T) {
-	got, present := parseRateLimit(map[string]any{"rateLimit": map[string]any{
+	got, present, err := parseRateLimit(map[string]any{"rateLimit": map[string]any{
 		"identity": "ip",
 		"capacity": float64(30),
 		"refill":   float64(5),
 		"period":   float64(120),
 	}})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if !present || got == nil {
 		t.Fatal("parseRateLimit did not return a config")
 	}
@@ -96,11 +102,14 @@ func TestParseRateLimitValues(t *testing.T) {
 }
 
 func TestParseThrottle(t *testing.T) {
-	if _, present := parseThrottle(map[string]any{}); present {
-		t.Error("absent throttle reported as present")
+	if _, present, err := parseThrottle(map[string]any{}); present || err != nil {
+		t.Error("absent throttle reported as present or errored")
 	}
 
-	got, present := parseThrottle(map[string]any{"throttle": nil})
+	got, present, err := parseThrottle(map[string]any{"throttle": nil})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if !present || got == nil {
 		t.Fatal("null throttle should be an explicit neutralise")
 	}
@@ -108,15 +117,57 @@ func TestParseThrottle(t *testing.T) {
 		t.Errorf("null throttle = %#v, want zero limit/window", got)
 	}
 
-	got, present = parseThrottle(map[string]any{"throttle": map[string]any{
+	got, present, err = parseThrottle(map[string]any{"throttle": map[string]any{
 		"limit":  float64(5),
 		"window": float64(60),
 		"action": map[string]any{"message": "slow down"},
 	}})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if !present || got == nil {
 		t.Fatal("throttle payload not parsed")
 	}
 	if got.Limit != 5 || got.Window != 60 || got.Action == nil || got.Action.Message != "slow down" {
 		t.Errorf("parsed throttle = %#v", got)
+	}
+}
+
+func TestParseRateLimitRejectsUnknownIdentity(t *testing.T) {
+	_, present, err := parseRateLimit(map[string]any{"rateLimit": map[string]any{
+		"identity": "apikeys", // typo of apikey
+		"capacity": float64(10),
+	}})
+	if !present {
+		t.Fatal("present config not reported")
+	}
+	if err == nil {
+		t.Fatal("unknown identity must be rejected, not silently treated as global")
+	}
+}
+
+func TestParseRateLimitDefaultsEmptyIdentityToGlobal(t *testing.T) {
+	got, present, err := parseRateLimit(map[string]any{"rateLimit": map[string]any{
+		"capacity": float64(10),
+	}})
+	if err != nil || !present || got == nil {
+		t.Fatalf("unexpected result: got=%#v present=%v err=%v", got, present, err)
+	}
+	if got.Identity != "global" {
+		t.Errorf("Identity = %q, want global", got.Identity)
+	}
+}
+
+func TestParseThrottleRejectsUnknownIdentity(t *testing.T) {
+	_, present, err := parseThrottle(map[string]any{"throttle": map[string]any{
+		"identity": "session",
+		"limit":    float64(5),
+		"window":   float64(60),
+	}})
+	if !present {
+		t.Fatal("present throttle not reported")
+	}
+	if err == nil {
+		t.Fatal("unknown throttle identity must be rejected")
 	}
 }

@@ -15,19 +15,19 @@ List collections
 ```json
 {
   "fields": {
-    "019fba9e-d801-7fff-8a19-26e7b7180449": {
+    "019fba9e-d801-7e4b-9bf1-d471f3d3333d": {
       "name": "page",
       "schema": {
-        "id": "019fba9e-d801-782b-8db0-6421a24c72db"
+        "id": "019fba9e-d801-77ce-bf6f-bee9f7ae1479"
       },
       "type": "object"
     }
   },
   "name": "CollectionListOutput",
   "schemas": {
-    "019fba9e-d801-782b-8db0-6421a24c72db": {
+    "019fba9e-d801-77ce-bf6f-bee9f7ae1479": {
       "fields": {
-        "019fba9e-d801-78ac-86a9-9e48721235d8": {
+        "019fba9e-d801-776c-8058-4d23c1c31ecd": {
           "name": "collections",
           "schema": {
             "type": "string"
@@ -57,19 +57,19 @@ Get collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-7168-83bb-5c707b6a9aee": {
+    "019fba9e-d801-7679-9188-f81421c40622": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7a9d-b877-2591ca1a483d"
+        "id": "019fba9e-d801-79dc-a528-b8cdd1d15cc7"
       },
       "type": "object"
     }
   },
   "name": "CollectionGetInput",
   "schemas": {
-    "019fba9e-d801-7a9d-b877-2591ca1a483d": {
+    "019fba9e-d801-79dc-a528-b8cdd1d15cc7": {
       "fields": {
-        "019fba9e-d801-7fd7-9944-40ed3ab99414": {
+        "019fba9e-d801-7b6c-a31f-2845dee14566": {
           "name": "name",
           "type": "string"
         }
@@ -86,31 +86,31 @@ Get collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-7044-b1f1-8d217fb57993": {
+    "019fba9e-d801-76a1-a911-327e2532aaef": {
       "name": "document",
       "schema": {
-        "id": "019fba9e-d801-7521-a063-bf8107d9a3d0"
+        "id": "019fba9e-d801-792b-8bb7-41c97556838a"
       },
       "type": "object"
     }
   },
   "name": "CollectionOutput",
   "schemas": {
-    "019fba9e-d801-7521-a063-bf8107d9a3d0": {
+    "019fba9e-d801-792b-8bb7-41c97556838a": {
       "fields": {
-        "019fba9e-d801-7651-b4eb-50d11e319628": {
+        "019fba9e-d801-7376-9f8d-3f728db56397": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d802-7e38-920b-cf6baf03dc0c": {
+        "019fba9e-d802-701a-aa4d-1383f0bd1722": {
           "name": "schema",
           "type": "record"
         },
-        "019fba9e-d803-7fb1-843b-9c67edce29c7": {
+        "019fba9e-d803-716d-b2a2-9b66b2bc6bd7": {
           "name": "created",
           "type": "string"
         },
-        "019fba9e-d804-7e41-98ff-6ff5c57b093a": {
+        "019fba9e-d804-7b48-bfbb-bf92979109f2": {
           "name": "updated",
           "type": "string"
         }
@@ -137,7 +137,7 @@ Create collection via API
 ```json
 {
   "fields": {
-    "019fba9e-d801-7702-90ce-dd104d16c3b8": {
+    "019fba9e-d801-7be8-b825-733ce1c13b76": {
       "name": "payload",
       "type": "record"
     }
@@ -152,31 +152,31 @@ Create collection via API
 ```json
 {
   "fields": {
-    "019fba9e-d801-7044-b1f1-8d217fb57993": {
+    "019fba9e-d801-76a1-a911-327e2532aaef": {
       "name": "document",
       "schema": {
-        "id": "019fba9e-d801-7521-a063-bf8107d9a3d0"
+        "id": "019fba9e-d801-792b-8bb7-41c97556838a"
       },
       "type": "object"
     }
   },
   "name": "CollectionOutput",
   "schemas": {
-    "019fba9e-d801-7521-a063-bf8107d9a3d0": {
+    "019fba9e-d801-792b-8bb7-41c97556838a": {
       "fields": {
-        "019fba9e-d801-7651-b4eb-50d11e319628": {
+        "019fba9e-d801-7376-9f8d-3f728db56397": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d802-7e38-920b-cf6baf03dc0c": {
+        "019fba9e-d802-701a-aa4d-1383f0bd1722": {
           "name": "schema",
           "type": "record"
         },
-        "019fba9e-d803-7fb1-843b-9c67edce29c7": {
+        "019fba9e-d803-716d-b2a2-9b66b2bc6bd7": {
           "name": "created",
           "type": "string"
         },
-        "019fba9e-d804-7e41-98ff-6ff5c57b093a": {
+        "019fba9e-d804-7b48-bfbb-bf92979109f2": {
           "name": "updated",
           "type": "string"
         }
@@ -203,19 +203,19 @@ Delete collection via API
 ```json
 {
   "fields": {
-    "019fba9e-d801-7799-b3a5-f458bfbbf3e1": {
+    "019fba9e-d801-7e50-aa46-62be30cbd467": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7947-b3f6-9f186e96cafe"
+        "id": "019fba9e-d801-704d-be8f-63185845ea55"
       },
       "type": "object"
     }
   },
   "name": "CollectionDeleteInput",
   "schemas": {
-    "019fba9e-d801-7947-b3f6-9f186e96cafe": {
+    "019fba9e-d801-704d-be8f-63185845ea55": {
       "fields": {
-        "019fba9e-d801-7870-bdd0-ca4c1d95bbb6": {
+        "019fba9e-d801-756b-88f5-d11d2f5f5df6": {
           "name": "name",
           "type": "string"
         }
@@ -244,23 +244,23 @@ Query collection documents
 ```json
 {
   "fields": {
-    "019fba9e-d801-74dd-b6bc-4abdc193221e": {
+    "019fba9e-d801-7733-9156-ebec24584f51": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-70c2-96ff-fd6b618c31d4"
+        "id": "019fba9e-d801-75f5-b9c8-61be4012cf07"
       },
       "type": "object"
     },
-    "019fba9e-d802-7435-8c76-c3cbb696ed3f": {
+    "019fba9e-d802-7a50-904f-23c34ef44a1e": {
       "name": "payload",
       "type": "record"
     }
   },
   "name": "CollectionDocQueryInput",
   "schemas": {
-    "019fba9e-d801-70c2-96ff-fd6b618c31d4": {
+    "019fba9e-d801-75f5-b9c8-61be4012cf07": {
       "fields": {
-        "019fba9e-d801-76b2-ba8b-02bb05b9f987": {
+        "019fba9e-d801-7b6a-a934-31fe2b8a6e51": {
           "name": "name",
           "type": "string"
         }
@@ -277,7 +277,7 @@ Query collection documents
 ```json
 {
   "fields": {
-    "019fba9e-d801-7f59-bdba-a5ebe6f518e7": {
+    "019fba9e-d801-74c1-9021-d829fb686a87": {
       "name": "page",
       "type": "record"
     }
@@ -302,23 +302,23 @@ Create document in collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-7cb7-aec0-cd3a86b83d58": {
+    "019fba9e-d801-7f74-98da-ed5633b9b4b7": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7836-8305-9ef902620110"
+        "id": "019fba9e-d801-7895-b706-a21ce9efa9bb"
       },
       "type": "object"
     },
-    "019fba9e-d802-77b3-affb-83f705c1cf7b": {
+    "019fba9e-d802-7358-84b4-197d61db121c": {
       "name": "payload",
       "type": "record"
     }
   },
   "name": "CollectionDocCreateInput",
   "schemas": {
-    "019fba9e-d801-7836-8305-9ef902620110": {
+    "019fba9e-d801-7895-b706-a21ce9efa9bb": {
       "fields": {
-        "019fba9e-d801-76c6-a9a4-bba87f0201c9": {
+        "019fba9e-d801-7492-b411-14f902425c67": {
           "name": "name",
           "type": "string"
         }
@@ -335,23 +335,23 @@ Create document in collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-719e-abe8-e5f896fd165d": {
+    "019fba9e-d801-756e-b974-7e7d15228344": {
       "name": "document",
       "schema": {
-        "id": "019fba9e-d801-73ec-a7df-a34a4f5682b7"
+        "id": "019fba9e-d801-73d4-b7f0-032eade8ac49"
       },
       "type": "object"
     }
   },
   "name": "CollectionDocumentOutput",
   "schemas": {
-    "019fba9e-d801-73ec-a7df-a34a4f5682b7": {
+    "019fba9e-d801-73d4-b7f0-032eade8ac49": {
       "fields": {
-        "019fba9e-d801-778d-a5cc-c7f65f0b0d1e": {
+        "019fba9e-d801-75bd-b2f1-254450194929": {
           "name": "id",
           "type": "string"
         },
-        "019fba9e-d802-78ca-86fb-1e559cd9f301": {
+        "019fba9e-d802-7b6e-87cc-f0e14d480753": {
           "name": "data",
           "type": "record"
         }
@@ -378,23 +378,23 @@ Get document from collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-7a7f-ac2d-a4d2fd22d2ab": {
+    "019fba9e-d801-70b0-a567-4f765bc2f23d": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7f58-a4e6-512ffd6ea7ca"
+        "id": "019fba9e-d801-73f1-9e84-51805ed7c37e"
       },
       "type": "object"
     }
   },
   "name": "CollectionDocGetInput",
   "schemas": {
-    "019fba9e-d801-7f58-a4e6-512ffd6ea7ca": {
+    "019fba9e-d801-73f1-9e84-51805ed7c37e": {
       "fields": {
-        "019fba9e-d801-79c3-941e-be7b679ffd0b": {
+        "019fba9e-d801-719b-8550-92eb11a72cdd": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d802-7cc1-b8e3-419a5ec541b3": {
+        "019fba9e-d802-7eb1-b317-a8b926951337": {
           "name": "doc_id",
           "type": "string"
         }
@@ -411,23 +411,23 @@ Get document from collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-719e-abe8-e5f896fd165d": {
+    "019fba9e-d801-756e-b974-7e7d15228344": {
       "name": "document",
       "schema": {
-        "id": "019fba9e-d801-73ec-a7df-a34a4f5682b7"
+        "id": "019fba9e-d801-73d4-b7f0-032eade8ac49"
       },
       "type": "object"
     }
   },
   "name": "CollectionDocumentOutput",
   "schemas": {
-    "019fba9e-d801-73ec-a7df-a34a4f5682b7": {
+    "019fba9e-d801-73d4-b7f0-032eade8ac49": {
       "fields": {
-        "019fba9e-d801-778d-a5cc-c7f65f0b0d1e": {
+        "019fba9e-d801-75bd-b2f1-254450194929": {
           "name": "id",
           "type": "string"
         },
-        "019fba9e-d802-78ca-86fb-1e559cd9f301": {
+        "019fba9e-d802-7b6e-87cc-f0e14d480753": {
           "name": "data",
           "type": "record"
         }
@@ -454,27 +454,27 @@ Update document in collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-7339-805a-b0a00df8b519": {
+    "019fba9e-d801-7b2b-9427-a92dcbf5eae9": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7162-903d-50f388813d19"
+        "id": "019fba9e-d801-7145-9b46-e8125be71430"
       },
       "type": "object"
     },
-    "019fba9e-d802-7816-a95a-cb287c905282": {
+    "019fba9e-d802-7799-ae10-05b150504439": {
       "name": "payload",
       "type": "record"
     }
   },
   "name": "CollectionDocUpdateInput",
   "schemas": {
-    "019fba9e-d801-7162-903d-50f388813d19": {
+    "019fba9e-d801-7145-9b46-e8125be71430": {
       "fields": {
-        "019fba9e-d801-7a30-a5a5-ac7bc17dd02d": {
+        "019fba9e-d801-7d24-ba34-2e5254754415": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d802-7a8c-a480-44ca88d4b6ee": {
+        "019fba9e-d802-7b36-a9fa-4678721cfbbb": {
           "name": "doc_id",
           "type": "string"
         }
@@ -491,23 +491,23 @@ Update document in collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-719e-abe8-e5f896fd165d": {
+    "019fba9e-d801-756e-b974-7e7d15228344": {
       "name": "document",
       "schema": {
-        "id": "019fba9e-d801-73ec-a7df-a34a4f5682b7"
+        "id": "019fba9e-d801-73d4-b7f0-032eade8ac49"
       },
       "type": "object"
     }
   },
   "name": "CollectionDocumentOutput",
   "schemas": {
-    "019fba9e-d801-73ec-a7df-a34a4f5682b7": {
+    "019fba9e-d801-73d4-b7f0-032eade8ac49": {
       "fields": {
-        "019fba9e-d801-778d-a5cc-c7f65f0b0d1e": {
+        "019fba9e-d801-75bd-b2f1-254450194929": {
           "name": "id",
           "type": "string"
         },
-        "019fba9e-d802-78ca-86fb-1e559cd9f301": {
+        "019fba9e-d802-7b6e-87cc-f0e14d480753": {
           "name": "data",
           "type": "record"
         }
@@ -534,28 +534,104 @@ Delete document from collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-7ed5-9939-298949280db1": {
+    "019fba9e-d801-7976-b71d-104ba1ce3344": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-715e-87ef-b14adbca8eb3"
+        "id": "019fba9e-d801-74a1-8364-9164587612df"
       },
       "type": "object"
     }
   },
   "name": "CollectionDocDeleteInput",
   "schemas": {
-    "019fba9e-d801-715e-87ef-b14adbca8eb3": {
+    "019fba9e-d801-74a1-8364-9164587612df": {
       "fields": {
-        "019fba9e-d801-73aa-ad1d-be4899190c48": {
+        "019fba9e-d801-7740-bf3e-066e46d9c393": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d802-7f30-82e4-1c5df0b613c7": {
+        "019fba9e-d802-7b68-9ea0-8c56419834fc": {
           "name": "doc_id",
           "type": "string"
         }
       },
       "name": "arguments"
+    }
+  },
+  "version": "1.0.0"
+}
+```
+
+---
+
+### Update documents by filter
+
+**`PATCH`** `/system/collections/document/update_many/{name}`
+
+Update documents by filter
+
+- **Handler:** `system:collections:document:update_many`
+
+#### Request Body
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-784f-ab5f-f83499827061": {
+      "name": "arguments",
+      "schema": {
+        "id": "019fba9e-d801-7966-b1ba-23831b899f31"
+      },
+      "type": "object"
+    },
+    "019fba9e-d802-776e-a596-dcd5addcaf2f": {
+      "name": "payload",
+      "type": "record"
+    }
+  },
+  "name": "CollectionDocUpdateManyInput",
+  "schemas": {
+    "019fba9e-d801-7966-b1ba-23831b899f31": {
+      "fields": {
+        "019fba9e-d801-71ff-9779-a57ccad0f34e": {
+          "name": "name",
+          "type": "string"
+        }
+      },
+      "name": "arguments"
+    }
+  },
+  "version": "1.0.0"
+}
+```
+
+#### Response
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-756e-b974-7e7d15228344": {
+      "name": "document",
+      "schema": {
+        "id": "019fba9e-d801-73d4-b7f0-032eade8ac49"
+      },
+      "type": "object"
+    }
+  },
+  "name": "CollectionDocumentOutput",
+  "schemas": {
+    "019fba9e-d801-73d4-b7f0-032eade8ac49": {
+      "fields": {
+        "019fba9e-d801-75bd-b2f1-254450194929": {
+          "name": "id",
+          "type": "string"
+        },
+        "019fba9e-d802-7b6e-87cc-f0e14d480753": {
+          "name": "data",
+          "type": "record"
+        }
+      },
+      "name": "CollectionDocumentView"
     }
   },
   "version": "1.0.0"
@@ -644,34 +720,12 @@ Query users collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-7991-857c-9fd90211b1be": {
+    "019fba9e-d801-75db-991f-aa2ba836b69f": {
       "name": "payload",
-      "schema": {
-        "id": "019fba9e-d801-70e0-91bc-0b939d8659ad"
-      },
-      "type": "object"
+      "type": "record"
     }
   },
   "name": "UserQueryInput",
-  "schemas": {
-    "019fba9e-d801-70e0-91bc-0b939d8659ad": {
-      "fields": {
-        "019fba9e-d801-7a2a-849b-f89acee3c714": {
-          "name": "username",
-          "type": "string"
-        },
-        "019fba9e-d802-7681-8b0d-3c346ee7dd44": {
-          "name": "limit",
-          "type": "integer"
-        },
-        "019fba9e-d803-7af6-8e9c-123838dbeb50": {
-          "name": "cursor",
-          "type": "string"
-        }
-      },
-      "name": "payload"
-    }
-  },
   "version": "1.0.0"
 }
 ```
@@ -681,93 +735,93 @@ Query users collection
 ```json
 {
   "fields": {
-    "019fba9e-d801-759d-87bf-7ed4e27ded31": {
+    "019fba9e-d801-737d-abf3-b94212d8f59e": {
       "name": "page",
       "schema": {
-        "id": "019fba9e-d801-7459-a3a8-88ecd9738fca"
+        "id": "019fba9e-d801-790b-809a-c273c52e3c8d"
       },
       "type": "object"
     }
   },
   "name": "UserQueryOutput",
   "schemas": {
-    "019fba9e-d801-7459-a3a8-88ecd9738fca": {
+    "019fba9e-d801-790b-809a-c273c52e3c8d": {
       "fields": {
-        "019fba9e-d801-7335-9889-dca299aaaa33": {
+        "019fba9e-d801-782c-8285-d8a4bfec151f": {
           "name": "documents",
           "schema": {
-            "id": "019fba9e-d802-71ef-924b-a1944a8e1507"
+            "id": "019fba9e-d802-749b-91cc-9cd462f81fca"
           },
           "type": "array"
         },
-        "019fba9e-d802-77a0-8f51-41cd469bad44": {
+        "019fba9e-d802-742a-8f20-04801c506710": {
           "name": "pagination",
           "schema": {
-            "id": "019fba9e-d804-7f0d-bcc3-c32e7a2b616d"
+            "id": "019fba9e-d804-7638-8287-15286a7f65df"
           },
           "type": "object"
         }
       },
       "name": "page"
     },
-    "019fba9e-d802-71ef-924b-a1944a8e1507": {
+    "019fba9e-d802-749b-91cc-9cd462f81fca": {
       "fields": {
-        "019fba9e-d801-77b8-b367-53c9f288dabd": {
+        "019fba9e-d801-7331-8e2d-5f4c0035eb16": {
           "name": "permissions",
           "schema": {
             "type": "string"
           },
           "type": "array"
         },
-        "019fba9e-d802-7231-8143-384525159faa": {
+        "019fba9e-d802-73eb-b092-7c108ace176f": {
           "name": "_id_",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d803-71a1-b6c7-f96d315e52c5": {
+        "019fba9e-d803-7973-aca5-44940bc84719": {
           "name": "email",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d804-7522-abd3-58f27b3e8044": {
+        "019fba9e-d804-7d2d-a5c6-9afe30868a8f": {
           "name": "name",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d805-710d-8a3f-aafdb50a7f67": {
+        "019fba9e-d805-79e0-9a21-ba73efe62af3": {
           "name": "_metadata_",
           "nullable": true,
           "schema": {
-            "id": "019fba9e-d803-7024-9b43-be87087f8458"
+            "id": "019fba9e-d803-7633-8e3c-a079dcfbdec1"
           },
           "type": "object"
         },
-        "019fba9e-d806-7373-98cf-e092919c0863": {
+        "019fba9e-d806-7735-a266-af44b9a91699": {
           "name": "data",
           "type": "record"
         },
-        "019fba9e-d807-746b-9f3f-155c3bde2496": {
+        "019fba9e-d807-77b4-9dde-d63dc92f9a12": {
           "default": -1,
           "name": "disabled",
           "nullable": true,
           "type": "integer"
         },
-        "019fba9e-d808-7073-9b1c-d1fbc993306c": {
+        "019fba9e-d808-7830-9125-cdd576e3aed5": {
           "name": "settings",
           "type": "record"
         },
-        "019fba9e-d809-781e-b662-982061f64d91": {
+        "019fba9e-d809-75c5-a720-20a4c97ee310": {
           "name": "tenant_id",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d80a-7385-bba3-3c3d209c411b": {
+        "019fba9e-d80a-7b42-8376-55574a35952b": {
           "default": 0,
           "name": "token_version",
           "nullable": true,
           "type": "integer"
         },
-        "019fba9e-d80b-7cc2-b277-4f334593f583": {
+        "019fba9e-d80b-7664-b151-cfabad472276": {
           "name": "verified",
           "nullable": true,
           "type": "boolean"
@@ -775,34 +829,34 @@ Query users collection
       },
       "name": "UserPublic"
     },
-    "019fba9e-d803-7024-9b43-be87087f8458": {
+    "019fba9e-d803-7633-8e3c-a079dcfbdec1": {
       "fields": {
-        "019fba9e-d801-7252-b37e-3289089e5e32": {
+        "019fba9e-d801-7139-997e-00c758fab32a": {
           "name": "checksum",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d802-7da6-8e1a-f5c44dc92315": {
+        "019fba9e-d802-7cb8-a3c7-65286b7b35fc": {
           "name": "created",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d803-7dff-bae6-46a5711effd9": {
+        "019fba9e-d803-71fd-88ea-9fbd46ba2286": {
           "name": "updated",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d804-7bb8-9ea6-7dfa1b59a146": {
+        "019fba9e-d804-723e-9a25-841db4a29be2": {
           "name": "signature",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d805-7858-965d-fcf50fb7ff04": {
+        "019fba9e-d805-7271-a92f-23787b56936a": {
           "name": "trace_id",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d806-78b6-87fa-85cdd6d3d01c": {
+        "019fba9e-d806-76f6-81fb-00e9d06e12f3": {
           "name": "version",
           "required": true,
           "type": "number"
@@ -810,17 +864,17 @@ Query users collection
       },
       "name": "SystemUserMetadata"
     },
-    "019fba9e-d804-7f0d-bcc3-c32e7a2b616d": {
+    "019fba9e-d804-7638-8287-15286a7f65df": {
       "fields": {
-        "019fba9e-d801-7966-b3b2-d74fad553d28": {
+        "019fba9e-d801-7124-adbc-a768c7954ff5": {
           "name": "total",
           "type": "integer"
         },
-        "019fba9e-d802-7cc6-a67d-cc98e9ab9537": {
+        "019fba9e-d802-7eba-902a-12b4e71bc913": {
           "name": "cursor",
           "type": "string"
         },
-        "019fba9e-d803-7aef-9b00-46265dd03d88": {
+        "019fba9e-d803-7e1b-bf0a-57f095fe8536": {
           "name": "limit",
           "type": "integer"
         }
@@ -849,7 +903,7 @@ Query audit logs
 ```json
 {
   "fields": {
-    "019fba9e-d801-74f4-9a89-189b6737c868": {
+    "019fba9e-d801-7cd3-92b8-32f968c4a1b9": {
       "name": "payload",
       "type": "record"
     }
@@ -864,148 +918,348 @@ Query audit logs
 ```json
 {
   "fields": {
-    "019fba9e-d801-7473-9f0f-2e0c0b777a6e": {
+    "019fba9e-d801-712b-9b7f-63a8e2f14b63": {
       "name": "page",
       "schema": {
-        "id": "019fba9e-d801-7b58-a579-3e9d92310b6f"
+        "id": "019fba9e-d801-779d-b07a-a5e84a8f31b6"
       },
       "type": "object"
     }
   },
   "name": "LogQueryOutput",
   "schemas": {
-    "019fba9e-d801-7b58-a579-3e9d92310b6f": {
+    "019fba9e-d801-779d-b07a-a5e84a8f31b6": {
       "fields": {
-        "019fba9e-d801-762d-82b2-3210955fc0a4": {
+        "019fba9e-d801-7b7f-a1de-c115face7ef7": {
           "name": "documents",
           "schema": {
-            "id": "019fba9e-d802-7926-bea4-6396fb5dad58"
+            "id": "019fba9e-d802-7201-a3bd-28fef07fd291"
           },
           "type": "array"
         },
-        "019fba9e-d802-767d-8ad2-18d95ea137d0": {
+        "019fba9e-d802-78c2-aead-94e722f2cd9a": {
           "name": "pagination",
           "schema": {
-            "id": "019fba9e-d803-7c34-ab22-160ebbdf538d"
+            "id": "019fba9e-d803-7002-8682-0130ce17ee4c"
           },
           "type": "object"
         }
       },
       "name": "AuditLogPageView"
     },
-    "019fba9e-d802-7926-bea4-6396fb5dad58": {
+    "019fba9e-d802-7201-a3bd-28fef07fd291": {
       "fields": {
-        "019fba9e-d801-7b2c-a889-92fdfd1b13c5": {
+        "019fba9e-d801-7485-ae8c-1a4ca242f840": {
           "name": "event_id",
           "type": "string"
         },
-        "019fba9e-d802-7183-9a81-6bae917c72b4": {
+        "019fba9e-d802-704d-b8c7-dea434cf4e64": {
           "name": "occurred_at",
           "type": "string"
         },
-        "019fba9e-d803-7908-87d8-04bd9689be3c": {
+        "019fba9e-d803-7c4b-8655-6218cbc1fb0e": {
           "name": "recorded_at",
           "type": "string"
         },
-        "019fba9e-d804-775c-9c33-6434cb297360": {
+        "019fba9e-d804-70eb-88b5-92a380b11234": {
           "name": "trace_id",
           "type": "string"
         },
-        "019fba9e-d805-7404-9b4b-f080a2895823": {
+        "019fba9e-d805-7333-96ed-e6482656fc71": {
           "name": "request_id",
           "type": "string"
         },
-        "019fba9e-d806-77cb-bbf6-dd8b50150235": {
+        "019fba9e-d806-7b14-b0c8-0fda3efd4350": {
           "name": "actor_id",
           "type": "string"
         },
-        "019fba9e-d807-7fcb-a817-8c82927365de": {
+        "019fba9e-d807-7c94-af75-d7f5c4d232bd": {
           "name": "actor_type",
           "type": "string"
         },
-        "019fba9e-d808-7583-bb18-48f56119f79d": {
+        "019fba9e-d808-7f05-a5e2-2e273eb6b282": {
           "name": "on_behalf_of_id",
           "type": "string"
         },
-        "019fba9e-d809-7026-ab34-a527409ed458": {
+        "019fba9e-d809-7459-aa1c-374f5ccd84eb": {
           "name": "auth_method",
           "type": "string"
         },
-        "019fba9e-d80a-7585-8153-ee20fc4feb36": {
+        "019fba9e-d80a-7296-be55-dd30392619c0": {
           "name": "session_id",
           "type": "string"
         },
-        "019fba9e-d80b-7fbd-b21b-5c9b6a557aac": {
+        "019fba9e-d80b-74f8-b1db-00d7f36f91ab": {
           "name": "operation",
           "type": "string"
         },
-        "019fba9e-d80c-7fda-a727-d0652c87e206": {
+        "019fba9e-d80c-7a63-85e6-ad537dccb368": {
           "name": "resource_type",
           "type": "string"
         },
-        "019fba9e-d80d-7797-90f3-ace7c55eb30f": {
+        "019fba9e-d80d-77d9-aaf3-396fd0c5020e": {
           "name": "resource_id",
           "type": "string"
         },
-        "019fba9e-d80e-7bb5-bf40-79d96746eaac": {
+        "019fba9e-d80e-7f26-8156-7ee034c9bf1b": {
           "name": "event_name",
           "type": "string"
         },
-        "019fba9e-d80f-7ff4-b281-582b2b71f318": {
+        "019fba9e-d80f-7552-82ba-0bde23e41b6f": {
           "name": "status",
           "type": "string"
         },
-        "019fba9e-d810-7a5d-a2b4-cf5f91547377": {
+        "019fba9e-d810-7607-bc0a-e6cdcd7d1b8e": {
           "name": "severity",
           "type": "string"
         },
-        "019fba9e-d811-714e-97c4-56a8071a3c97": {
+        "019fba9e-d811-743c-9345-6c189da5a837": {
           "name": "error_code",
           "type": "string"
         },
-        "019fba9e-d812-7bff-b628-223a88f82e62": {
+        "019fba9e-d812-7ebe-8814-25912ae2f583": {
           "name": "error_message",
           "type": "string"
         },
-        "019fba9e-d813-72de-a91b-976f561fd567": {
+        "019fba9e-d813-7a45-91ad-c68b1fd86718": {
           "name": "latency_ms",
           "type": "integer"
         },
-        "019fba9e-d814-7b03-8b0e-be4b7d31320d": {
+        "019fba9e-d814-7bcf-a324-b1a072d3c05d": {
           "name": "source_ip",
           "type": "string"
         },
-        "019fba9e-d815-76db-8c8b-5a14e7efaff5": {
+        "019fba9e-d815-7545-942a-70947361c761": {
           "name": "user_agent",
           "type": "string"
         },
-        "019fba9e-d816-7f5c-ba08-75ddcf97c95f": {
+        "019fba9e-d816-7c7c-86ab-65faca694073": {
           "name": "service_name",
           "type": "string"
         },
-        "019fba9e-d817-7ffc-b976-e3161efe4d1a": {
+        "019fba9e-d817-75db-b2b6-60fcf64ceb98": {
           "name": "region",
           "type": "string"
         }
       },
       "name": "AuditLogEntryView"
     },
-    "019fba9e-d803-7c34-ab22-160ebbdf538d": {
+    "019fba9e-d803-7002-8682-0130ce17ee4c": {
       "fields": {
-        "019fba9e-d801-7518-a1a2-0cc7dcad8220": {
+        "019fba9e-d801-741f-9d0c-34c7a002eccf": {
           "name": "total",
           "type": "integer"
         },
-        "019fba9e-d802-7d7a-8caa-23ff242c9d66": {
+        "019fba9e-d802-7778-884c-90a034fbf134": {
           "name": "cursor",
           "type": "string"
         },
-        "019fba9e-d803-7d0b-9bd7-55359f65d1fd": {
+        "019fba9e-d803-7d01-9cd4-78a94112d53f": {
           "name": "limit",
           "type": "integer"
         }
       },
       "name": "AuditPaginationView"
+    }
+  },
+  "version": "1.0.0"
+}
+```
+
+---
+
+## operation_policy
+
+### Query operation policies
+
+**`POST`** `/system/collections/operation_policy/query`
+
+Query operation policies
+
+- **Handler:** `system:collections:operation_policy:query`
+
+#### Request Body
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-7a1a-8e4a-ea798b254ebf": {
+      "name": "payload",
+      "type": "record"
+    }
+  },
+  "name": "CollectionPolicyQueryInput",
+  "version": "1.0.0"
+}
+```
+
+#### Response
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-74c1-9021-d829fb686a87": {
+      "name": "page",
+      "type": "record"
+    }
+  },
+  "name": "CollectionQueryOutput",
+  "version": "1.0.0"
+}
+```
+
+---
+
+## view
+
+### Create view backed by a stored query
+
+**`POST`** `/system/collections/view/create/{name}`
+
+Create view backed by a stored query
+
+- **Handler:** `system:collections:view:create`
+
+#### Request Body
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-74b9-9cff-dbc8c6c03c7e": {
+      "name": "arguments",
+      "schema": {
+        "id": "019fba9e-d801-78a7-9f24-cff92d23ffb7"
+      },
+      "type": "object"
+    },
+    "019fba9e-d802-7e53-9301-ca402ecfdde7": {
+      "name": "payload",
+      "type": "record"
+    }
+  },
+  "name": "CollectionViewCreateInput",
+  "schemas": {
+    "019fba9e-d801-78a7-9f24-cff92d23ffb7": {
+      "fields": {
+        "019fba9e-d801-7994-adc0-8269a1b84642": {
+          "name": "name",
+          "type": "string"
+        }
+      },
+      "name": "arguments"
+    }
+  },
+  "version": "1.0.0"
+}
+```
+
+#### Response
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-7cd7-affc-a1176ac4fb67": {
+      "name": "document",
+      "schema": {
+        "id": "019fba9e-d801-70ab-9871-c420602d141e"
+      },
+      "type": "object"
+    }
+  },
+  "name": "CollectionViewOutput",
+  "schemas": {
+    "019fba9e-d801-70ab-9871-c420602d141e": {
+      "fields": {
+        "019fba9e-d801-7226-831e-772d5bc17054": {
+          "name": "name",
+          "type": "string"
+        },
+        "019fba9e-d802-7635-ba13-6c7ae72b891a": {
+          "name": "materialized",
+          "type": "boolean"
+        },
+        "019fba9e-d803-722a-a61e-b304a198640d": {
+          "name": "target",
+          "type": "string"
+        }
+      },
+      "name": "CollectionViewView"
+    }
+  },
+  "version": "1.0.0"
+}
+```
+
+---
+
+### Refresh materialized view snapshot
+
+**`PATCH`** `/system/collections/view/refresh/{name}`
+
+Refresh materialized view snapshot
+
+- **Handler:** `system:collections:view:refresh`
+
+#### Request Body
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-7f14-bbc8-631ee56e7a69": {
+      "name": "arguments",
+      "schema": {
+        "id": "019fba9e-d801-78c8-905c-07409954a0bd"
+      },
+      "type": "object"
+    }
+  },
+  "name": "CollectionViewRefreshInput",
+  "schemas": {
+    "019fba9e-d801-78c8-905c-07409954a0bd": {
+      "fields": {
+        "019fba9e-d801-7e55-a799-988451e45b09": {
+          "name": "name",
+          "type": "string"
+        }
+      },
+      "name": "arguments"
+    }
+  },
+  "version": "1.0.0"
+}
+```
+
+#### Response
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-7cd7-affc-a1176ac4fb67": {
+      "name": "document",
+      "schema": {
+        "id": "019fba9e-d801-70ab-9871-c420602d141e"
+      },
+      "type": "object"
+    }
+  },
+  "name": "CollectionViewOutput",
+  "schemas": {
+    "019fba9e-d801-70ab-9871-c420602d141e": {
+      "fields": {
+        "019fba9e-d801-7226-831e-772d5bc17054": {
+          "name": "name",
+          "type": "string"
+        },
+        "019fba9e-d802-7635-ba13-6c7ae72b891a": {
+          "name": "materialized",
+          "type": "boolean"
+        },
+        "019fba9e-d803-722a-a61e-b304a198640d": {
+          "name": "target",
+          "type": "string"
+        }
+      },
+      "name": "CollectionViewView"
     }
   },
   "version": "1.0.0"

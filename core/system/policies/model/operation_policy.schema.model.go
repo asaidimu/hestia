@@ -36,20 +36,21 @@ type SystemOperationPolicy struct {
 	Operation           string                         `anansi:"operation,required=true" json:"operation"`
 	Rule                string                         `anansi:"rule,required=true" json:"rule"`
 	ID                  string                         `anansi:"_id_,required=true" json:"_id_"`
-	RateCapacity        *float64                       `anansi:"rate_capacity,required=false,omitempty" json:"rate_capacity,omitempty"`
 	RateLimitEnabled    *bool                          `anansi:"rate_limit_enabled,required=false,omitempty" json:"rate_limit_enabled,omitempty"`
+	RateRefill          *float64                       `anansi:"rate_refill,required=false,omitempty" json:"rate_refill,omitempty"`
 	Key                 *string                        `anansi:"key,required=false,omitempty" json:"key,omitempty"`
 	Enabled             *bool                          `anansi:"enabled,required=false,omitempty" json:"enabled,omitempty"`
 	Protected           *bool                          `anansi:"protected,required=false,omitempty" json:"protected,omitempty"`
-	Description         *string                        `anansi:"description,required=false,omitempty" json:"description,omitempty"`
+	RateCapacity        *float64                       `anansi:"rate_capacity,required=false,omitempty" json:"rate_capacity,omitempty"`
 	RateIdentity        *string                        `anansi:"rate_identity,required=false,omitempty" json:"rate_identity,omitempty"`
-	IntentType          *string                        `anansi:"intentType,required=false,omitempty" json:"intentType,omitempty"`
+	Description         *string                        `anansi:"description,required=false,omitempty" json:"description,omitempty"`
 	RatePeriod          *float64                       `anansi:"rate_period,required=false,omitempty" json:"rate_period,omitempty"`
-	RateRefill          *float64                       `anansi:"rate_refill,required=false,omitempty" json:"rate_refill,omitempty"`
+	IntentType          *string                        `anansi:"intentType,required=false,omitempty" json:"intentType,omitempty"`
 	Metadata            *SystemOperationPolicyMetadata `anansi:"_metadata_,required=false,omitempty" json:"_metadata_,omitempty"`
 	TenantID            *string                        `anansi:"tenant_id,required=false,omitempty" json:"tenant_id,omitempty"`
 	ThrottleActionInput map[string]any                 `anansi:"throttle_action_input,required=false,omitempty" json:"throttle_action_input,omitempty"`
 	ThrottleActionMsg   *string                        `anansi:"throttle_action_msg,required=false,omitempty" json:"throttle_action_msg,omitempty"`
+	ThrottleIdentity    *string                        `anansi:"throttle_identity,required=false,omitempty" json:"throttle_identity,omitempty"`
 	ThrottleLimit       *float64                       `anansi:"throttle_limit,required=false,omitempty" json:"throttle_limit,omitempty"`
 	ThrottleWindow      *float64                       `anansi:"throttle_window,required=false,omitempty" json:"throttle_window,omitempty"`
 }

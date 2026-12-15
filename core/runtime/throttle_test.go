@@ -291,3 +291,77 @@ func TestThrottleBuildTemplateData(t *testing.T) {
 		t.Errorf("claims.user_id: got %v", data.Claims["user_id"])
 	}
 }
+
+func TestBuildThrottleKeyIncludesActor(t *testing.T) {
+	msg := msgWithUser("op:test", "user-42")
+	key := buildThrottleKey("user", msg)
+	want := "throttle:user:op:test:user-42"
+	if key != want {
+		t.Errorf("got %q, want %q", key, want)
+	}
+
+	apiKeyMsg := msgWithAPIKey("op:test", "key-42", 0, 0)
+	key = buildThrottleKey("apikey", apiKeyMsg)
+	want = "throttle:apikey:op:test:key-42"
+	if key != want {
+		t.Errorf("got %q, want %q", key, want)
+	}
+}
+
+func TestThrottlePerUserIsolated(t *testing.T) {
+	spy := &actionSpy{}
+	disp := NewThrottleDispatcher(func(op string) *ThrottlePolicy {
+		return &ThrottlePolicy{
+			Limit:    1,
+			Window:   60,
+			Identity: "user",
+			Action:   &ThrottleActionPolicy{Message: "test:action"},
+		}
+	}, spy, zap.NewNop(), nil)
+	wrapped := disp.Wrap(&mockDispatcher{})
+
+	alice := msgWithUser("op:test", "alice")
+	bob := msgWithUser("op:test", "bob")
+
+	// alice: 1 event within limit, 2nd fires.
+	testAwait(wrapped, alice)
+	if spy.called != 0 {
+		t.Fatalf("no action expected within alice limit, got %d", spy.called)
+	}
+	testAwait(wrapped, alice)
+	if spy.called != 1 {
+		t.Fatalf("alice over limit should fire once, got %d", spy.called)
+	}
+
+	// bob starts with a fresh bucket, so his first event must not fire.
+	testAwait(wrapped, bob)
+	if spy.called != 1 {
+		t.Fatalf("bob must not share alice's throttle bucket, got %d actions", spy.called)
+	}
+}
+
+func TestThrottleAnonymousFallsBackToIP(t *testing.T) {
+	spy := &actionSpy{}
+	disp := NewThrottleDispatcher(func(op string) *ThrottlePolicy {
+		return &ThrottlePolicy{
+			Limit:    1,
+			Window:   60,
+			Identity: "user", // unresolvable for anonymous callers
+			Action:   &ThrottleActionPolicy{Message: "test:action"},
+		}
+	}, spy, zap.NewNop(), nil)
+	wrapped := disp.Wrap(&mockDispatcher{})
+
+	ipA := msgWithIP("op:test", "203.0.113.1")
+	ipB := msgWithIP("op:test", "203.0.113.2")
+
+	testAwait(wrapped, ipA)
+	testAwait(wrapped, ipA) // over ipA limit
+	if spy.called != 1 {
+		t.Fatalf("ipA over limit should fire once, got %d", spy.called)
+	}
+	testAwait(wrapped, ipB)
+	if spy.called != 1 {
+		t.Fatalf("ipB must not share ipA's bucket, got %d actions", spy.called)
+	}
+}

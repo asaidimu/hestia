@@ -101,6 +101,9 @@ type APIKeyClaimsView struct {
 	TokenType              string   `anansi:"token_type"`
 	TokenID                string   `anansi:"token_id,omitempty"`
 	ExpiresAt              int64    `anansi:"expires_at,omitempty"`
+	APIKeyID               string   `anansi:"api_key_id,omitempty"`
+	APIKeyRPM              int64    `anansi:"api_key_rpm,omitempty"`
+	APIKeyRPH              int64    `anansi:"api_key_rph,omitempty"`
 }
 
 // ClaimsOutput declares the claims response schema.

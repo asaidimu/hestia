@@ -47,6 +47,36 @@ func GetTokenID(ctx context.Context) string {
 	return tid
 }
 
+// GetAPIKeyID returns the id of the API key that authenticated the request, or
+// "" when the request was not authenticated by an API key. Unlike TokenID
+// (a session id), this identifies the key itself and is stable across
+// elevation.
+func GetAPIKeyID(ctx context.Context) string {
+	id, _ := GetIdentityProperty[string](ctx, "api_key_id")
+	return id
+}
+
+// APIKeyLimits holds per-key request quotas loaded during authentication.
+type APIKeyLimits struct {
+	RPM int64
+	RPH int64
+}
+
+// Set reports whether any quota is configured.
+func (l APIKeyLimits) Set() bool { return l.RPM > 0 || l.RPH > 0 }
+
+// GetAPIKeyLimits returns the authenticated key's quotas. The bool is true when
+// the identity carries a key id, even if both quotas are zero.
+func GetAPIKeyLimits(ctx context.Context) (APIKeyLimits, bool) {
+	id, ok := GetIdentityProperty[string](ctx, "api_key_id")
+	if !ok || id == "" {
+		return APIKeyLimits{}, false
+	}
+	rpm, _ := GetIdentityProperty[int64](ctx, "api_key_rpm")
+	rph, _ := GetIdentityProperty[int64](ctx, "api_key_rph")
+	return APIKeyLimits{RPM: rpm, RPH: rph}, true
+}
+
 // IsAnonymous reports whether the context carries no identity or has an empty
 // user_id, indicating an unauthenticated request.
 func IsAnonymous(ctx context.Context) bool {

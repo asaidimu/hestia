@@ -1,6 +1,12 @@
+/**
+ * Actor dimension a limit is enforced against. An empty value is normalized to
+ * `global` by the server; unknown values are rejected.
+ */
+export type RateIdentity = "user" | "ip" | "apikey" | "tenant" | "global"
+
 export interface RateLimitConfig {
   enabled: boolean
-  identity: string
+  identity: RateIdentity
   capacity: number
   refill: number
   period: number
@@ -14,6 +20,8 @@ export interface ThrottleAction {
 export interface ThrottleConfig {
   limit: number
   window: number
+  /** Actor dimension, same values/fallback as RateLimitConfig.identity. */
+  identity: RateIdentity
   action?: ThrottleAction
 }
 

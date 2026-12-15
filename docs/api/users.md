@@ -15,46 +15,46 @@ Create a new user
 ```json
 {
   "fields": {
-    "019fba9e-d801-7ef2-8dac-08b21764bd18": {
+    "019fba9e-d801-784a-b583-d6a3ad39fc06": {
       "name": "payload",
       "required": true,
       "schema": {
-        "id": "019fba9e-d801-7917-8feb-557cca9207ce"
+        "id": "019fba9e-d801-7729-a33d-0ffbb33843d3"
       },
       "type": "object"
     }
   },
   "name": "UserRegisterInput",
   "schemas": {
-    "019fba9e-d801-7917-8feb-557cca9207ce": {
+    "019fba9e-d801-7729-a33d-0ffbb33843d3": {
       "fields": {
-        "019fba9e-d801-7f9a-a695-916df2020bdc": {
+        "019fba9e-d801-7248-b489-5230d001b5a2": {
           "name": "permissions",
           "schema": {
             "type": "string"
           },
           "type": "array"
         },
-        "019fba9e-d802-7ca5-90e3-7ec2536de290": {
+        "019fba9e-d802-7076-8063-d0c4e9ab9109": {
           "name": "email",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d803-7767-a4e9-7bdc312401e2": {
+        "019fba9e-d803-7437-a02c-5ab01b05c644": {
           "name": "name",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d804-7860-a1ae-7313d6661e89": {
+        "019fba9e-d804-74d1-a451-e8f24d3e2a40": {
           "name": "password",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d805-7ae9-8408-1c0d164cf6c9": {
+        "019fba9e-d805-76a6-a98a-71830e0426bd": {
           "name": "data",
           "type": "record"
         },
-        "019fba9e-d806-7550-b087-d83c13a71c90": {
+        "019fba9e-d806-7bf1-a1c5-3089b6fea30c": {
           "name": "tenant_id",
           "nullable": true,
           "type": "string"
@@ -72,102 +72,97 @@ Create a new user
 ```json
 {
   "fields": {
-    "019fba9e-d801-7b73-9a49-da8c608cf40c": {
+    "019fba9e-d801-7756-9362-327726c6d441": {
       "name": "permissions",
       "schema": {
         "type": "string"
       },
       "type": "array"
     },
-    "019fba9e-d802-705d-bf4f-82fcd6e5fd3d": {
+    "019fba9e-d802-755d-934e-d57b64bf2f01": {
       "name": "_id_",
       "required": true,
       "type": "string"
     },
-    "019fba9e-d803-795d-88f1-815a323adb8e": {
+    "019fba9e-d803-7635-a6f5-d6910eae1682": {
       "name": "email",
       "required": true,
       "type": "string"
     },
-    "019fba9e-d804-73e4-aee1-2200c89568b7": {
+    "019fba9e-d804-756b-8cb4-b42fb83df57d": {
       "name": "name",
       "required": true,
       "type": "string"
     },
-    "019fba9e-d805-7400-a34c-d732a98bd410": {
-      "name": "password",
-      "required": true,
-      "type": "string"
-    },
-    "019fba9e-d806-773c-868e-20ebbf2d29ab": {
+    "019fba9e-d805-7264-be73-584337df609d": {
       "name": "_metadata_",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d801-7024-9b43-be87087f8458"
+        "id": "019fba9e-d801-7633-8e3c-a079dcfbdec1"
       },
       "type": "object"
     },
-    "019fba9e-d807-7acb-ace1-be6053c77558": {
+    "019fba9e-d806-7a21-a6f5-e2f4b59ffcd5": {
       "name": "data",
       "type": "record"
     },
-    "019fba9e-d808-7416-b0e8-4b11cefacbb2": {
+    "019fba9e-d807-7236-a40f-41a115c209be": {
       "default": -1,
       "name": "disabled",
       "nullable": true,
       "type": "integer"
     },
-    "019fba9e-d809-7eb0-8079-a7e7d3926dad": {
+    "019fba9e-d808-7c13-b33e-9e128034c9c9": {
       "name": "settings",
       "type": "record"
     },
-    "019fba9e-d80a-7cbd-a7de-a608fc5bcaa5": {
+    "019fba9e-d809-70b1-ad75-88503e371c5b": {
       "name": "tenant_id",
       "nullable": true,
       "type": "string"
     },
-    "019fba9e-d80b-7709-9cea-b792246e513e": {
+    "019fba9e-d80a-7cef-82ee-8280d9190f9a": {
       "default": 0,
       "name": "token_version",
       "nullable": true,
       "type": "integer"
     },
-    "019fba9e-d80c-712c-86f6-618bc764a67a": {
+    "019fba9e-d80b-7e93-97a0-c4662a4bb977": {
       "name": "verified",
       "nullable": true,
       "type": "boolean"
     }
   },
-  "name": "SystemUser",
+  "name": "UserPublic",
   "schemas": {
-    "019fba9e-d801-7024-9b43-be87087f8458": {
+    "019fba9e-d801-7633-8e3c-a079dcfbdec1": {
       "fields": {
-        "019fba9e-d801-7c3e-b48e-ef2fc634a322": {
+        "019fba9e-d801-72fe-a285-c04323a05ee7": {
           "name": "checksum",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d802-706e-812e-0e5450007937": {
+        "019fba9e-d802-7663-b457-0a0861040d44": {
           "name": "created",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d803-729f-85ab-28afa42d4136": {
+        "019fba9e-d803-7bff-b5a5-0136a4518c41": {
           "name": "updated",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d804-7db7-851a-c59a3a23ae8d": {
+        "019fba9e-d804-7e28-bc80-2fd48567d3e0": {
           "name": "signature",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d805-740c-b8cb-ade460764958": {
+        "019fba9e-d805-7643-8815-f7fe973f7f99": {
           "name": "trace_id",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d806-7471-b9e6-15f9086c8316": {
+        "019fba9e-d806-7ee7-a98b-21779aa98dcc": {
           "name": "version",
           "required": true,
           "type": "number"
@@ -195,19 +190,19 @@ Get user by ID
 ```json
 {
   "fields": {
-    "019fba9e-d801-7379-a873-a7e23c26f810": {
+    "019fba9e-d801-740c-857a-4d2e60e4fbf1": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7a0b-a0c5-c859d325a43a"
+        "id": "019fba9e-d801-7ede-ac10-e9ffd6cca9f4"
       },
       "type": "object"
     }
   },
   "name": "UserGetInput",
   "schemas": {
-    "019fba9e-d801-7a0b-a0c5-c859d325a43a": {
+    "019fba9e-d801-7ede-ac10-e9ffd6cca9f4": {
       "fields": {
-        "019fba9e-d801-7e40-9ca4-968566ff9685": {
+        "019fba9e-d801-7ab5-97ea-016ff737ee56": {
           "name": "user_id",
           "type": "string"
         }
@@ -224,102 +219,97 @@ Get user by ID
 ```json
 {
   "fields": {
-    "019fba9e-d801-7b73-9a49-da8c608cf40c": {
+    "019fba9e-d801-7756-9362-327726c6d441": {
       "name": "permissions",
       "schema": {
         "type": "string"
       },
       "type": "array"
     },
-    "019fba9e-d802-705d-bf4f-82fcd6e5fd3d": {
+    "019fba9e-d802-755d-934e-d57b64bf2f01": {
       "name": "_id_",
       "required": true,
       "type": "string"
     },
-    "019fba9e-d803-795d-88f1-815a323adb8e": {
+    "019fba9e-d803-7635-a6f5-d6910eae1682": {
       "name": "email",
       "required": true,
       "type": "string"
     },
-    "019fba9e-d804-73e4-aee1-2200c89568b7": {
+    "019fba9e-d804-756b-8cb4-b42fb83df57d": {
       "name": "name",
       "required": true,
       "type": "string"
     },
-    "019fba9e-d805-7400-a34c-d732a98bd410": {
-      "name": "password",
-      "required": true,
-      "type": "string"
-    },
-    "019fba9e-d806-773c-868e-20ebbf2d29ab": {
+    "019fba9e-d805-7264-be73-584337df609d": {
       "name": "_metadata_",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d801-7024-9b43-be87087f8458"
+        "id": "019fba9e-d801-7633-8e3c-a079dcfbdec1"
       },
       "type": "object"
     },
-    "019fba9e-d807-7acb-ace1-be6053c77558": {
+    "019fba9e-d806-7a21-a6f5-e2f4b59ffcd5": {
       "name": "data",
       "type": "record"
     },
-    "019fba9e-d808-7416-b0e8-4b11cefacbb2": {
+    "019fba9e-d807-7236-a40f-41a115c209be": {
       "default": -1,
       "name": "disabled",
       "nullable": true,
       "type": "integer"
     },
-    "019fba9e-d809-7eb0-8079-a7e7d3926dad": {
+    "019fba9e-d808-7c13-b33e-9e128034c9c9": {
       "name": "settings",
       "type": "record"
     },
-    "019fba9e-d80a-7cbd-a7de-a608fc5bcaa5": {
+    "019fba9e-d809-70b1-ad75-88503e371c5b": {
       "name": "tenant_id",
       "nullable": true,
       "type": "string"
     },
-    "019fba9e-d80b-7709-9cea-b792246e513e": {
+    "019fba9e-d80a-7cef-82ee-8280d9190f9a": {
       "default": 0,
       "name": "token_version",
       "nullable": true,
       "type": "integer"
     },
-    "019fba9e-d80c-712c-86f6-618bc764a67a": {
+    "019fba9e-d80b-7e93-97a0-c4662a4bb977": {
       "name": "verified",
       "nullable": true,
       "type": "boolean"
     }
   },
-  "name": "SystemUser",
+  "name": "UserPublic",
   "schemas": {
-    "019fba9e-d801-7024-9b43-be87087f8458": {
+    "019fba9e-d801-7633-8e3c-a079dcfbdec1": {
       "fields": {
-        "019fba9e-d801-7c3e-b48e-ef2fc634a322": {
+        "019fba9e-d801-72fe-a285-c04323a05ee7": {
           "name": "checksum",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d802-706e-812e-0e5450007937": {
+        "019fba9e-d802-7663-b457-0a0861040d44": {
           "name": "created",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d803-729f-85ab-28afa42d4136": {
+        "019fba9e-d803-7bff-b5a5-0136a4518c41": {
           "name": "updated",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d804-7db7-851a-c59a3a23ae8d": {
+        "019fba9e-d804-7e28-bc80-2fd48567d3e0": {
           "name": "signature",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d805-740c-b8cb-ade460764958": {
+        "019fba9e-d805-7643-8815-f7fe973f7f99": {
           "name": "trace_id",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d806-7471-b9e6-15f9086c8316": {
+        "019fba9e-d806-7ee7-a98b-21779aa98dcc": {
           "name": "version",
           "required": true,
           "type": "number"
@@ -347,58 +337,58 @@ Update user profile
 ```json
 {
   "fields": {
-    "019fba9e-d801-7582-9ec5-2b2cf6944d30": {
+    "019fba9e-d801-7260-9c0f-507cced99590": {
       "name": "payload",
       "schema": {
-        "id": "019fba9e-d801-72a5-8568-2bdcd0ae22cb"
+        "id": "019fba9e-d801-7604-9a8e-911cbf4b01e1"
       },
       "type": "object"
     },
-    "019fba9e-d802-7199-9b1f-89e5f8bc3291": {
+    "019fba9e-d802-7d57-88ce-2d6108d40a40": {
       "name": "arguments",
       "required": true,
       "schema": {
-        "id": "019fba9e-d802-7c57-b877-77012594cee0"
+        "id": "019fba9e-d802-7cf0-923d-390a6bfefdea"
       },
       "type": "object"
     }
   },
   "name": "UserUpdateInput",
   "schemas": {
-    "019fba9e-d801-72a5-8568-2bdcd0ae22cb": {
+    "019fba9e-d801-7604-9a8e-911cbf4b01e1": {
       "fields": {
-        "019fba9e-d801-7617-aeb5-ebad258321bc": {
+        "019fba9e-d801-7439-8c5b-b8916826d1ba": {
           "name": "permissions",
           "schema": {
             "type": "string"
           },
           "type": "array"
         },
-        "019fba9e-d802-7df8-a78d-655f5198f166": {
+        "019fba9e-d802-7ded-9440-45e9216c0b7c": {
           "name": "data",
           "type": "record"
         },
-        "019fba9e-d803-7199-95c7-052359b0d4be": {
+        "019fba9e-d803-76bb-a424-e2e19e009e9e": {
           "default": -1,
           "name": "disabled",
           "nullable": true,
           "type": "integer"
         },
-        "019fba9e-d804-7b10-93c5-e58dbb85d376": {
+        "019fba9e-d804-7d28-a18d-78640ee309c2": {
           "name": "email",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d805-763e-9217-085629948e65": {
+        "019fba9e-d805-708f-8d12-2551e52a200c": {
           "name": "name",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d806-7ab8-b461-80766809734b": {
+        "019fba9e-d806-7402-9281-d0d667f831cd": {
           "name": "settings",
           "type": "record"
         },
-        "019fba9e-d807-70f0-b213-c89b2cac405c": {
+        "019fba9e-d807-75e0-9402-ed7237d37ee9": {
           "name": "verified",
           "nullable": true,
           "type": "boolean"
@@ -406,9 +396,9 @@ Update user profile
       },
       "name": "payload"
     },
-    "019fba9e-d802-7c57-b877-77012594cee0": {
+    "019fba9e-d802-7cf0-923d-390a6bfefdea": {
       "fields": {
-        "019fba9e-d801-732a-955e-d3da1a9d8e78": {
+        "019fba9e-d801-7171-be9b-4ddec1d3ddd0": {
           "name": "user_id",
           "required": true,
           "type": "string"
@@ -426,102 +416,97 @@ Update user profile
 ```json
 {
   "fields": {
-    "019fba9e-d801-7b73-9a49-da8c608cf40c": {
+    "019fba9e-d801-7756-9362-327726c6d441": {
       "name": "permissions",
       "schema": {
         "type": "string"
       },
       "type": "array"
     },
-    "019fba9e-d802-705d-bf4f-82fcd6e5fd3d": {
+    "019fba9e-d802-755d-934e-d57b64bf2f01": {
       "name": "_id_",
       "required": true,
       "type": "string"
     },
-    "019fba9e-d803-795d-88f1-815a323adb8e": {
+    "019fba9e-d803-7635-a6f5-d6910eae1682": {
       "name": "email",
       "required": true,
       "type": "string"
     },
-    "019fba9e-d804-73e4-aee1-2200c89568b7": {
+    "019fba9e-d804-756b-8cb4-b42fb83df57d": {
       "name": "name",
       "required": true,
       "type": "string"
     },
-    "019fba9e-d805-7400-a34c-d732a98bd410": {
-      "name": "password",
-      "required": true,
-      "type": "string"
-    },
-    "019fba9e-d806-773c-868e-20ebbf2d29ab": {
+    "019fba9e-d805-7264-be73-584337df609d": {
       "name": "_metadata_",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d801-7024-9b43-be87087f8458"
+        "id": "019fba9e-d801-7633-8e3c-a079dcfbdec1"
       },
       "type": "object"
     },
-    "019fba9e-d807-7acb-ace1-be6053c77558": {
+    "019fba9e-d806-7a21-a6f5-e2f4b59ffcd5": {
       "name": "data",
       "type": "record"
     },
-    "019fba9e-d808-7416-b0e8-4b11cefacbb2": {
+    "019fba9e-d807-7236-a40f-41a115c209be": {
       "default": -1,
       "name": "disabled",
       "nullable": true,
       "type": "integer"
     },
-    "019fba9e-d809-7eb0-8079-a7e7d3926dad": {
+    "019fba9e-d808-7c13-b33e-9e128034c9c9": {
       "name": "settings",
       "type": "record"
     },
-    "019fba9e-d80a-7cbd-a7de-a608fc5bcaa5": {
+    "019fba9e-d809-70b1-ad75-88503e371c5b": {
       "name": "tenant_id",
       "nullable": true,
       "type": "string"
     },
-    "019fba9e-d80b-7709-9cea-b792246e513e": {
+    "019fba9e-d80a-7cef-82ee-8280d9190f9a": {
       "default": 0,
       "name": "token_version",
       "nullable": true,
       "type": "integer"
     },
-    "019fba9e-d80c-712c-86f6-618bc764a67a": {
+    "019fba9e-d80b-7e93-97a0-c4662a4bb977": {
       "name": "verified",
       "nullable": true,
       "type": "boolean"
     }
   },
-  "name": "SystemUser",
+  "name": "UserPublic",
   "schemas": {
-    "019fba9e-d801-7024-9b43-be87087f8458": {
+    "019fba9e-d801-7633-8e3c-a079dcfbdec1": {
       "fields": {
-        "019fba9e-d801-7c3e-b48e-ef2fc634a322": {
+        "019fba9e-d801-72fe-a285-c04323a05ee7": {
           "name": "checksum",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d802-706e-812e-0e5450007937": {
+        "019fba9e-d802-7663-b457-0a0861040d44": {
           "name": "created",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d803-729f-85ab-28afa42d4136": {
+        "019fba9e-d803-7bff-b5a5-0136a4518c41": {
           "name": "updated",
           "required": true,
           "type": "string"
         },
-        "019fba9e-d804-7db7-851a-c59a3a23ae8d": {
+        "019fba9e-d804-7e28-bc80-2fd48567d3e0": {
           "name": "signature",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d805-740c-b8cb-ade460764958": {
+        "019fba9e-d805-7643-8815-f7fe973f7f99": {
           "name": "trace_id",
           "nullable": true,
           "type": "string"
         },
-        "019fba9e-d806-7471-b9e6-15f9086c8316": {
+        "019fba9e-d806-7ee7-a98b-21779aa98dcc": {
           "name": "version",
           "required": true,
           "type": "number"
@@ -549,19 +534,19 @@ Delete user account
 ```json
 {
   "fields": {
-    "019fba9e-d801-75b7-9651-370ed0e1b4ec": {
+    "019fba9e-d801-70f6-b33d-d7caddc079a1": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7c5d-b770-7db110088426"
+        "id": "019fba9e-d801-7c79-bb36-cae7ba26f7ae"
       },
       "type": "object"
     }
   },
   "name": "UserDeleteInput",
   "schemas": {
-    "019fba9e-d801-7c5d-b770-7db110088426": {
+    "019fba9e-d801-7c79-bb36-cae7ba26f7ae": {
       "fields": {
-        "019fba9e-d801-79c5-8d19-b3bca28954f8": {
+        "019fba9e-d801-72e1-8724-879c231f2572": {
           "name": "user_id",
           "type": "string"
         }
@@ -590,39 +575,39 @@ Change account password
 ```json
 {
   "fields": {
-    "019fba9e-d801-71ae-b73d-99d634601df7": {
+    "019fba9e-d801-72ce-a1ec-90c0317c7975": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-75a7-bbcf-fd53e2f932ea"
+        "id": "019fba9e-d801-7632-9c9f-2cadef0e9df7"
       },
       "type": "object"
     },
-    "019fba9e-d802-731e-933b-1cd62476ffcd": {
+    "019fba9e-d802-736f-a88c-0b196e030c3a": {
       "name": "payload",
       "schema": {
-        "id": "019fba9e-d802-758f-a202-9cec2f60d82b"
+        "id": "019fba9e-d802-7f77-9c5b-2919bbe47cf3"
       },
       "type": "object"
     }
   },
   "name": "UserChangePasswordInput",
   "schemas": {
-    "019fba9e-d801-75a7-bbcf-fd53e2f932ea": {
+    "019fba9e-d801-7632-9c9f-2cadef0e9df7": {
       "fields": {
-        "019fba9e-d801-7da1-a054-34da82dd4d19": {
+        "019fba9e-d801-7abe-a340-bb731107f8c3": {
           "name": "user_id",
           "type": "string"
         }
       },
       "name": "arguments"
     },
-    "019fba9e-d802-758f-a202-9cec2f60d82b": {
+    "019fba9e-d802-7f77-9c5b-2919bbe47cf3": {
       "fields": {
-        "019fba9e-d801-7eb8-abf3-4444a7321857": {
+        "019fba9e-d801-725a-89e0-13e05b7fd809": {
           "name": "current",
           "type": "string"
         },
-        "019fba9e-d802-71af-9065-52432a2d6935": {
+        "019fba9e-d802-7415-805f-0707d845ceda": {
           "name": "new",
           "type": "string"
         }

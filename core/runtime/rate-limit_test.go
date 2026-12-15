@@ -23,19 +23,19 @@ type mockMessage struct {
 	tenantID string
 }
 
-func (m *mockMessage) ID() string                             { return "test-id" }
-func (m *mockMessage) Name() string                           { return m.name }
-func (m *mockMessage) Context() context.Context               { return m.ctx }
-func (m *mockMessage) Input() data.Documenter                 { return nil }
-func (m *mockMessage) InputChannel() <-chan abstract.StreamItem   { return nil }
-func (m *mockMessage) BlobInputChannel() <-chan abstract.Blob { return nil }
-func (m *mockMessage) TenantID() string                       { return m.tenantID }
-func (m *mockMessage) TraceID() string                        { return "" }
-func (m *mockMessage) RequestID() string                      { return "" }
-func (m *mockMessage) SourceIP() string                       { return m.sourceIP }
-func (m *mockMessage) UserAgent() string                      { return "" }
-func (m *mockMessage) ResourceID() string                     { return "" }
-func (m *mockMessage) SessionID() string                      { return "" }
+func (m *mockMessage) ID() string                               { return "test-id" }
+func (m *mockMessage) Name() string                             { return m.name }
+func (m *mockMessage) Context() context.Context                 { return m.ctx }
+func (m *mockMessage) Input() data.Documenter                   { return nil }
+func (m *mockMessage) InputChannel() <-chan abstract.StreamItem { return nil }
+func (m *mockMessage) BlobInputChannel() <-chan abstract.Blob   { return nil }
+func (m *mockMessage) TenantID() string                         { return m.tenantID }
+func (m *mockMessage) TraceID() string                          { return "" }
+func (m *mockMessage) RequestID() string                        { return "" }
+func (m *mockMessage) SourceIP() string                         { return m.sourceIP }
+func (m *mockMessage) UserAgent() string                        { return "" }
+func (m *mockMessage) ResourceID() string                       { return "" }
+func (m *mockMessage) SessionID() string                        { return "" }
 
 type mockDispatcher struct {
 	sendCalled int
@@ -66,6 +66,12 @@ func newMessage(name string) *mockMessage {
 
 func msgWithUser(name, userID string) *mockMessage {
 	claims := &abstract.Claims{UserID: userID, Scopes: []string{"user"}}
+	ctx := runtimecontext.ContextWithClaims(context.Background(), claims)
+	return &mockMessage{name: name, ctx: ctx}
+}
+
+func msgWithAPIKey(name, keyID string, rpm, rph int64) *mockMessage {
+	claims := &abstract.Claims{UserID: "owner", TokenType: "api_key", APIKeyID: keyID, APIKeyRPM: rpm, APIKeyRPH: rph}
 	ctx := runtimecontext.ContextWithClaims(context.Background(), claims)
 	return &mockMessage{name: name, ctx: ctx}
 }
@@ -142,12 +148,119 @@ func TestBuildKeyGlobal(t *testing.T) {
 	}
 }
 
-func TestBuildKeyEmptyDimensionFallsBackToGlobal(t *testing.T) {
+func TestBuildKeyAPIKey(t *testing.T) {
+	msg := msgWithAPIKey("op:test", "key-abc", 0, 0)
+	key := buildRateLimitKey("apikey", msg)
+	want := "rate:apikey:op:test:key-abc"
+	if key != want {
+		t.Errorf("got %q, want %q", key, want)
+	}
+}
+
+func TestBuildKeyAPIKeyDoesNotUseTokenID(t *testing.T) {
+	// An elevation session sets token_id but the key dimension must use the
+	// key id so per-key limits stay stable across sessions.
+	claims := &abstract.Claims{UserID: "owner", TokenType: "elevated", TokenID: "session-1", APIKeyID: "key-abc"}
+	ctx := runtimecontext.ContextWithClaims(context.Background(), claims)
+	msg := &mockMessage{name: "op:test", ctx: ctx}
+	key := buildRateLimitKey("apikey", msg)
+	want := "rate:apikey:op:test:key-abc"
+	if key != want {
+		t.Errorf("got %q, want %q", key, want)
+	}
+}
+
+func TestBuildKeyEmptyDimensionFallsBackToIP(t *testing.T) {
+	// Anonymous traffic must not consume one global bucket when the call
+	// carries a source IP.
+	msg := msgWithIP("op:test", "203.0.113.9")
+	key := buildRateLimitKey("user", msg)
+	want := "rate:ip:op:test:203.0.113.9"
+	if key != want {
+		t.Errorf("got %q, want %q", key, want)
+	}
+}
+
+func TestBuildKeyEmptyDimensionFallsBackToGlobalWithoutIP(t *testing.T) {
 	msg := newMessage("op:test")
 	key := buildRateLimitKey("user", msg)
 	want := "rate:global:op:test"
 	if key != want {
-		t.Errorf("empty userID should fall back to global, got %q, want %q", key, want)
+		t.Errorf("got %q, want %q", key, want)
+	}
+}
+
+func TestBuildKeyExplicitGlobalIgnoresIP(t *testing.T) {
+	msg := msgWithIP("op:test", "203.0.113.9")
+	key := buildRateLimitKey("global", msg)
+	want := "rate:global:op:test"
+	if key != want {
+		t.Errorf("explicit global must not fall back to IP, got %q, want %q", key, want)
+	}
+}
+
+func TestRateLimitTwoAPIKeysAreIsolated(t *testing.T) {
+	lookup := func(op string) *RateLimitPolicy {
+		return &RateLimitPolicy{Enabled: true, Identity: "apikey", Capacity: 1, Refill: 1, Period: 60}
+	}
+	wrapped := NewRateLimitDispatcher(lookup, nil).Wrap(&mockDispatcher{})
+
+	keyA := msgWithAPIKey("op:test", "key-a", 0, 0)
+	keyB := msgWithAPIKey("op:test", "key-b", 0, 0)
+
+	if _, err := testAwait(wrapped, keyA); err != nil {
+		t.Fatalf("key A first request: %v", err)
+	}
+	if _, err := testAwait(wrapped, keyA); err == nil {
+		t.Fatal("key A second request should be limited")
+	}
+	if _, err := testAwait(wrapped, keyB); err != nil {
+		t.Fatalf("key B first request must not share key A's bucket: %v", err)
+	}
+}
+
+func TestRateLimitPerKeyQuotaRPM(t *testing.T) {
+	wrapped := NewRateLimitDispatcher(nil, nil).Wrap(&mockDispatcher{})
+	msg := msgWithAPIKey("any:op", "key-quota", 2, 0)
+
+	if _, err := testAwait(wrapped, msg); err != nil {
+		t.Fatalf("first request: %v", err)
+	}
+	if _, err := testAwait(wrapped, msg); err != nil {
+		t.Fatalf("second request: %v", err)
+	}
+	if _, err := testAwait(wrapped, msg); err == nil {
+		t.Fatal("third request should exceed rpm=2")
+	}
+}
+
+func TestRateLimitPerKeyQuotaDoesNotAffectOtherKeys(t *testing.T) {
+	wrapped := NewRateLimitDispatcher(nil, nil).Wrap(&mockDispatcher{})
+	limited := msgWithAPIKey("any:op", "key-1", 1, 0)
+	unlimited := msgWithAPIKey("any:op", "key-2", 0, 0)
+
+	if _, err := testAwait(wrapped, limited); err != nil {
+		t.Fatalf("first limited request: %v", err)
+	}
+	if _, err := testAwait(wrapped, limited); err == nil {
+		t.Fatal("second limited request should be denied")
+	}
+	for i := 0; i < 5; i++ {
+		if _, err := testAwait(wrapped, unlimited); err != nil {
+			t.Fatalf("unlimited key request %d: %v", i, err)
+		}
+	}
+}
+
+func TestRateLimitPerKeyQuotaRPH(t *testing.T) {
+	wrapped := NewRateLimitDispatcher(nil, nil).Wrap(&mockDispatcher{})
+	msg := msgWithAPIKey("any:op", "key-hour", 0, 1)
+
+	if _, err := testAwait(wrapped, msg); err != nil {
+		t.Fatalf("first request: %v", err)
+	}
+	if _, err := testAwait(wrapped, msg); err == nil {
+		t.Fatal("second request should exceed rph=1")
 	}
 }
 

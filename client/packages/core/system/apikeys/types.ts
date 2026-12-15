@@ -1,3 +1,13 @@
+/** Per-key request quotas. Absent or zero means unlimited. */
+export interface APIKeyLimits {
+  rpm?: number
+  rph?: number
+}
+
+export interface APIKeyIPConfig {
+  whitelist?: string[]
+}
+
 export interface APIKey {
   _id_: string
   name: string
@@ -8,6 +18,8 @@ export interface APIKey {
   environment?: string
   usage?: number
   last_used?: string | null
+  limits?: APIKeyLimits
+  ip?: APIKeyIPConfig
   _metadata_: Record<string, unknown>
 }
 
@@ -20,6 +32,8 @@ export interface CreateKeyRequest {
   environment?: string
   operations?: string[]
   expiry?: string
+  limits?: APIKeyLimits
+  ip?: APIKeyIPConfig
 }
 
 export interface UpdateKeyRequest {
@@ -28,4 +42,6 @@ export interface UpdateKeyRequest {
   operations?: string[]
   status?: "active" | "revoked"
   expiry?: string
+  limits?: APIKeyLimits
+  ip?: APIKeyIPConfig
 }

@@ -534,6 +534,9 @@ func (s *AuthService) ValidateAPIKey(ctx context.Context, msg abstract.Message) 
 		TokenType:   claims.TokenType,
 		TokenID:     claims.TokenID,
 		ExpiresAt:   claims.ExpiresAt,
+		APIKeyID:    claims.APIKeyID,
+		APIKeyRPM:   claims.APIKeyRPM,
+		APIKeyRPH:   claims.APIKeyRPH,
 	}), nil
 }
 

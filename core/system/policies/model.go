@@ -329,6 +329,7 @@ func (m *PolicyModel) CreatePolicy(ctx context.Context, p Policy) (Policy, error
 	if p.Throttle != nil {
 		doc.ThrottleLimit = f64Ptr(float64(p.Throttle.Limit))
 		doc.ThrottleWindow = f64Ptr(float64(p.Throttle.Window))
+		doc.ThrottleIdentity = strPtr(p.Throttle.Identity)
 		if p.Throttle.Action != nil {
 			doc.ThrottleActionMsg = strPtr(p.Throttle.Action.Message)
 			doc.ThrottleActionInput = p.Throttle.Action.Input
@@ -371,6 +372,7 @@ func policyFields(p Policy) *model.SystemOperationPolicy {
 	if p.Throttle != nil {
 		f.ThrottleLimit = f64Ptr(float64(p.Throttle.Limit))
 		f.ThrottleWindow = f64Ptr(float64(p.Throttle.Window))
+		f.ThrottleIdentity = strPtr(p.Throttle.Identity)
 		if p.Throttle.Action != nil {
 			f.ThrottleActionMsg = strPtr(p.Throttle.Action.Message)
 			f.ThrottleActionInput = p.Throttle.Action.Input
@@ -480,8 +482,9 @@ func policyFromGenerated(p *model.SystemOperationPolicy) Policy {
 
 	if tl := derefF64(p.ThrottleLimit); tl > 0 {
 		throttle := &runtime.ThrottlePolicy{
-			Limit:  int64(tl),
-			Window: int64(derefF64(p.ThrottleWindow)),
+			Limit:    int64(tl),
+			Window:   int64(derefF64(p.ThrottleWindow)),
+			Identity: derefStr(p.ThrottleIdentity),
 		}
 		if msg := derefStr(p.ThrottleActionMsg); msg != "" {
 			throttle.Action = &runtime.ThrottleActionPolicy{

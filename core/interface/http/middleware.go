@@ -213,6 +213,9 @@ func (o *Interface) authenticated(ctx context.Context, ident *iam.Identity, next
 			TokenType: getProp[string](props, "token_type"),
 			TokenID:   getProp[string](props, "token_id"),
 			ExpiresAt: getProp[int64](props, "expires_at"),
+			APIKeyID:  getProp[string](props, "api_key_id"),
+			APIKeyRPM: getProp[int64](props, "api_key_rpm"),
+			APIKeyRPH: getProp[int64](props, "api_key_rph"),
 		}
 	} else {
 		claims = &abstract.Claims{}

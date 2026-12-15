@@ -91,7 +91,7 @@ func (d *ThrottleDispatcher) Send(ctx context.Context, msg abstract.Message, onC
 		return d.next.Send(ctx, msg, onComplete)
 	}
 
-	key := "throttle:" + op
+	key := buildThrottleKey(throttle.Identity, msg)
 	count, err := d.store.Increment(msg.Context(), key, time.Duration(throttle.Window)*time.Second)
 	if err != nil {
 		return d.next.Send(ctx, msg, onComplete)

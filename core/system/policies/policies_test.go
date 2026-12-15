@@ -530,3 +530,44 @@ func TestUpdateRulePreservesAbsentFields(t *testing.T) {
 		t.Fatalf("expected rules to be cleared, got %+v", cleared.Rules)
 	}
 }
+
+func TestPolicyThrottleIdentityRoundTrips(t *testing.T) {
+	ctx := context.Background()
+	model := newTestModel(t)
+
+	_, err := model.CreatePolicy(ctx, policies.Policy{
+		Operation: "test:throttle-identity",
+		Rule:      "root",
+		Enabled:   true,
+		Throttle: &runtime.ThrottlePolicy{
+			Limit:    5,
+			Window:   60,
+			Identity: "user",
+			Action:   &runtime.ThrottleActionPolicy{Message: "test:action"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreatePolicy failed: %v", err)
+	}
+
+	got, err := model.GetPolicyForOperation(ctx, "test:throttle-identity")
+	if err != nil {
+		t.Fatalf("GetPolicyForOperation failed: %v", err)
+	}
+	if got.Throttle == nil {
+		t.Fatal("throttle missing after round-trip")
+	}
+	if got.Throttle.Identity != "user" {
+		t.Errorf("throttle identity = %q, want user", got.Throttle.Identity)
+	}
+
+	updated, err := model.UpdatePolicy(ctx, "test:throttle-identity", policies.Policy{
+		Throttle: &runtime.ThrottlePolicy{Limit: 5, Window: 60, Identity: "apikey"},
+	})
+	if err != nil {
+		t.Fatalf("UpdatePolicy failed: %v", err)
+	}
+	if updated.Throttle == nil || updated.Throttle.Identity != "apikey" {
+		t.Fatalf("throttle identity not updated: %#v", updated.Throttle)
+	}
+}

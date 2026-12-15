@@ -56,6 +56,9 @@ func (m *SystemAPIKeys) Generate() (*GeneratedKey, error) {
 // CreateKey persists a new API key from the APIKeyCreate projection, stamping
 // the derived key material, owner, and default status.
 func (m *SystemAPIKeys) CreateKey(ctx context.Context, key *GeneratedKey, userID string, req *APIKeyCreate) (*SystemAPIKey, error) {
+	if err := ValidateLimits(req.Limits); err != nil {
+		return nil, err
+	}
 	active := "active"
 	usage := int64(0)
 
@@ -113,6 +116,9 @@ func (m *SystemAPIKeys) Get(ctx context.Context, keyID, userID string) (*SystemA
 // UpdateKey applies the APIKeyUpdate projection to an owned key, returning the
 // updated key.
 func (m *SystemAPIKeys) UpdateKey(ctx context.Context, keyID, userID string, req *APIKeyUpdate) (*SystemAPIKey, error) {
+	if err := ValidateLimits(req.Limits); err != nil {
+		return nil, err
+	}
 	if _, err := m.Get(ctx, keyID, userID); err != nil {
 		return nil, err
 	}
@@ -194,10 +200,23 @@ func (m *SystemAPIKeys) ValidateKey(ctx context.Context, keyString string) (*abs
 	// Usage bookkeeping is best-effort: a failed bump must not reject a valid key.
 	_, _ = m.Update(ctx, k.ID, &SystemAPIKey{LastUsed: &now, Usage: &next})
 
+	rpm, rph := int64(0), int64(0)
+	if k.Limits != nil {
+		if k.Limits.Rpm != nil {
+			rpm = *k.Limits.Rpm
+		}
+		if k.Limits.Rph != nil {
+			rph = *k.Limits.Rph
+		}
+	}
+
 	return &abstract.Claims{
 		UserID:     k.UserID,
 		Operations: k.Operations,
 		TokenType:  "api_key",
+		APIKeyID:   k.ID,
+		APIKeyRPM:  rpm,
+		APIKeyRPH:  rph,
 	}, nil
 }
 

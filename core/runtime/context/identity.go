@@ -31,6 +31,18 @@ func ContextWithClaims(ctx context.Context, claims *abstract.Claims) context.Con
 		"token_id":   claims.TokenID,
 		"expires_at": claims.ExpiresAt,
 	}
+	// API-key identity is separate from the session token id so per-key limits
+	// still work when a request is authenticated by a key via session
+	// elevation.
+	if claims.APIKeyID != "" {
+		props["api_key_id"] = claims.APIKeyID
+	}
+	if claims.APIKeyRPM > 0 {
+		props["api_key_rpm"] = claims.APIKeyRPM
+	}
+	if claims.APIKeyRPH > 0 {
+		props["api_key_rph"] = claims.APIKeyRPH
+	}
 	if claims.Operations != nil {
 		props["operations"] = claims.Operations
 	}

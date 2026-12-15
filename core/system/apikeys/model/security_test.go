@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/crypto/bcrypt"
 	"go.uber.org/zap"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/asaidimu/hestia/core/internal/testutil"
 	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
@@ -196,5 +196,54 @@ func TestAPIKey_CreatedOutputRevealsKeyOnceOnly(t *testing.T) {
 	out := &APIKeyCreatedOutput{}
 	if _, ok := reflect.TypeOf(out).Elem().FieldByName("Key"); !ok {
 		t.Fatal("APIKeyCreatedOutput must carry the one-shot raw key")
+	}
+}
+
+// TestAPIKey_ValidateCarriesKeyIdentityAndQuotas pins the per-key rate-limit
+// plumbing: a validated key must expose its record id (not a session token id)
+// and its rpm/rph quotas so the runtime can bucket per key without a DB read.
+func TestAPIKey_ValidateCarriesKeyIdentityAndQuotas(t *testing.T) {
+	rpm := int64(30)
+	rph := int64(500)
+	m, gen, created := mustCreateKey(t, newTestKeyModel(t), "owner", func(req *APIKeyCreate) {
+		req.Limits = &Limits{Rpm: &rpm, Rph: &rph}
+	})
+
+	claims, err := m.ValidateKey(context.Background(), gen.FullKey)
+	if err != nil {
+		t.Fatalf("ValidateKey: %v", err)
+	}
+	if claims.APIKeyID != created.ID {
+		t.Errorf("APIKeyID = %q, want key record id %q", claims.APIKeyID, created.ID)
+	}
+	if claims.TokenType != "api_key" {
+		t.Errorf("TokenType = %q, want api_key", claims.TokenType)
+	}
+	if claims.TokenID != "" {
+		t.Errorf("TokenID = %q, want empty (session ids are distinct)", claims.TokenID)
+	}
+	if claims.APIKeyRPM != rpm || claims.APIKeyRPH != rph {
+		t.Errorf("quotas = rpm:%d rph:%d, want rpm:%d rph:%d", claims.APIKeyRPM, claims.APIKeyRPH, rpm, rph)
+	}
+}
+
+func TestAPIKey_ValidateRejectsNegativeLimits(t *testing.T) {
+	neg := int64(-1)
+	m := newTestKeyModel(t)
+	gen, err := m.Generate()
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	_, err = m.CreateKey(context.Background(), gen, "owner", &APIKeyCreate{
+		Name:   "bad-limits",
+		Limits: &Limits{Rpm: &neg},
+	})
+	if err == nil {
+		t.Fatal("negative rpm must be rejected on create")
+	}
+
+	negRPH := int64(-5)
+	if _, err := m.UpdateKey(context.Background(), "missing", "owner", &APIKeyUpdate{Limits: &Limits{Rph: &negRPH}}); err == nil {
+		t.Fatal("negative rph must be rejected on update")
 	}
 }

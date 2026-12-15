@@ -39,7 +39,8 @@ type ThrottleActionPolicy struct {
 }
 
 type ThrottlePolicy struct {
-	Limit  int64                 `json:"limit"`
-	Window int64                 `json:"window"` // seconds
-	Action *ThrottleActionPolicy `json:"action"`
+	Limit    int64                 `json:"limit"`
+	Window   int64                 `json:"window"` // seconds
+	Identity string                `json:"identity"`
+	Action   *ThrottleActionPolicy `json:"action"`
 }

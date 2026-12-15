@@ -139,8 +139,9 @@ func docToPolicy(doc data.Documenter) (Policy, error) {
 
 	if tl, _ := doc.GetFloat64("throttle_limit"); tl > 0 {
 		p.Throttle = &runtime.ThrottlePolicy{
-			Limit:  int64(tl),
-			Window: int64(mustGetFloat(doc, "throttle_window")),
+			Limit:    int64(tl),
+			Window:   int64(mustGetFloat(doc, "throttle_window")),
+			Identity: mustGetString(doc, "throttle_identity"),
 		}
 		if msg, _ := doc.GetString("throttle_action_msg"); msg != "" {
 			p.Throttle.Action = &runtime.ThrottleActionPolicy{Message: msg}

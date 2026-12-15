@@ -82,6 +82,10 @@
     "019fdc60-69d8-7050-8e53-a1ceb77c8696": {
       "name": "rate_limit_enabled",
       "type": "boolean"
+    },
+    "01a272ff-817b-77ab-8427-c1295e6a7577": {
+      "name": "throttle_identity",
+      "type": "string"
     }
   },
   "name": "_operation_policy_",
@@ -120,5 +124,5 @@
       "name": "_metadata_"
     }
   },
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

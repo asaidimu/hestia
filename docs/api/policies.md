@@ -15,19 +15,19 @@ Get binding info
 ```json
 {
   "fields": {
-    "019fba9e-d801-769d-8c49-5fb4ddc5329b": {
+    "019fba9e-d801-7ba0-aeb4-233317d0c4d9": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7243-8b32-80758e3a5c26"
+        "id": "019fba9e-d801-786c-9db5-f6851086d54f"
       },
       "type": "object"
     }
   },
   "name": "PolicyBindingGetInput",
   "schemas": {
-    "019fba9e-d801-7243-8b32-80758e3a5c26": {
+    "019fba9e-d801-786c-9db5-f6851086d54f": {
       "fields": {
-        "019fba9e-d801-7ad5-8bc5-35b66fec3773": {
+        "019fba9e-d801-7f7c-9c9c-130d81b61ca6": {
           "name": "name",
           "type": "string"
         }
@@ -44,11 +44,11 @@ Get binding info
 ```json
 {
   "fields": {
-    "019fba9e-d801-7700-bf08-662859c995f6": {
+    "019fba9e-d801-7edd-9180-10fde1e97ec1": {
       "name": "name",
       "type": "string"
     },
-    "019fba9e-d802-77df-af62-12b81d6e27bc": {
+    "019fba9e-d802-765a-bec3-6075eaabe23a": {
       "name": "description",
       "type": "string"
     }
@@ -82,23 +82,23 @@ List all bindings
 ```json
 {
   "fields": {
-    "019fba9e-d801-7df4-8e45-24af00be7f51": {
+    "019fba9e-d801-7088-a839-696e676f0f56": {
       "name": "bindings",
       "schema": {
-        "id": "019fba9e-d801-79e2-a24a-d0c8e4172387"
+        "id": "019fba9e-d801-71ad-93ae-0ebe9e16fcf2"
       },
       "type": "array"
     }
   },
   "name": "BindingListDocument",
   "schemas": {
-    "019fba9e-d801-79e2-a24a-d0c8e4172387": {
+    "019fba9e-d801-71ad-93ae-0ebe9e16fcf2": {
       "fields": {
-        "019fba9e-d801-7e16-b182-3843a1558a2b": {
+        "019fba9e-d801-7cca-b496-e9c29d15f6d7": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d802-70a3-b331-d2a72341ee3f": {
+        "019fba9e-d802-7ea3-8c1c-a8a92d9b92e8": {
           "name": "description",
           "type": "string"
         }
@@ -127,7 +127,7 @@ Validate a CEL rule expression
 ```json
 {
   "fields": {
-    "019fba9e-d801-7d3b-9728-edea0f445c3b": {
+    "019fba9e-d801-7188-8adf-1e66cb3711d8": {
       "name": "payload",
       "type": "record"
     }
@@ -142,15 +142,15 @@ Validate a CEL rule expression
 ```json
 {
   "fields": {
-    "019fba9e-d801-71af-8976-caedd2194093": {
+    "019fba9e-d801-7928-a0d7-769b135c497a": {
       "name": "valid",
       "type": "boolean"
     },
-    "019fba9e-d802-7b71-ad2a-6e853111a63a": {
+    "019fba9e-d802-76e1-8d1f-cd246dee6191": {
       "name": "result",
       "type": "boolean"
     },
-    "019fba9e-d803-7f28-992d-d5f66c2633f5": {
+    "019fba9e-d803-7535-83aa-f32d53ffba77": {
       "name": "error",
       "type": "string"
     }
@@ -184,79 +184,79 @@ List all rules
 ```json
 {
   "fields": {
-    "019fba9e-d801-7495-8279-45e614d77b4c": {
+    "019fba9e-d801-7e33-9b9d-a069d2e5ecc9": {
       "name": "rules",
       "schema": {
-        "id": "019fba9e-d801-7dc9-867f-b4c96b7556e4"
+        "id": "019fba9e-d801-7839-bc45-37cd1a110d7c"
       },
       "type": "array"
     }
   },
   "name": "RuleListDocument",
   "schemas": {
-    "019fba9e-d801-7dc9-867f-b4c96b7556e4": {
+    "019fba9e-d801-7839-bc45-37cd1a110d7c": {
       "fields": {
-        "019fba9e-d801-7c83-8b3b-33a9bf5c65f3": {
+        "019fba9e-d801-76fb-b750-d4c0e3a0df25": {
           "name": "id",
           "type": "string"
         },
-        "019fba9e-d802-7b8e-9479-42787cb2ed16": {
+        "019fba9e-d802-737f-8def-5f322fe7d63e": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d803-7934-b792-5d51b4c283c7": {
+        "019fba9e-d803-7fa3-bd47-4d6b9776dec4": {
           "name": "ruleType",
           "type": "string"
         },
-        "019fba9e-d804-76db-ae38-5ee3e439dbd2": {
+        "019fba9e-d804-79fa-a26b-cb2efad5b6d1": {
           "name": "syntax",
           "type": "string"
         },
-        "019fba9e-d805-7dcc-abe1-a1a996bb6719": {
+        "019fba9e-d805-756a-b77b-7833b1dcf8a9": {
           "name": "expression",
           "type": "string"
         },
-        "019fba9e-d806-7502-b7ac-960d56d839e9": {
+        "019fba9e-d806-72f9-8be8-97aa283467bb": {
           "name": "rules",
           "nullable": true,
           "schema": {
-            "id": "019fba9e-d802-7dd8-9e2c-794a67336148"
+            "id": "019fba9e-d802-7c95-9593-0a4a8e714613"
           },
           "type": "object"
         },
-        "019fba9e-d807-7077-b47e-45ae7cf6408b": {
+        "019fba9e-d807-7988-8364-49c10e82081d": {
           "name": "description",
           "type": "string"
         },
-        "019fba9e-d808-7a14-a3e5-054387e22743": {
+        "019fba9e-d808-756e-a608-d2102440c111": {
           "name": "protected",
           "type": "boolean"
         }
       },
       "name": "PolicyRuleView"
     },
-    "019fba9e-d802-7dd8-9e2c-794a67336148": {
+    "019fba9e-d802-7c95-9593-0a4a8e714613": {
       "fields": {
-        "019fba9e-d801-7779-9b21-7d6eb7af1d55": {
+        "019fba9e-d801-76d8-a1aa-2dd4572711fb": {
           "name": "type",
           "type": "string"
         },
-        "019fba9e-d802-7876-82e2-5538c0ca80e4": {
+        "019fba9e-d802-7142-a098-37ecc643f217": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d803-77fe-a2a2-5242dc6d4fb7": {
+        "019fba9e-d803-7c1e-a721-86dec54cc1af": {
           "name": "expression",
           "type": "string"
         },
-        "019fba9e-d804-7b11-8461-0e7b2c0b9964": {
+        "019fba9e-d804-733b-8bcd-5b78ca0e50bc": {
           "name": "operator",
           "type": "string"
         },
-        "019fba9e-d805-7c06-9a62-265c768a7397": {
+        "019fba9e-d805-7627-a381-26e16ef2d7e7": {
           "name": "conditions",
           "schema": {
-            "id": "019fba9e-d802-7dd8-9e2c-794a67336148"
+            "id": "019fba9e-d802-7c95-9593-0a4a8e714613"
           },
           "type": "array"
         }
@@ -283,19 +283,19 @@ Get a policy rule
 ```json
 {
   "fields": {
-    "019fba9e-d801-7442-b7fb-259b8a06715f": {
+    "019fba9e-d801-7d74-9f87-5348aef64564": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-76c6-9c9f-0754b326169e"
+        "id": "019fba9e-d801-71b3-bed5-9d9a0fb5fd75"
       },
       "type": "object"
     }
   },
   "name": "PolicyRuleGetInput",
   "schemas": {
-    "019fba9e-d801-76c6-9c9f-0754b326169e": {
+    "019fba9e-d801-71b3-bed5-9d9a0fb5fd75": {
       "fields": {
-        "019fba9e-d801-7ba2-9665-b82c8d396e46": {
+        "019fba9e-d801-70b2-9d77-25605702efed": {
           "name": "name",
           "type": "string"
         }
@@ -312,67 +312,67 @@ Get a policy rule
 ```json
 {
   "fields": {
-    "019fba9e-d801-7527-a399-ba48de109889": {
+    "019fba9e-d801-7029-a1a4-a67e1ab3cdf5": {
       "name": "id",
       "type": "string"
     },
-    "019fba9e-d802-765e-9a37-9bf80aea7954": {
+    "019fba9e-d802-77ed-8c58-de5621b21dc8": {
       "name": "name",
       "type": "string"
     },
-    "019fba9e-d803-7a28-8b74-14ad9f143066": {
+    "019fba9e-d803-732d-afa9-4009d707d3bf": {
       "name": "ruleType",
       "type": "string"
     },
-    "019fba9e-d804-7ac4-ba54-676e389a88ae": {
+    "019fba9e-d804-70b9-9a1d-53d93e20f4ad": {
       "name": "syntax",
       "type": "string"
     },
-    "019fba9e-d805-7520-aa49-e769835e33f0": {
+    "019fba9e-d805-75e5-b8d4-93bd2b6da761": {
       "name": "expression",
       "type": "string"
     },
-    "019fba9e-d806-7142-8629-f0f78b4cde98": {
+    "019fba9e-d806-7768-9c54-ad376a5f46a9": {
       "name": "rules",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d801-7dd8-9e2c-794a67336148"
+        "id": "019fba9e-d801-7c95-9593-0a4a8e714613"
       },
       "type": "object"
     },
-    "019fba9e-d807-7497-870c-f5b6286a2cf9": {
+    "019fba9e-d807-78a6-ae92-59961d639c06": {
       "name": "description",
       "type": "string"
     },
-    "019fba9e-d808-7b73-a859-7880741b6085": {
+    "019fba9e-d808-76a0-8cdb-801f8edada60": {
       "name": "protected",
       "type": "boolean"
     }
   },
   "name": "PolicyRuleView",
   "schemas": {
-    "019fba9e-d801-7dd8-9e2c-794a67336148": {
+    "019fba9e-d801-7c95-9593-0a4a8e714613": {
       "fields": {
-        "019fba9e-d801-7b39-8c9c-bfde89a4ab17": {
+        "019fba9e-d801-7261-a805-3b9ead83fff7": {
           "name": "type",
           "type": "string"
         },
-        "019fba9e-d802-71eb-b3b5-0d56e5617a52": {
+        "019fba9e-d802-747b-9ec8-a8c5988de00c": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d803-7c15-882e-026582b54283": {
+        "019fba9e-d803-74cc-bca9-ed429492d86b": {
           "name": "expression",
           "type": "string"
         },
-        "019fba9e-d804-743f-a02c-908cd7ed1633": {
+        "019fba9e-d804-7bc2-bc5f-349f00157f17": {
           "name": "operator",
           "type": "string"
         },
-        "019fba9e-d805-7e5a-8b91-81c9b2cd389a": {
+        "019fba9e-d805-7db1-a78c-9d7373d8116c": {
           "name": "conditions",
           "schema": {
-            "id": "019fba9e-d801-7dd8-9e2c-794a67336148"
+            "id": "019fba9e-d801-7c95-9593-0a4a8e714613"
           },
           "type": "array"
         }
@@ -399,23 +399,23 @@ Create a policy rule
 ```json
 {
   "fields": {
-    "019fba9e-d801-7baf-9312-36a0331e2aac": {
+    "019fba9e-d801-7818-87c6-31f4ddaee8f6": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7838-80d7-801d25c402b8"
+        "id": "019fba9e-d801-7d9f-a5c0-d69e9c6c5c73"
       },
       "type": "object"
     },
-    "019fba9e-d802-794b-9fa9-ffba146f5de1": {
+    "019fba9e-d802-7565-8519-2b4a524c785f": {
       "name": "payload",
       "type": "record"
     }
   },
   "name": "PolicyRuleCreateInput",
   "schemas": {
-    "019fba9e-d801-7838-80d7-801d25c402b8": {
+    "019fba9e-d801-7d9f-a5c0-d69e9c6c5c73": {
       "fields": {
-        "019fba9e-d801-7521-808b-1c3dc9d0fda5": {
+        "019fba9e-d801-7e78-acdd-097a496f5f9c": {
           "name": "name",
           "type": "string"
         }
@@ -432,67 +432,67 @@ Create a policy rule
 ```json
 {
   "fields": {
-    "019fba9e-d801-7527-a399-ba48de109889": {
+    "019fba9e-d801-7029-a1a4-a67e1ab3cdf5": {
       "name": "id",
       "type": "string"
     },
-    "019fba9e-d802-765e-9a37-9bf80aea7954": {
+    "019fba9e-d802-77ed-8c58-de5621b21dc8": {
       "name": "name",
       "type": "string"
     },
-    "019fba9e-d803-7a28-8b74-14ad9f143066": {
+    "019fba9e-d803-732d-afa9-4009d707d3bf": {
       "name": "ruleType",
       "type": "string"
     },
-    "019fba9e-d804-7ac4-ba54-676e389a88ae": {
+    "019fba9e-d804-70b9-9a1d-53d93e20f4ad": {
       "name": "syntax",
       "type": "string"
     },
-    "019fba9e-d805-7520-aa49-e769835e33f0": {
+    "019fba9e-d805-75e5-b8d4-93bd2b6da761": {
       "name": "expression",
       "type": "string"
     },
-    "019fba9e-d806-7142-8629-f0f78b4cde98": {
+    "019fba9e-d806-7768-9c54-ad376a5f46a9": {
       "name": "rules",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d801-7dd8-9e2c-794a67336148"
+        "id": "019fba9e-d801-7c95-9593-0a4a8e714613"
       },
       "type": "object"
     },
-    "019fba9e-d807-7497-870c-f5b6286a2cf9": {
+    "019fba9e-d807-78a6-ae92-59961d639c06": {
       "name": "description",
       "type": "string"
     },
-    "019fba9e-d808-7b73-a859-7880741b6085": {
+    "019fba9e-d808-76a0-8cdb-801f8edada60": {
       "name": "protected",
       "type": "boolean"
     }
   },
   "name": "PolicyRuleView",
   "schemas": {
-    "019fba9e-d801-7dd8-9e2c-794a67336148": {
+    "019fba9e-d801-7c95-9593-0a4a8e714613": {
       "fields": {
-        "019fba9e-d801-7b39-8c9c-bfde89a4ab17": {
+        "019fba9e-d801-7261-a805-3b9ead83fff7": {
           "name": "type",
           "type": "string"
         },
-        "019fba9e-d802-71eb-b3b5-0d56e5617a52": {
+        "019fba9e-d802-747b-9ec8-a8c5988de00c": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d803-7c15-882e-026582b54283": {
+        "019fba9e-d803-74cc-bca9-ed429492d86b": {
           "name": "expression",
           "type": "string"
         },
-        "019fba9e-d804-743f-a02c-908cd7ed1633": {
+        "019fba9e-d804-7bc2-bc5f-349f00157f17": {
           "name": "operator",
           "type": "string"
         },
-        "019fba9e-d805-7e5a-8b91-81c9b2cd389a": {
+        "019fba9e-d805-7db1-a78c-9d7373d8116c": {
           "name": "conditions",
           "schema": {
-            "id": "019fba9e-d801-7dd8-9e2c-794a67336148"
+            "id": "019fba9e-d801-7c95-9593-0a4a8e714613"
           },
           "type": "array"
         }
@@ -519,23 +519,23 @@ Update a policy rule
 ```json
 {
   "fields": {
-    "019fba9e-d801-77c3-8116-c0aa6ad451e8": {
+    "019fba9e-d801-7935-b283-d736bb51bf98": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-739c-8720-8cafca10a8cf"
+        "id": "019fba9e-d801-7bc5-926f-29cbd37bbea7"
       },
       "type": "object"
     },
-    "019fba9e-d802-7ccb-acae-aef9accc5e4a": {
+    "019fba9e-d802-71ce-8ec5-766c7cca93e9": {
       "name": "payload",
       "type": "record"
     }
   },
   "name": "PolicyRuleUpdateInput",
   "schemas": {
-    "019fba9e-d801-739c-8720-8cafca10a8cf": {
+    "019fba9e-d801-7bc5-926f-29cbd37bbea7": {
       "fields": {
-        "019fba9e-d801-76a3-9bbc-5529834b248f": {
+        "019fba9e-d801-7c72-8727-7685fe538879": {
           "name": "name",
           "type": "string"
         }
@@ -552,67 +552,67 @@ Update a policy rule
 ```json
 {
   "fields": {
-    "019fba9e-d801-7527-a399-ba48de109889": {
+    "019fba9e-d801-7029-a1a4-a67e1ab3cdf5": {
       "name": "id",
       "type": "string"
     },
-    "019fba9e-d802-765e-9a37-9bf80aea7954": {
+    "019fba9e-d802-77ed-8c58-de5621b21dc8": {
       "name": "name",
       "type": "string"
     },
-    "019fba9e-d803-7a28-8b74-14ad9f143066": {
+    "019fba9e-d803-732d-afa9-4009d707d3bf": {
       "name": "ruleType",
       "type": "string"
     },
-    "019fba9e-d804-7ac4-ba54-676e389a88ae": {
+    "019fba9e-d804-70b9-9a1d-53d93e20f4ad": {
       "name": "syntax",
       "type": "string"
     },
-    "019fba9e-d805-7520-aa49-e769835e33f0": {
+    "019fba9e-d805-75e5-b8d4-93bd2b6da761": {
       "name": "expression",
       "type": "string"
     },
-    "019fba9e-d806-7142-8629-f0f78b4cde98": {
+    "019fba9e-d806-7768-9c54-ad376a5f46a9": {
       "name": "rules",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d801-7dd8-9e2c-794a67336148"
+        "id": "019fba9e-d801-7c95-9593-0a4a8e714613"
       },
       "type": "object"
     },
-    "019fba9e-d807-7497-870c-f5b6286a2cf9": {
+    "019fba9e-d807-78a6-ae92-59961d639c06": {
       "name": "description",
       "type": "string"
     },
-    "019fba9e-d808-7b73-a859-7880741b6085": {
+    "019fba9e-d808-76a0-8cdb-801f8edada60": {
       "name": "protected",
       "type": "boolean"
     }
   },
   "name": "PolicyRuleView",
   "schemas": {
-    "019fba9e-d801-7dd8-9e2c-794a67336148": {
+    "019fba9e-d801-7c95-9593-0a4a8e714613": {
       "fields": {
-        "019fba9e-d801-7b39-8c9c-bfde89a4ab17": {
+        "019fba9e-d801-7261-a805-3b9ead83fff7": {
           "name": "type",
           "type": "string"
         },
-        "019fba9e-d802-71eb-b3b5-0d56e5617a52": {
+        "019fba9e-d802-747b-9ec8-a8c5988de00c": {
           "name": "name",
           "type": "string"
         },
-        "019fba9e-d803-7c15-882e-026582b54283": {
+        "019fba9e-d803-74cc-bca9-ed429492d86b": {
           "name": "expression",
           "type": "string"
         },
-        "019fba9e-d804-743f-a02c-908cd7ed1633": {
+        "019fba9e-d804-7bc2-bc5f-349f00157f17": {
           "name": "operator",
           "type": "string"
         },
-        "019fba9e-d805-7e5a-8b91-81c9b2cd389a": {
+        "019fba9e-d805-7db1-a78c-9d7373d8116c": {
           "name": "conditions",
           "schema": {
-            "id": "019fba9e-d801-7dd8-9e2c-794a67336148"
+            "id": "019fba9e-d801-7c95-9593-0a4a8e714613"
           },
           "type": "array"
         }
@@ -639,19 +639,19 @@ Delete a policy rule
 ```json
 {
   "fields": {
-    "019fba9e-d801-7ee8-bd0a-fc1f990ec3cf": {
+    "019fba9e-d801-797f-8070-166588386a1a": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7fa5-92e8-b1f47b12bf0f"
+        "id": "019fba9e-d801-71ed-8cd3-848195defbd0"
       },
       "type": "object"
     }
   },
   "name": "PolicyRuleDeleteInput",
   "schemas": {
-    "019fba9e-d801-7fa5-92e8-b1f47b12bf0f": {
+    "019fba9e-d801-71ed-8cd3-848195defbd0": {
       "fields": {
-        "019fba9e-d801-7d76-bc1f-b9a9da88a48a": {
+        "019fba9e-d801-7565-91f3-84e9017d3679": {
           "name": "name",
           "type": "string"
         }
@@ -668,11 +668,11 @@ Delete a policy rule
 ```json
 {
   "fields": {
-    "019fba9e-d801-7b55-a5d1-8db301af3de7": {
+    "019fba9e-d801-7f8e-8f57-8df154db80f2": {
       "name": "message",
       "type": "string"
     },
-    "019fba9e-d802-7429-b377-2745113922ee": {
+    "019fba9e-d802-72ae-9b93-acf77ea2a891": {
       "name": "name",
       "type": "string"
     }
@@ -708,12 +708,16 @@ Reload policies from database
 ```json
 {
   "fields": {
-    "019fba9e-d801-77a0-a6f4-d685097eb3a5": {
+    "019fba9e-d801-72b5-aa8a-9a2740da4221": {
       "name": "operations",
       "type": "integer"
     },
-    "019fba9e-d802-72ce-b9e4-a498218abb15": {
+    "019fba9e-d802-7427-90b8-387fa7a76d13": {
       "name": "rules",
+      "type": "integer"
+    },
+    "019fba9e-d803-7aae-9ed5-56b91864f16d": {
+      "name": "failed",
       "type": "integer"
     }
   },
@@ -739,23 +743,23 @@ Create a policy binding
 ```json
 {
   "fields": {
-    "019fba9e-d801-7006-92fd-72cad9072621": {
+    "019fba9e-d801-7f6d-8e4c-b7de415e66c3": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-79b7-9282-016703df09e9"
+        "id": "019fba9e-d801-760d-b217-47981718cad9"
       },
       "type": "object"
     },
-    "019fba9e-d802-7d95-98d8-ebd98e0ec2b6": {
+    "019fba9e-d802-73ff-be86-4779560b691c": {
       "name": "payload",
       "type": "record"
     }
   },
   "name": "PolicyCreateInput",
   "schemas": {
-    "019fba9e-d801-79b7-9282-016703df09e9": {
+    "019fba9e-d801-760d-b217-47981718cad9": {
       "fields": {
-        "019fba9e-d801-764d-a8b3-98d80fb959ca": {
+        "019fba9e-d801-7bc5-87f1-67deda55a30c": {
           "name": "name",
           "type": "string"
         }
@@ -772,94 +776,98 @@ Create a policy binding
 ```json
 {
   "fields": {
-    "019fba9e-d801-7395-b0d0-20ef64e82b6f": {
+    "019fba9e-d801-74f0-8631-16073d75b19a": {
       "name": "id",
       "type": "string"
     },
-    "019fba9e-d802-7347-880e-ab62c0ef5b60": {
+    "019fba9e-d802-7202-90ec-d78443b43eed": {
       "name": "operation",
       "type": "string"
     },
-    "019fba9e-d803-7515-8835-d9c6ef02a5fe": {
+    "019fba9e-d803-7c0f-8220-2157eebafa6f": {
       "name": "rule",
       "type": "string"
     },
-    "019fba9e-d804-720e-b1ee-7e5d26ea4729": {
+    "019fba9e-d804-7195-ab97-cc4d0d999df9": {
       "name": "enabled",
       "type": "boolean"
     },
-    "019fba9e-d805-7458-9150-9e7b8d381056": {
+    "019fba9e-d805-708a-9e07-80b1504b986d": {
       "name": "rateLimit",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d801-794e-8542-26456f1f284e"
+        "id": "019fba9e-d801-78cf-98d3-8121f55b5cb4"
       },
       "type": "object"
     },
-    "019fba9e-d806-7a9b-8f56-1c9ac4a550d1": {
+    "019fba9e-d806-71fa-bd33-be985905a74d": {
       "name": "throttle",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d802-7013-8e6c-e401be47c313"
+        "id": "019fba9e-d802-73e0-b039-d63483bc7be8"
       },
       "type": "object"
     }
   },
   "name": "PolicyView",
   "schemas": {
-    "019fba9e-d801-794e-8542-26456f1f284e": {
+    "019fba9e-d801-78cf-98d3-8121f55b5cb4": {
       "fields": {
-        "019fba9e-d801-7b35-99d8-3f63c8f99eb7": {
+        "019fba9e-d801-7403-bc97-b453b5c2153f": {
           "name": "enabled",
           "type": "boolean"
         },
-        "019fba9e-d802-7e33-aec9-97b6eb06a49a": {
+        "019fba9e-d802-7278-b38c-029acc91412b": {
           "name": "identity",
           "type": "string"
         },
-        "019fba9e-d803-7a08-83e2-8ff5d4357dc5": {
+        "019fba9e-d803-74f4-ba7a-7df60090db0a": {
           "name": "capacity",
           "type": "integer"
         },
-        "019fba9e-d804-72ca-a50e-5b2e31589d37": {
+        "019fba9e-d804-72aa-bd8a-b5929556495b": {
           "name": "refill",
           "type": "integer"
         },
-        "019fba9e-d805-7c98-af5e-c102919eab29": {
+        "019fba9e-d805-70fc-aef1-cf25f6482fa1": {
           "name": "period",
           "type": "integer"
         }
       },
       "name": "RateLimitView"
     },
-    "019fba9e-d802-7013-8e6c-e401be47c313": {
+    "019fba9e-d802-73e0-b039-d63483bc7be8": {
       "fields": {
-        "019fba9e-d801-71a4-87e2-9d4bc55c70fd": {
+        "019fba9e-d801-7a3a-a673-206fee314c9a": {
           "name": "limit",
           "type": "integer"
         },
-        "019fba9e-d802-7f12-b8b6-dc204162dde0": {
+        "019fba9e-d802-731a-9a92-b9b79a321868": {
           "name": "window",
           "type": "integer"
         },
-        "019fba9e-d803-77e0-bf3e-04ca46297d53": {
+        "019fba9e-d803-7ba9-95ab-cf19e4637f30": {
+          "name": "identity",
+          "type": "string"
+        },
+        "019fba9e-d804-778e-83eb-4f94eb3e104a": {
           "name": "action",
           "nullable": true,
           "schema": {
-            "id": "019fba9e-d803-709c-9d48-83f4ed3a7769"
+            "id": "019fba9e-d803-7f6b-b796-4d63ee8ae892"
           },
           "type": "object"
         }
       },
       "name": "ThrottleView"
     },
-    "019fba9e-d803-709c-9d48-83f4ed3a7769": {
+    "019fba9e-d803-7f6b-b796-4d63ee8ae892": {
       "fields": {
-        "019fba9e-d801-7aab-9b88-c8e8cdaf352a": {
+        "019fba9e-d801-7b91-be0d-208727a33af9": {
           "name": "message",
           "type": "string"
         },
-        "019fba9e-d802-74de-a72e-1b7187b711cc": {
+        "019fba9e-d802-7e4b-9878-f52df35f87c5": {
           "name": "input",
           "type": "record"
         }
@@ -886,23 +894,23 @@ Update a policy — set rule, enabled, or both
 ```json
 {
   "fields": {
-    "019fba9e-d801-7a33-8059-ce1c667d5f70": {
+    "019fba9e-d801-7666-9c76-9b3b1f48e479": {
       "name": "arguments",
       "schema": {
-        "id": "019fba9e-d801-7439-a063-3370129f82e0"
+        "id": "019fba9e-d801-790f-bd7f-dc8781be1c73"
       },
       "type": "object"
     },
-    "019fba9e-d802-7152-893b-8b6c46b1ecf1": {
+    "019fba9e-d802-72f0-bc2e-b4bc507a8cad": {
       "name": "payload",
       "type": "record"
     }
   },
   "name": "PolicyUpdateInput",
   "schemas": {
-    "019fba9e-d801-7439-a063-3370129f82e0": {
+    "019fba9e-d801-790f-bd7f-dc8781be1c73": {
       "fields": {
-        "019fba9e-d801-742c-babb-449b29f80f43": {
+        "019fba9e-d801-7895-a4bd-c29e62677112": {
           "name": "name",
           "type": "string"
         }
@@ -919,94 +927,98 @@ Update a policy — set rule, enabled, or both
 ```json
 {
   "fields": {
-    "019fba9e-d801-7395-b0d0-20ef64e82b6f": {
+    "019fba9e-d801-74f0-8631-16073d75b19a": {
       "name": "id",
       "type": "string"
     },
-    "019fba9e-d802-7347-880e-ab62c0ef5b60": {
+    "019fba9e-d802-7202-90ec-d78443b43eed": {
       "name": "operation",
       "type": "string"
     },
-    "019fba9e-d803-7515-8835-d9c6ef02a5fe": {
+    "019fba9e-d803-7c0f-8220-2157eebafa6f": {
       "name": "rule",
       "type": "string"
     },
-    "019fba9e-d804-720e-b1ee-7e5d26ea4729": {
+    "019fba9e-d804-7195-ab97-cc4d0d999df9": {
       "name": "enabled",
       "type": "boolean"
     },
-    "019fba9e-d805-7458-9150-9e7b8d381056": {
+    "019fba9e-d805-708a-9e07-80b1504b986d": {
       "name": "rateLimit",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d801-794e-8542-26456f1f284e"
+        "id": "019fba9e-d801-78cf-98d3-8121f55b5cb4"
       },
       "type": "object"
     },
-    "019fba9e-d806-7a9b-8f56-1c9ac4a550d1": {
+    "019fba9e-d806-71fa-bd33-be985905a74d": {
       "name": "throttle",
       "nullable": true,
       "schema": {
-        "id": "019fba9e-d802-7013-8e6c-e401be47c313"
+        "id": "019fba9e-d802-73e0-b039-d63483bc7be8"
       },
       "type": "object"
     }
   },
   "name": "PolicyView",
   "schemas": {
-    "019fba9e-d801-794e-8542-26456f1f284e": {
+    "019fba9e-d801-78cf-98d3-8121f55b5cb4": {
       "fields": {
-        "019fba9e-d801-7b35-99d8-3f63c8f99eb7": {
+        "019fba9e-d801-7403-bc97-b453b5c2153f": {
           "name": "enabled",
           "type": "boolean"
         },
-        "019fba9e-d802-7e33-aec9-97b6eb06a49a": {
+        "019fba9e-d802-7278-b38c-029acc91412b": {
           "name": "identity",
           "type": "string"
         },
-        "019fba9e-d803-7a08-83e2-8ff5d4357dc5": {
+        "019fba9e-d803-74f4-ba7a-7df60090db0a": {
           "name": "capacity",
           "type": "integer"
         },
-        "019fba9e-d804-72ca-a50e-5b2e31589d37": {
+        "019fba9e-d804-72aa-bd8a-b5929556495b": {
           "name": "refill",
           "type": "integer"
         },
-        "019fba9e-d805-7c98-af5e-c102919eab29": {
+        "019fba9e-d805-70fc-aef1-cf25f6482fa1": {
           "name": "period",
           "type": "integer"
         }
       },
       "name": "RateLimitView"
     },
-    "019fba9e-d802-7013-8e6c-e401be47c313": {
+    "019fba9e-d802-73e0-b039-d63483bc7be8": {
       "fields": {
-        "019fba9e-d801-71a4-87e2-9d4bc55c70fd": {
+        "019fba9e-d801-7a3a-a673-206fee314c9a": {
           "name": "limit",
           "type": "integer"
         },
-        "019fba9e-d802-7f12-b8b6-dc204162dde0": {
+        "019fba9e-d802-731a-9a92-b9b79a321868": {
           "name": "window",
           "type": "integer"
         },
-        "019fba9e-d803-77e0-bf3e-04ca46297d53": {
+        "019fba9e-d803-7ba9-95ab-cf19e4637f30": {
+          "name": "identity",
+          "type": "string"
+        },
+        "019fba9e-d804-778e-83eb-4f94eb3e104a": {
           "name": "action",
           "nullable": true,
           "schema": {
-            "id": "019fba9e-d803-709c-9d48-83f4ed3a7769"
+            "id": "019fba9e-d803-7f6b-b796-4d63ee8ae892"
           },
           "type": "object"
         }
       },
       "name": "ThrottleView"
     },
-    "019fba9e-d803-709c-9d48-83f4ed3a7769": {
+    "019fba9e-d803-7f6b-b796-4d63ee8ae892": {
       "fields": {
-        "019fba9e-d801-7aab-9b88-c8e8cdaf352a": {
+        "019fba9e-d801-7b91-be0d-208727a33af9": {
           "name": "message",
           "type": "string"
         },
-        "019fba9e-d802-74de-a72e-1b7187b711cc": {
+        "019fba9e-d802-7e4b-9878-f52df35f87c5": {
           "name": "input",
           "type": "record"
         }
@@ -1042,106 +1054,110 @@ List all policy bindings
 ```json
 {
   "fields": {
-    "019fba9e-d801-7272-be41-f254f5b0f329": {
+    "019fba9e-d801-7e93-ba45-cf6dfe18c78b": {
       "name": "policies",
       "schema": {
-        "id": "019fba9e-d801-7f89-9da3-83d3a032d16d"
+        "id": "019fba9e-d801-7dd6-826c-8d1b3bf21f48"
       },
       "type": "array"
     }
   },
   "name": "PolicyListDocument",
   "schemas": {
-    "019fba9e-d801-7f89-9da3-83d3a032d16d": {
+    "019fba9e-d801-7dd6-826c-8d1b3bf21f48": {
       "fields": {
-        "019fba9e-d801-7a74-ae45-d5a85fcc6496": {
+        "019fba9e-d801-7080-bc7b-1f5c86c7ea8f": {
           "name": "id",
           "type": "string"
         },
-        "019fba9e-d802-717b-af60-8a744c443ab1": {
+        "019fba9e-d802-7f2d-bb50-f7bb1ace87ac": {
           "name": "operation",
           "type": "string"
         },
-        "019fba9e-d803-7a52-b29e-264697a452b3": {
+        "019fba9e-d803-7452-8cdb-9ee0efe3ccf5": {
           "name": "rule",
           "type": "string"
         },
-        "019fba9e-d804-78b9-9e9f-1734c3603e70": {
+        "019fba9e-d804-7f88-8655-47a11ff8e11e": {
           "name": "enabled",
           "type": "boolean"
         },
-        "019fba9e-d805-7d7d-a931-15e414a9dc30": {
+        "019fba9e-d805-7b93-84ee-afb2b3b510fd": {
           "name": "rateLimit",
           "nullable": true,
           "schema": {
-            "id": "019fba9e-d802-794e-8542-26456f1f284e"
+            "id": "019fba9e-d802-78cf-98d3-8121f55b5cb4"
           },
           "type": "object"
         },
-        "019fba9e-d806-7033-86a5-bb2a171af386": {
+        "019fba9e-d806-75b4-8c13-2dbbe7ef1833": {
           "name": "throttle",
           "nullable": true,
           "schema": {
-            "id": "019fba9e-d803-7013-8e6c-e401be47c313"
+            "id": "019fba9e-d803-73e0-b039-d63483bc7be8"
           },
           "type": "object"
         }
       },
       "name": "PolicyView"
     },
-    "019fba9e-d802-794e-8542-26456f1f284e": {
+    "019fba9e-d802-78cf-98d3-8121f55b5cb4": {
       "fields": {
-        "019fba9e-d801-7fbf-9907-844f1a25b84c": {
+        "019fba9e-d801-7621-93f2-307ee021c270": {
           "name": "enabled",
           "type": "boolean"
         },
-        "019fba9e-d802-72bd-a25e-08b402824f75": {
+        "019fba9e-d802-7d42-9ed7-a567bdd5d5c6": {
           "name": "identity",
           "type": "string"
         },
-        "019fba9e-d803-7753-a2a2-3ade92f0c51b": {
+        "019fba9e-d803-7dd7-8f26-b5dacc751f13": {
           "name": "capacity",
           "type": "integer"
         },
-        "019fba9e-d804-7e78-9cb8-10fb5f1ae375": {
+        "019fba9e-d804-7337-9d5c-95c03e798e41": {
           "name": "refill",
           "type": "integer"
         },
-        "019fba9e-d805-7d6e-91e8-b197a6260cba": {
+        "019fba9e-d805-7f35-884d-7b9e15215aeb": {
           "name": "period",
           "type": "integer"
         }
       },
       "name": "RateLimitView"
     },
-    "019fba9e-d803-7013-8e6c-e401be47c313": {
+    "019fba9e-d803-73e0-b039-d63483bc7be8": {
       "fields": {
-        "019fba9e-d801-78fa-bf2c-3715f8779457": {
+        "019fba9e-d801-7b1a-a1d7-9b3c2f884bec": {
           "name": "limit",
           "type": "integer"
         },
-        "019fba9e-d802-7524-b198-61358ea056f2": {
+        "019fba9e-d802-7dfc-b80f-d713cb0bbec2": {
           "name": "window",
           "type": "integer"
         },
-        "019fba9e-d803-7681-9f48-49614328e5e5": {
+        "019fba9e-d803-780f-a816-2bcb59295170": {
+          "name": "identity",
+          "type": "string"
+        },
+        "019fba9e-d804-7ce4-abdb-dccc3b0a6203": {
           "name": "action",
           "nullable": true,
           "schema": {
-            "id": "019fba9e-d804-709c-9d48-83f4ed3a7769"
+            "id": "019fba9e-d804-7f6b-b796-4d63ee8ae892"
           },
           "type": "object"
         }
       },
       "name": "ThrottleView"
     },
-    "019fba9e-d804-709c-9d48-83f4ed3a7769": {
+    "019fba9e-d804-7f6b-b796-4d63ee8ae892": {
       "fields": {
-        "019fba9e-d801-7c85-b138-d19bc57ccf90": {
+        "019fba9e-d801-7702-9b1a-85ced9020261": {
           "name": "message",
           "type": "string"
         },
-        "019fba9e-d802-7598-9e93-d25cbe4ff608": {
+        "019fba9e-d802-7516-b58f-a4853f19350a": {
           "name": "input",
           "type": "record"
         }

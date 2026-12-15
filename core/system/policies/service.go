@@ -437,8 +437,14 @@ func (s *PoliciesService) CreatePolicy(ctx context.Context, msg abstract.Message
 	body := input.Payload
 	ruleName, _ := body["rule"].(string)
 
-	rateLimit, _ := parseRateLimit(body)
-	throttle, _ := parseThrottle(body)
+	rateLimit, _, err := parseRateLimit(body)
+	if err != nil {
+		return nil, err
+	}
+	throttle, _, err := parseThrottle(body)
+	if err != nil {
+		return nil, err
+	}
 	p := Policy{
 		Operation: operationName,
 		Rule:      ruleName,
@@ -489,11 +495,15 @@ func (s *PoliciesService) UpdatePolicy(ctx context.Context, msg abstract.Message
 
 	update := Policy{}
 	touched := false
-	if rl, present := parseRateLimit(body); present {
+	if rl, present, err := parseRateLimit(body); err != nil {
+		return nil, err
+	} else if present {
 		update.RateLimit = rl
 		touched = true
 	}
-	if th, present := parseThrottle(body); present {
+	if th, present, err := parseThrottle(body); err != nil {
+		return nil, err
+	} else if present {
 		update.Throttle = th
 		touched = true
 	}
@@ -565,32 +575,38 @@ func (s *PoliciesService) ListPolicies(ctx context.Context, msg abstract.Message
 // drops the config from the live lookup. An object without an `enabled` field
 // defaults to enabled so a partial edit (for example only `capacity`) does not
 // silently switch the limiter off. Non-object junk is ignored (present=false).
-func parseRateLimit(body map[string]any) (*runtime.RateLimitPolicy, bool) {
+func parseRateLimit(body map[string]any) (*runtime.RateLimitPolicy, bool, error) {
 	raw, ok := body["rateLimit"]
 	if !ok {
-		return nil, false
+		return nil, false, nil
 	}
 	if raw == nil {
-		return &runtime.RateLimitPolicy{Enabled: false}, true
+		return &runtime.RateLimitPolicy{Enabled: false}, true, nil
 	}
 	r, ok := raw.(map[string]any)
 	if !ok {
-		return nil, false
+		return nil, false, nil
 	}
 	enabled := true
 	if v, ok := r["enabled"]; ok {
 		enabled, _ = v.(bool)
 	}
 	if !enabled {
-		return &runtime.RateLimitPolicy{Enabled: false}, true
+		return &runtime.RateLimitPolicy{Enabled: false}, true, nil
+	}
+	identity := getString(r, "identity")
+	if !runtime.IsValidMatchIdentity(identity) {
+		return nil, true, common.NewSystemError("INVALID_RATE_IDENTITY", "unsupported rate limit identity").
+			WithOperation("parseRateLimit").
+			WithMessagef("identity %q must be one of user, ip, apikey, tenant, global", identity)
 	}
 	return &runtime.RateLimitPolicy{
 		Enabled:  true,
-		Identity: getString(r, "identity"),
+		Identity: runtime.NormalizeMatchIdentity(identity),
 		Capacity: int64(getFloat(r, "capacity")),
 		Refill:   int64(getFloat(r, "refill")),
 		Period:   int64(getFloat(r, "period")),
-	}, true
+	}, true, nil
 }
 
 // @note #policy-20261211-002 observation : Throttle removal is expressed as a zero limit
@@ -614,21 +630,28 @@ func parseRateLimit(body map[string]any) (*runtime.RateLimitPolicy, bool) {
 // reports whether the key was supplied; a JSON null means "neutralise" and is
 // written as a zero limit, which ThrottleDispatcher skips. The stored row is
 // kept (no delete path), but re-enabling works by writing a positive limit.
-func parseThrottle(body map[string]any) (*runtime.ThrottlePolicy, bool) {
+func parseThrottle(body map[string]any) (*runtime.ThrottlePolicy, bool, error) {
 	raw, ok := body["throttle"]
 	if !ok {
-		return nil, false
+		return nil, false, nil
 	}
 	if raw == nil {
-		return &runtime.ThrottlePolicy{}, true
+		return &runtime.ThrottlePolicy{}, true, nil
 	}
 	t, ok := raw.(map[string]any)
 	if !ok {
-		return nil, false
+		return nil, false, nil
+	}
+	identity := getString(t, "identity")
+	if !runtime.IsValidMatchIdentity(identity) {
+		return nil, true, common.NewSystemError("INVALID_THROTTLE_IDENTITY", "unsupported throttle identity").
+			WithOperation("parseThrottle").
+			WithMessagef("identity %q must be one of user, ip, apikey, tenant, global", identity)
 	}
 	tp := &runtime.ThrottlePolicy{
-		Limit:  int64(getFloat(t, "limit")),
-		Window: int64(getFloat(t, "window")),
+		Limit:    int64(getFloat(t, "limit")),
+		Window:   int64(getFloat(t, "window")),
+		Identity: runtime.NormalizeMatchIdentity(identity),
 	}
 	if actionRaw, ok := t["action"].(map[string]any); ok {
 		tp.Action = &runtime.ThrottleActionPolicy{
@@ -636,7 +659,7 @@ func parseThrottle(body map[string]any) (*runtime.ThrottlePolicy, bool) {
 			Input:   getMap(actionRaw, "input"),
 		}
 	}
-	return tp, true
+	return tp, true, nil
 }
 
 func getString(m map[string]any, key string) string {

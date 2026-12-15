@@ -83,6 +83,15 @@ func claimsToIdentity(claims *abstract.Claims) *iam.Identity {
 		"token_id":    claims.TokenID,
 		"expires_at":  claims.ExpiresAt,
 	}
+	if claims.APIKeyID != "" {
+		props["api_key_id"] = claims.APIKeyID
+	}
+	if claims.APIKeyRPM > 0 {
+		props["api_key_rpm"] = claims.APIKeyRPM
+	}
+	if claims.APIKeyRPH > 0 {
+		props["api_key_rph"] = claims.APIKeyRPH
+	}
 	if claims.Operations != nil {
 		props["operations"] = claims.Operations
 	}
@@ -108,6 +117,9 @@ func extractClaims(doc data.Documenter) *abstract.Claims {
 	tokenType, _ := doc.GetOr("token_type", "").(string)
 	tokenID, _ := doc.GetOr("token_id", "").(string)
 	expiresAt, _ := doc.GetOr("expires_at", int64(0)).(int64)
+	apiKeyID, _ := doc.GetOr("api_key_id", "").(string)
+	apiKeyRPM, _ := doc.GetOr("api_key_rpm", int64(0)).(int64)
+	apiKeyRPH, _ := doc.GetOr("api_key_rph", int64(0)).(int64)
 	return &abstract.Claims{
 		UserID:    userID,
 		Email:     email,
@@ -116,5 +128,8 @@ func extractClaims(doc data.Documenter) *abstract.Claims {
 		TokenType: tokenType,
 		TokenID:   tokenID,
 		ExpiresAt: expiresAt,
+		APIKeyID:  apiKeyID,
+		APIKeyRPM: apiKeyRPM,
+		APIKeyRPH: apiKeyRPH,
 	}
 }

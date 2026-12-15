@@ -32,7 +32,9 @@ type BindingListOutput struct {
 	Document BindingListDocument `anansi:"document"`
 }
 
-func policyListBindingsOutputSchema() *definition.Schema { return dispatch.SchemaFromType[BindingListOutput]() }
+func policyListBindingsOutputSchema() *definition.Schema {
+	return dispatch.SchemaFromType[BindingListOutput]()
+}
 
 // RuleNodeView is the wire shape of a node in a composite rule tree.
 type RuleNodeView struct {
@@ -74,7 +76,9 @@ type RuleListOutput struct {
 	Document RuleListDocument `anansi:"document"`
 }
 
-func policyListRulesOutputSchema() *definition.Schema { return dispatch.SchemaFromType[RuleListOutput]() }
+func policyListRulesOutputSchema() *definition.Schema {
+	return dispatch.SchemaFromType[RuleListOutput]()
+}
 
 // RateLimitView is the wire shape of a policy rate-limit config.
 type RateLimitView struct {
@@ -93,9 +97,10 @@ type ThrottleActionView struct {
 
 // ThrottleView is the wire shape of a policy throttle config.
 type ThrottleView struct {
-	Limit  int64              `anansi:"limit"`
-	Window int64              `anansi:"window"`
-	Action *ThrottleActionView `anansi:"action"`
+	Limit    int64               `anansi:"limit"`
+	Window   int64               `anansi:"window"`
+	Identity string              `anansi:"identity"`
+	Action   *ThrottleActionView `anansi:"action"`
 }
 
 // PolicyView is the wire shape of a policy binding.
@@ -135,7 +140,9 @@ type PolicyListOutput struct {
 	Document PolicyListDocument `anansi:"document"`
 }
 
-func policyListPoliciesOutputSchema() *definition.Schema { return dispatch.SchemaFromType[PolicyListOutput]() }
+func policyListPoliciesOutputSchema() *definition.Schema {
+	return dispatch.SchemaFromType[PolicyListOutput]()
+}
 
 // PolicyValidateResult is the wire shape of a rule validation response.
 type PolicyValidateResult struct {
@@ -150,7 +157,9 @@ type PolicyValidateOutput struct {
 	Document PolicyValidateResult `anansi:"document"`
 }
 
-func policyValidateOutputSchema() *definition.Schema { return dispatch.SchemaFromType[PolicyValidateOutput]() }
+func policyValidateOutputSchema() *definition.Schema {
+	return dispatch.SchemaFromType[PolicyValidateOutput]()
+}
 
 // PolicyReloadResult is the wire shape of a policy reload response.
 type PolicyReloadResult struct {
@@ -172,4 +181,6 @@ type PolicyReloadOutput struct {
 	Document PolicyReloadResult `anansi:"document"`
 }
 
-func policyReloadOutputSchema() *definition.Schema { return dispatch.SchemaFromType[PolicyReloadOutput]() }
+func policyReloadOutputSchema() *definition.Schema {
+	return dispatch.SchemaFromType[PolicyReloadOutput]()
+}

@@ -16,23 +16,23 @@ Authenticate and receive a session token
 ```json
 {
   "fields": {
-    "019fba9e-d801-7a93-a95e-d13ae523fe9d": {
+    "019fba9e-d801-7bf7-9a1c-e9a90b646c72": {
       "name": "payload",
       "schema": {
-        "id": "019fba9e-d801-7efe-8371-9ef69a8bd03c"
+        "id": "019fba9e-d801-7009-b420-f2541b60257e"
       },
       "type": "object"
     }
   },
   "name": "LoginInput",
   "schemas": {
-    "019fba9e-d801-7efe-8371-9ef69a8bd03c": {
+    "019fba9e-d801-7009-b420-f2541b60257e": {
       "fields": {
-        "019fba9e-d801-78bc-b8c9-2d0d50a81572": {
+        "019fba9e-d801-742a-aa22-9eae14a8a757": {
           "name": "email",
           "type": "string"
         },
-        "019fba9e-d802-7eb1-9768-252807e42a5b": {
+        "019fba9e-d802-7c02-916f-466de5a94aa2": {
           "name": "password",
           "type": "string"
         }
@@ -49,28 +49,76 @@ Authenticate and receive a session token
 ```json
 {
   "fields": {
-    "019fba9e-d801-751c-beaa-13ba56df166a": {
+    "019fba9e-d801-7690-8b45-a4b7a47233bb": {
       "name": "document",
       "schema": {
-        "id": "019fba9e-d801-740a-aae8-e722bf05ca9a"
+        "id": "019fba9e-d801-73d9-baff-9a0b72332142"
       },
       "type": "object"
     }
   },
   "name": "LoginOutput",
   "schemas": {
-    "019fba9e-d801-740a-aae8-e722bf05ca9a": {
+    "019fba9e-d801-73d9-baff-9a0b72332142": {
       "fields": {
-        "019fba9e-d801-79bb-a148-a398cb2cd906": {
+        "019fba9e-d801-74c8-bced-1708c3336ac9": {
           "name": "token",
           "type": "string"
         },
-        "019fba9e-d802-75db-a5bc-81bae5df4ef0": {
+        "019fba9e-d802-75c9-908b-bc56305de4e8": {
           "name": "user",
           "type": "record"
+        },
+        "019fba9e-d803-7500-b780-9c40f28a99b3": {
+          "name": "expires_at",
+          "type": "integer"
         }
       },
       "name": "LoginDocumentView"
+    }
+  },
+  "version": "1.0.0"
+}
+```
+
+---
+
+### Get the current session's user and expiry
+
+**`GET`** `/system/auth/session/get`
+
+Get the current session's user and expiry
+
+- **Handler:** `system:auth:session:get`
+- **Bootstrap-safe:** Yes
+
+#### Response
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-7580-aac1-0f30111d423a": {
+      "name": "document",
+      "schema": {
+        "id": "019fba9e-d801-7198-9fd2-6a162bdae5b7"
+      },
+      "type": "object"
+    }
+  },
+  "name": "SessionOutput",
+  "schemas": {
+    "019fba9e-d801-7198-9fd2-6a162bdae5b7": {
+      "fields": {
+        "019fba9e-d801-7b77-a669-f6eaf657508a": {
+          "name": "user",
+          "type": "record"
+        },
+        "019fba9e-d802-7736-a6cb-f63192f5f3cc": {
+          "name": "expires_at",
+          "type": "integer"
+        }
+      },
+      "name": "SessionDocumentView"
     }
   },
   "version": "1.0.0"
@@ -99,6 +147,125 @@ Logout
 
 ---
 
+### List the current user's active sessions
+
+**`GET`** `/system/auth/session/list`
+
+List the current user's active sessions
+
+- **Handler:** `system:auth:session:list`
+- **Bootstrap-safe:** Yes
+
+#### Response
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-7b7a-a88d-51cd6394c162": {
+      "name": "sessions",
+      "schema": {
+        "id": "019fba9e-d801-7f26-b0d4-7984134e61a4"
+      },
+      "type": "array"
+    }
+  },
+  "name": "SessionListDocumentView",
+  "schemas": {
+    "019fba9e-d801-7f26-b0d4-7984134e61a4": {
+      "fields": {
+        "019fba9e-d801-7985-b3ce-494a18e98c41": {
+          "name": "session_id",
+          "type": "string"
+        },
+        "019fba9e-d802-731b-a325-444c0e44426c": {
+          "name": "issued_at",
+          "type": "integer"
+        },
+        "019fba9e-d803-79ec-828a-279ef2cee8eb": {
+          "name": "expires_at",
+          "type": "integer"
+        },
+        "019fba9e-d804-7d5b-a0c9-bb94a91aad27": {
+          "name": "last_seen_at",
+          "type": "integer"
+        },
+        "019fba9e-d805-7678-a663-37a26a1f08ad": {
+          "name": "ip",
+          "type": "string"
+        },
+        "019fba9e-d806-775e-9f9e-3c0c90154f77": {
+          "name": "user_agent",
+          "type": "string"
+        },
+        "019fba9e-d807-7dd5-ab60-0410bd41eab1": {
+          "name": "device_label",
+          "type": "string"
+        },
+        "019fba9e-d808-7563-aa1c-439896e0c99c": {
+          "name": "current",
+          "type": "boolean"
+        }
+      },
+      "name": "SessionSummary"
+    }
+  },
+  "version": "1.0.0"
+}
+```
+
+---
+
+### Revoke a specific session by ID
+
+**`DELETE`** `/system/auth/session/revoke`
+
+Revoke a specific session by ID
+
+- **Handler:** `system:auth:session:revoke`
+- **Bootstrap-safe:** Yes
+
+#### Request Body
+
+```json
+{
+  "fields": {
+    "019fba9e-d801-77a7-a51b-571bc215901a": {
+      "name": "payload",
+      "schema": {
+        "id": "019fba9e-d801-7445-835c-80dcfa1c0b80"
+      },
+      "type": "object"
+    }
+  },
+  "name": "RevokeSessionInput",
+  "schemas": {
+    "019fba9e-d801-7445-835c-80dcfa1c0b80": {
+      "fields": {
+        "019fba9e-d801-7189-a341-16dc80880d6f": {
+          "name": "session_id",
+          "type": "string"
+        }
+      },
+      "name": "payload"
+    }
+  },
+  "version": "1.0.0"
+}
+```
+
+---
+
+### Revoke all sessions except the current one
+
+**`DELETE`** `/system/auth/session/revoke_others`
+
+Revoke all sessions except the current one
+
+- **Handler:** `system:auth:session:revoke_others`
+- **Bootstrap-safe:** Yes
+
+---
+
 ### Validate a session token
 
 **`GET`** `/system/auth/session/validate`
@@ -113,35 +280,35 @@ Validate a session token
 ```json
 {
   "fields": {
-    "019fba9e-d801-77d5-b24d-88f0c2c151ed": {
+    "019fba9e-d801-7b3c-b57d-0bfc4f9f5bb3": {
       "name": "document",
       "schema": {
-        "id": "019fba9e-d801-7224-9c13-8fac38791dbe"
+        "id": "019fba9e-d801-78a5-8751-64b8f2a798b4"
       },
       "type": "object"
     }
   },
   "name": "ClaimsOutput",
   "schemas": {
-    "019fba9e-d801-7224-9c13-8fac38791dbe": {
+    "019fba9e-d801-78a5-8751-64b8f2a798b4": {
       "fields": {
-        "019fba9e-d801-73da-a0fa-315a3e13b64c": {
+        "019fba9e-d801-7320-a1e4-616a8909a2bc": {
           "name": "user_id",
           "type": "string"
         },
-        "019fba9e-d802-7033-8709-835d6ba81c19": {
+        "019fba9e-d802-7857-afae-f5819fb8065d": {
           "name": "session_id",
           "type": "string"
         },
-        "019fba9e-d803-7a4d-9cd1-7b3b8a608f7b": {
+        "019fba9e-d803-71f5-8ee3-84991c15c7f4": {
           "name": "issued_at",
           "type": "integer"
         },
-        "019fba9e-d804-7c77-ad70-2ab3df763b40": {
+        "019fba9e-d804-7b98-a336-d737f6384128": {
           "name": "expires_at",
           "type": "integer"
         },
-        "019fba9e-d805-74d5-bc9f-5fbfd67c3596": {
+        "019fba9e-d805-73ca-a2ae-043f56cd8693": {
           "name": "created_at",
           "type": "integer"
         }
@@ -170,19 +337,19 @@ Request password reset email
 ```json
 {
   "fields": {
-    "019fba9e-d801-7a72-91c5-a1009408610d": {
+    "019fba9e-d801-7cd7-b6dd-e37cfaa9cbf0": {
       "name": "payload",
       "schema": {
-        "id": "019fba9e-d801-724d-b83b-992e799e1eb2"
+        "id": "019fba9e-d801-7c6e-b098-fc9fc528d3e5"
       },
       "type": "object"
     }
   },
   "name": "PasswordResetInput",
   "schemas": {
-    "019fba9e-d801-724d-b83b-992e799e1eb2": {
+    "019fba9e-d801-7c6e-b098-fc9fc528d3e5": {
       "fields": {
-        "019fba9e-d801-7790-8c10-af01000d7364": {
+        "019fba9e-d801-7f06-9456-d4e978faa8c4": {
           "name": "email",
           "type": "string"
         }
@@ -199,7 +366,7 @@ Request password reset email
 ```json
 {
   "fields": {
-    "019fba9e-d801-774e-9b13-f3fb3563685c": {
+    "019fba9e-d801-7964-9bd0-efb69976b17a": {
       "name": "message",
       "type": "string"
     }
@@ -224,23 +391,23 @@ Confirm password reset with token
 ```json
 {
   "fields": {
-    "019fba9e-d801-70f0-8af5-45599beb01dd": {
+    "019fba9e-d801-7ccc-af47-be09f07bad1b": {
       "name": "payload",
       "schema": {
-        "id": "019fba9e-d801-7201-96fb-cf7c6e0ef2aa"
+        "id": "019fba9e-d801-7995-9bbe-8a5c989361ba"
       },
       "type": "object"
     }
   },
   "name": "PasswordConfirmInput",
   "schemas": {
-    "019fba9e-d801-7201-96fb-cf7c6e0ef2aa": {
+    "019fba9e-d801-7995-9bbe-8a5c989361ba": {
       "fields": {
-        "019fba9e-d801-788a-b400-21038863f10b": {
+        "019fba9e-d801-73f1-980b-c0ac7a149151": {
           "name": "token",
           "type": "string"
         },
-        "019fba9e-d802-74b5-b47f-86c33fc4705d": {
+        "019fba9e-d802-7086-b787-8d2b3a837a16": {
           "name": "password",
           "type": "string"
         }
@@ -257,7 +424,7 @@ Confirm password reset with token
 ```json
 {
   "fields": {
-    "019fba9e-d801-774e-9b13-f3fb3563685c": {
+    "019fba9e-d801-7964-9bd0-efb69976b17a": {
       "name": "message",
       "type": "string"
     }
@@ -285,35 +452,35 @@ Validate an API key
 ```json
 {
   "fields": {
-    "019fba9e-d801-77d5-b24d-88f0c2c151ed": {
+    "019fba9e-d801-7b3c-b57d-0bfc4f9f5bb3": {
       "name": "document",
       "schema": {
-        "id": "019fba9e-d801-7224-9c13-8fac38791dbe"
+        "id": "019fba9e-d801-78a5-8751-64b8f2a798b4"
       },
       "type": "object"
     }
   },
   "name": "ClaimsOutput",
   "schemas": {
-    "019fba9e-d801-7224-9c13-8fac38791dbe": {
+    "019fba9e-d801-78a5-8751-64b8f2a798b4": {
       "fields": {
-        "019fba9e-d801-73da-a0fa-315a3e13b64c": {
+        "019fba9e-d801-7320-a1e4-616a8909a2bc": {
           "name": "user_id",
           "type": "string"
         },
-        "019fba9e-d802-7033-8709-835d6ba81c19": {
+        "019fba9e-d802-7857-afae-f5819fb8065d": {
           "name": "session_id",
           "type": "string"
         },
-        "019fba9e-d803-7a4d-9cd1-7b3b8a608f7b": {
+        "019fba9e-d803-71f5-8ee3-84991c15c7f4": {
           "name": "issued_at",
           "type": "integer"
         },
-        "019fba9e-d804-7c77-ad70-2ab3df763b40": {
+        "019fba9e-d804-7b98-a336-d737f6384128": {
           "name": "expires_at",
           "type": "integer"
         },
-        "019fba9e-d805-74d5-bc9f-5fbfd67c3596": {
+        "019fba9e-d805-73ca-a2ae-043f56cd8693": {
           "name": "created_at",
           "type": "integer"
         }
@@ -343,28 +510,24 @@ Set bootstrap admin password
 ```json
 {
   "fields": {
-    "019fba9e-d801-7062-82e3-387dc3f59bb3": {
+    "019fba9e-d801-7672-85bb-b063c752a73c": {
       "name": "payload",
       "schema": {
-        "id": "019fba9e-d801-7468-a9fe-a0f989eeacf4"
+        "id": "019fba9e-d801-73ca-951e-96f8524f4adc"
       },
       "type": "object"
     }
   },
   "name": "BootstrapPasswordInput",
   "schemas": {
-    "019fba9e-d801-7468-a9fe-a0f989eeacf4": {
+    "019fba9e-d801-73ca-951e-96f8524f4adc": {
       "fields": {
-        "019fba9e-d801-7f61-8de7-5c88a4c67026": {
+        "019fba9e-d801-7571-b010-1c62ae1f7911": {
           "name": "email",
           "type": "string"
         },
-        "019fba9e-d802-75b8-bcf0-aa09314cda9f": {
+        "019fba9e-d802-7c13-b2f2-4d07719ac7b0": {
           "name": "password",
-          "type": "string"
-        },
-        "019fba9e-d803-7e57-8151-5145ee97b082": {
-          "name": "caller_id",
           "type": "string"
         }
       },
@@ -380,7 +543,7 @@ Set bootstrap admin password
 ```json
 {
   "fields": {
-    "019fba9e-d801-774e-9b13-f3fb3563685c": {
+    "019fba9e-d801-7964-9bd0-efb69976b17a": {
       "name": "message",
       "type": "string"
     }
@@ -407,23 +570,23 @@ Issue an ephemeral API key for privilege elevation
 ```json
 {
   "fields": {
-    "019fba9e-d801-7569-a78c-c495be5275ee": {
+    "019fba9e-d801-742c-93cc-08566623c2d9": {
       "name": "payload",
       "schema": {
-        "id": "019fba9e-d801-7041-9540-bc83d5ed480b"
+        "id": "019fba9e-d801-7789-9aa0-4ebe9ec52b19"
       },
       "type": "object"
     }
   },
   "name": "ElevateInput",
   "schemas": {
-    "019fba9e-d801-7041-9540-bc83d5ed480b": {
+    "019fba9e-d801-7789-9aa0-4ebe9ec52b19": {
       "fields": {
-        "019fba9e-d801-720a-96f2-c83b5de18367": {
+        "019fba9e-d801-78fa-97c2-8c1ea8ef30d6": {
           "name": "email",
           "type": "string"
         },
-        "019fba9e-d802-736f-a260-5a4991fbfc4b": {
+        "019fba9e-d802-745e-933c-f0b6429844dc": {
           "name": "password",
           "type": "string"
         }
@@ -440,19 +603,19 @@ Issue an ephemeral API key for privilege elevation
 ```json
 {
   "fields": {
-    "019fba9e-d801-7cf9-af16-cd1cba54f07c": {
+    "019fba9e-d801-73bf-bd53-719e16f456d2": {
       "name": "document",
       "schema": {
-        "id": "019fba9e-d801-76eb-9002-c7c67184b522"
+        "id": "019fba9e-d801-7cc5-a0fd-3e12628c9092"
       },
       "type": "object"
     }
   },
   "name": "ElevateOutput",
   "schemas": {
-    "019fba9e-d801-76eb-9002-c7c67184b522": {
+    "019fba9e-d801-7cc5-a0fd-3e12628c9092": {
       "fields": {
-        "019fba9e-d801-7cc2-b2da-060f24fe6c89": {
+        "019fba9e-d801-7dde-94ea-b05b341b1402": {
           "name": "key",
           "type": "string"
         }
@@ -463,5 +626,16 @@ Issue an ephemeral API key for privilege elevation
   "version": "1.0.0"
 }
 ```
+
+---
+
+### Prune expired token blocklist entries
+
+**`POST`** `/system/auth/token/blocklist/prune`
+
+Prune expired token blocklist entries
+
+- **Handler:** `system:auth:token:blocklist:prune`
+- **Internal:** Yes
 
 ---

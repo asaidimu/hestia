@@ -41,8 +41,9 @@ var allDefaultPolicyBindings = func() []policies.Policy {
 				Period:   60,
 			}
 			p.Throttle = &runtime.ThrottlePolicy{
-				Limit:  10,
-				Window: 300,
+				Limit:    10,
+				Window:   300,
+				Identity: "ip",
 				Action: &runtime.ThrottleActionPolicy{
 					Message: "system:users:user:disable",
 					Input:   map[string]any{"arguments.id": "{{ .claims.user_id }}"},

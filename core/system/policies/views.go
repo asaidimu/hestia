@@ -19,7 +19,7 @@ func policyToView(p Policy) model.PolicyView {
 		}
 	}
 	if p.Throttle != nil {
-		tv := &model.ThrottleView{Limit: p.Throttle.Limit, Window: p.Throttle.Window}
+		tv := &model.ThrottleView{Limit: p.Throttle.Limit, Window: p.Throttle.Window, Identity: p.Throttle.Identity}
 		if p.Throttle.Action != nil {
 			tv.Action = &model.ThrottleActionView{
 				Message: p.Throttle.Action.Message,
