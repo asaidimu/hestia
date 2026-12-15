@@ -22,16 +22,16 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/asaidimu/hestia/core/abstract"
+	"github.com/asaidimu/hestia/core/internal/testutil"
+	"github.com/asaidimu/hestia/core/runtime"
+	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
+	"github.com/asaidimu/hestia/core/runtime/notification"
 	apikeysmodel "github.com/asaidimu/hestia/core/system/apikeys/model"
 	"github.com/asaidimu/hestia/core/system/auth"
 	authmodel "github.com/asaidimu/hestia/core/system/auth/model"
 	tenantsmodel "github.com/asaidimu/hestia/core/system/tenants/model"
 	"github.com/asaidimu/hestia/core/system/users"
 	usersmodel "github.com/asaidimu/hestia/core/system/users/model"
-	"github.com/asaidimu/hestia/core/internal/testutil"
-	"github.com/asaidimu/hestia/core/runtime"
-	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
-	"github.com/asaidimu/hestia/core/runtime/notification"
 )
 
 func newUserModelOn(t *testing.T, p base.Persistence) *usersmodel.SystemUsers {
@@ -50,19 +50,19 @@ type testMessage struct {
 	input data.Documenter
 }
 
-func (m testMessage) ID() string                            { return "" }
-func (m testMessage) Name() string                          { return m.name }
-func (m testMessage) Context() context.Context               { return m.ctx }
-func (m testMessage) Input() data.Documenter                { return m.input }
-func (m testMessage) InputChannel() <-chan abstract.StreamItem   { return nil }
-func (m testMessage) BlobInputChannel() <-chan abstract.Blob { return nil }
-func (m testMessage) TenantID() string                      { return "" }
-func (m testMessage) TraceID() string                       { return "" }
-func (m testMessage) RequestID() string                     { return "" }
-func (m testMessage) SourceIP() string                      { return "" }
-func (m testMessage) UserAgent() string                     { return "" }
-func (m testMessage) ResourceID() string                    { return "" }
-func (m testMessage) SessionID() string                     { return "" }
+func (m testMessage) ID() string                               { return "" }
+func (m testMessage) Name() string                             { return m.name }
+func (m testMessage) Context() context.Context                 { return m.ctx }
+func (m testMessage) Input() data.Documenter                   { return m.input }
+func (m testMessage) InputChannel() <-chan abstract.StreamItem { return nil }
+func (m testMessage) BlobInputChannel() <-chan abstract.Blob   { return nil }
+func (m testMessage) TenantID() string                         { return "" }
+func (m testMessage) TraceID() string                          { return "" }
+func (m testMessage) RequestID() string                        { return "" }
+func (m testMessage) SourceIP() string                         { return "" }
+func (m testMessage) UserAgent() string                        { return "" }
+func (m testMessage) ResourceID() string                       { return "" }
+func (m testMessage) SessionID() string                        { return "" }
 
 func newTestAuthService(t *testing.T, p base.Persistence, opts ...func(*auth.AuthService)) *auth.AuthService {
 	t.Helper()

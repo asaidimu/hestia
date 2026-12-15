@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/asaidimu/go-anansi/v8/core/data"
 	"github.com/asaidimu/go-anansi/v8/core/document"
 	"github.com/asaidimu/go-anansi/v8/core/persistence/base"
 	"github.com/asaidimu/go-anansi/v8/core/query"
@@ -21,6 +22,8 @@ import (
 
 	"github.com/asaidimu/hestia/core/abstract"
 	"github.com/asaidimu/hestia/core/runtime"
+	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
+	"github.com/asaidimu/hestia/core/runtime/dispatch"
 	usersmodel "github.com/asaidimu/hestia/core/system/users/model"
 )
 
@@ -85,13 +88,13 @@ type StageView struct {
 // DI keys for updates-specific config values. Typed keys avoid collisions
 // in the DI container (same pattern as auth.AdminUserID, auth.SessionTTL).
 type (
-	AutoApply    bool
-	SystemdMode  bool
-	ExePath      string
+	AutoApply     bool
+	SystemdMode   bool
+	ExePath       string
 	UpdateDataDir string
-	HasMailer    bool
-	AppURL       string
-	AppVersion   string
+	HasMailer     bool
+	AppURL        string
+	AppVersion    string
 )
 
 // UpdatesService drives the self-update lifecycle on top of updater.Updater:
@@ -99,19 +102,20 @@ type (
 // apply, plus the scheduled check. Every method runs with the caller's
 // identity; the dispatcher gates them on the root rule.
 type UpdatesService struct {
-	updater   *updater.Updater
-	store     *Store
-	onRestart RestartHook
-	notifier  abstract.NotificationRouter
-	users     *usersmodel.SystemUsers
-	logger    *zap.Logger
-	appURL    string
-	hasMailer bool
-	autoApply bool
-	version   string
-	systemd   bool
-	exePath   string
-	dataDir   string
+	updater    *updater.Updater
+	store      *Store
+	onRestart  RestartHook
+	notifier   abstract.NotificationRouter
+	dispatcher abstract.DispatcherProvider
+	users      *usersmodel.SystemUsers
+	logger     *zap.Logger
+	appURL     string
+	hasMailer  bool
+	autoApply  bool
+	version    string
+	systemd    bool
+	exePath    string
+	dataDir    string
 }
 
 // NewUpdatesService resolves dependencies from the DI container and constructs
@@ -139,38 +143,40 @@ func NewUpdatesService(rt abstract.Container) (*UpdatesService, error) {
 	dataDir, _ := abstract.Resolve[UpdateDataDir](rt)
 
 	return &UpdatesService{
-	onRestart: restartHook,
-		updater:   u,
-		store:     store,
-		notifier:  abstract.MustResolve[abstract.NotificationRouter](rt),
-		users:     users,
-		logger:    logger,
-		appURL:    string(appURL),
-		hasMailer: bool(hasMailer),
-		autoApply: bool(autoApply),
-		version:   string(appVersion),
-		systemd:   bool(systemdMode),
-		exePath:   string(exePath),
-		dataDir:   string(dataDir),
+		onRestart:  restartHook,
+		updater:    u,
+		store:      store,
+		notifier:   abstract.MustResolve[abstract.NotificationRouter](rt),
+		dispatcher: abstract.MustResolve[abstract.DispatcherProvider](rt),
+		users:      users,
+		logger:     logger,
+		appURL:     string(appURL),
+		hasMailer:  bool(hasMailer),
+		autoApply:  bool(autoApply),
+		version:    string(appVersion),
+		systemd:    bool(systemdMode),
+		exePath:    string(exePath),
+		dataDir:    string(dataDir),
 	}, nil
 }
 
 // NewServiceFromDeps constructs the service with explicit dependencies.
 // Used by the hand-wired path in provider.go until codegen migration completes.
-func NewServiceFromDeps(u *updater.Updater, store *Store, notifier abstract.NotificationRouter, users *usersmodel.SystemUsers, logger *zap.Logger, appURL string, hasMailer, autoApply bool, version string, systemd bool, exePath, dataDir string) *UpdatesService {
+func NewServiceFromDeps(u *updater.Updater, store *Store, notifier abstract.NotificationRouter, dispatcher abstract.DispatcherProvider, users *usersmodel.SystemUsers, logger *zap.Logger, appURL string, hasMailer, autoApply bool, version string, systemd bool, exePath, dataDir string) *UpdatesService {
 	return &UpdatesService{
-		updater:   u,
-		store:     store,
-		notifier:  notifier,
-		users:     users,
-		logger:    logger,
-		appURL:    appURL,
-		hasMailer: hasMailer,
-		autoApply: autoApply,
-		version:   version,
-		systemd:   systemd,
-		exePath:   exePath,
-		dataDir:   dataDir,
+		updater:    u,
+		store:      store,
+		notifier:   notifier,
+		dispatcher: dispatcher,
+		users:      users,
+		logger:     logger,
+		appURL:     appURL,
+		hasMailer:  hasMailer,
+		autoApply:  autoApply,
+		version:    version,
+		systemd:    systemd,
+		exePath:    exePath,
+		dataDir:    dataDir,
 	}
 }
 
@@ -789,11 +795,29 @@ func (s *UpdatesService) notifyAdmins(ctx context.Context, info *updater.UpdateI
 		if u.TenantID != nil {
 			n.TenantID = *u.TenantID
 		}
-		if _, err := s.notifier.Send(ctx, n); err != nil {
+		if err := s.sendNotification(ctx, n); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *UpdatesService) sendNotification(ctx context.Context, n abstract.Notification) error {
+	if s.dispatcher != nil {
+		if disp := s.dispatcher(); disp != nil {
+			doc, err := data.NewDocumentFromStructWithTag(&n, "input", runtimecontext.SystemContext(ctx))
+			if err != nil {
+				return err
+			}
+			_, err = dispatch.Await(runtimecontext.SystemContext(ctx), disp, dispatch.NewMessage("system:notifications:notification:send", runtimecontext.SystemContext(ctx), doc))
+			return err
+		}
+	}
+	if s.notifier == nil {
+		return nil
+	}
+	_, err := s.notifier.Send(ctx, n)
+	return err
 }
 
 func (s *UpdatesService) adminUsers(ctx context.Context) ([]*usersmodel.SystemUser, error) {

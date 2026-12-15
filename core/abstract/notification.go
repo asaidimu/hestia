@@ -34,9 +34,10 @@ type NotificationDestination struct {
 }
 
 // NotificationAction is a suggested action attached to a notification. A
-// client renders it as a button: Message (with Arguments) triggers a
-// registered dispatcher message under the recipient's identity, URL is a plain
-// link destination. At least one of Message or URL should be set.
+// client renders it as a button: Message (with Arguments) dispatches a
+// registered message through the normal dispatcher/policy chain under the
+// caller's identity (server never executes actions); URL is a plain link
+// destination. At least one of Message or URL should be set.
 type NotificationAction struct {
 	// Label is the human-readable button text, e.g. "Apply update".
 	Label string `anansi:"label,required=true" json:"label" input:"payload.actions.label"`

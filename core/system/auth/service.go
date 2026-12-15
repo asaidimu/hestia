@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"github.com/asaidimu/go-anansi/v8/core/common"
+	"github.com/asaidimu/go-anansi/v8/core/data"
 	"github.com/asaidimu/go-anansi/v8/core/document"
 
 	"github.com/asaidimu/hestia/core/abstract"
 	"github.com/asaidimu/hestia/core/runtime"
 	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
+	"github.com/asaidimu/hestia/core/runtime/dispatch"
 	apikeysmodel "github.com/asaidimu/hestia/core/system/apikeys/model"
 	"github.com/asaidimu/hestia/core/system/auth/model"
 	usersmodel "github.com/asaidimu/hestia/core/system/users/model"
@@ -42,6 +44,7 @@ type AuthService struct {
 	adminUserID  string
 	sessionTTL   time.Duration
 	notifier     abstract.NotificationRouter
+	dispatcher   abstract.DispatcherProvider
 	appURL       string
 }
 
@@ -89,6 +92,7 @@ func NewAuthService(rt abstract.Container) (*AuthService, error) {
 		adminUserID:  string(abstract.MustResolve[AdminUserID](rt)),
 		sessionTTL:   time.Duration(abstract.MustResolve[SessionTTL](rt)),
 		notifier:     abstract.MustResolve[abstract.NotificationRouter](rt),
+		dispatcher:   abstract.MustResolve[abstract.DispatcherProvider](rt),
 		appURL:       string(abstract.MustResolve[AppURL](rt)),
 	}, nil
 }
@@ -400,12 +404,13 @@ func (s *AuthService) PasswordReset(ctx context.Context, msg abstract.Message, i
 	if err != nil {
 		return err
 	}
-	if s.notifier != nil && s.appURL != "" {
-		if _, err := s.notifier.Send(ctx, abstract.Notification{
+	if s.appURL != "" {
+		n := abstract.Notification{
 			To:       []abstract.NotificationDestination{{Scheme: abstract.SchemeEmail, Address: input.Email}},
 			Template: "password_reset",
 			Data:     map[string]any{"token": url.QueryEscape(token), "app_url": s.appURL},
-		}); err != nil {
+		}
+		if err := s.sendNotification(ctx, n); err != nil {
 			return err
 		}
 	}
@@ -423,6 +428,24 @@ func (s *AuthService) PasswordReset(ctx context.Context, msg abstract.Message, i
 //	output="model.MessageOutput",
 //
 // )
+func (s *AuthService) sendNotification(ctx context.Context, n abstract.Notification) error {
+	if s.dispatcher != nil {
+		if disp := s.dispatcher(); disp != nil {
+			doc, err := data.NewDocumentFromStructWithTag(&n, "input", runtimecontext.SystemContext(ctx))
+			if err != nil {
+				return err
+			}
+			_, err = dispatch.Await(runtimecontext.SystemContext(ctx), disp, dispatch.NewMessage("system:notifications:notification:send", runtimecontext.SystemContext(ctx), doc))
+			return err
+		}
+	}
+	if s.notifier == nil {
+		return nil
+	}
+	_, err := s.notifier.Send(ctx, n)
+	return err
+}
+
 func (s *AuthService) PasswordConfirm(ctx context.Context, msg abstract.Message, input *model.PasswordConfirmInput) error {
 	userID, err := s.credProv.ValidateResetToken(input.Token)
 	if err != nil {
@@ -580,11 +603,13 @@ func (s *AuthService) SetBootstrapPassword(ctx context.Context, msg abstract.Mes
 // ElevateToken issues an ephemeral API key for privilege elevation.
 //
 // @hestia.register(
+//
 //	name="system:auth:token:elevate",
 //	intent="create",
 //	rule="public",
 //	description="Issue an ephemeral API key for privilege elevation",
 //	output="model.ElevateOutput",
+//
 // )
 func (s *AuthService) ElevateToken(ctx context.Context, msg abstract.Message, input *model.ElevateInput) (*model.ElevateDocumentView, error) {
 	user, err := s.users.GetByEmail(ctx, input.Email)

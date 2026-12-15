@@ -263,6 +263,7 @@ func (ps *ProviderSet) initUpdates(ctx context.Context) error {
 		ps.Updater,
 		ps.UpdStore,
 		ps.Notifier,
+		nil,
 		ps.Users,
 		ps.Logger,
 		ps.AppURL,

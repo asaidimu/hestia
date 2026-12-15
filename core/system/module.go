@@ -250,6 +250,9 @@ func (m *SystemModule) seedProviders(rt abstract.Container, apiKeyAuth *auth.API
 	if err := abstract.RegisterInstance[abstract.NotificationRouter](rt, m.providers.Notifier); err != nil {
 		return err
 	}
+	if err := abstract.RegisterInstance[abstract.DispatcherProvider](rt, abstract.DispatcherProvider(m.ChainedDispatcher())); err != nil {
+		return err
+	}
 	if err := abstract.RegisterInstance[authsvc.AppURL](rt, authsvc.AppURL(m.providers.AppURL)); err != nil {
 		return err
 	}

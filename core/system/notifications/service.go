@@ -2,6 +2,9 @@ package notifications
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/asaidimu/go-anansi/v8/core/common"
 	"github.com/asaidimu/go-anansi/v8/core/document"
@@ -51,11 +54,53 @@ func userIDFrom(ctx context.Context, msg abstract.Message) (string, error) {
 // targets arbitrary users.
 //
 // @hestia.register(
+//
 //	name="system:notifications:notification:create",
 //	intent="create",
 //	rule="root",
 //	description="Create an in-app notification for a user",
+//
 // )
+func validateNotificationActions(actions []model.NotificationAction) *common.SystemError {
+	for i, a := range actions {
+		if a.Label == "" {
+			return common.NewSystemError("ERR_NOTIFICATION_ACTION_INVALID", "notification action label is required").WithPath(fmt.Sprintf("actions[%d].label", i))
+		}
+		hasMessage := a.Message != nil && *a.Message != ""
+		hasURL := a.URL != nil && *a.URL != ""
+		if !hasMessage && !hasURL {
+			return common.NewSystemError("ERR_NOTIFICATION_ACTION_INVALID", "notification action must define message or url").WithPath(fmt.Sprintf("actions[%d]", i))
+		}
+		if hasMessage {
+			parts := strings.SplitN(*a.Message, ":", 4)
+			if len(parts) != 4 || slices.Contains(parts, "") {
+				return common.NewSystemError("ERR_NOTIFICATION_ACTION_INVALID", "notification action message must be a valid message name").WithPath(fmt.Sprintf("actions[%d].message", i))
+			}
+		}
+	}
+	return nil
+}
+
+func validateAbstractNotificationActions(actions []abstract.NotificationAction) *common.SystemError {
+	for i, a := range actions {
+		if strings.TrimSpace(a.Label) == "" {
+			return common.NewSystemError("ERR_NOTIFICATION_ACTION_INVALID", "notification action label is required").WithPath(fmt.Sprintf("actions[%d].label", i))
+		}
+		hasMessage := strings.TrimSpace(a.Message) != ""
+		hasURL := strings.TrimSpace(a.URL) != ""
+		if !hasMessage && !hasURL {
+			return common.NewSystemError("ERR_NOTIFICATION_ACTION_INVALID", "notification action must define message or url").WithPath(fmt.Sprintf("actions[%d]", i))
+		}
+		if hasMessage {
+			parts := strings.Split(a.Message, ":")
+			if len(parts) != 4 || slices.Contains(parts, "") {
+				return common.NewSystemError("ERR_NOTIFICATION_ACTION_INVALID", "notification action message must be a valid message name").WithPath(fmt.Sprintf("actions[%d].message", i))
+			}
+		}
+	}
+	return nil
+}
+
 func (s *NotificationsService) CreateNotification(ctx context.Context, msg abstract.Message, input *model.NotificationCreate) (*model.SystemNotifications, error) {
 	if input.UserID == "" {
 		return nil, common.NewSystemError("ERR_NOTIFICATION_USER_ID_REQUIRED", "user_id is required").
@@ -64,6 +109,9 @@ func (s *NotificationsService) CreateNotification(ctx context.Context, msg abstr
 	if input.Subject == "" {
 		return nil, common.NewSystemError("ERR_NOTIFICATION_SUBJECT_REQUIRED", "subject is required").
 			WithOperation("NotificationsService.CreateNotification")
+	}
+	if err := validateNotificationActions(input.Actions); err != nil {
+		return nil, err.WithOperation("NotificationsService.CreateNotification")
 	}
 
 	ntype := "manual"
@@ -159,6 +207,9 @@ func (s *NotificationsService) SendNotification(ctx context.Context, msg abstrac
 		return nil, common.NewSystemError("ERR_NOTIFICATION_NO_DESTINATIONS", "notification has no destinations").
 			WithOperation("NotificationsService.SendNotification")
 	}
+	if err := validateAbstractNotificationActions(n.Actions); err != nil {
+		return nil, err.WithOperation("NotificationsService.SendNotification")
+	}
 	if n.TenantID == "" {
 		n.TenantID = runtimecontext.GetTenantID(ctx)
 	}
@@ -175,7 +226,7 @@ func (s *NotificationsService) SendNotification(ctx context.Context, msg abstrac
 // @tags #security #notifications
 //
 // MarkRead authenticates the caller but updates by notification ID only (model.MarkRead takes only notificationID). Unlike List/CountUnread/MarkAllRead, there is no user_id ownership constraint, so any authenticated user who knows/guesses another user's notification ID can mark it read and stamp expires_at.
-// 
+//
 // Fix: scope the update to (notification_id AND user_id) in the model/service (or fetch+authorize before update) and return a not-found/no-op error when the notification does not belong to the caller.
 // MarkRead marks a notification as read for the authenticated owner.
 //
@@ -263,13 +314,15 @@ func (s *NotificationsService) CountUnread(ctx context.Context, msg abstract.Mes
 //	rule="authenticated",
 //	description="Stream new notifications for the current user",
 //	input="model.NotificationStreamInput",
+//
 // @note #notification-stream-silently-dro-c1b50f10 issue : Notification stream silently drops events under backpressure
 // @priority medium
 // @tags #performance #notifications #streaming
 //
 // Stream uses streamsink.New[*document.Document](64) and sink.TrySend(doc), which is non-blocking and drops when the buffer is full/closed. Drops are logged on close but not surfaced to the client. A slow SSE client can miss notifications.
-// 
+//
 // Mitigations to consider: expose drop metric, document that clients must reconcile via notification:list on (re)connect, and/or use a resumable cursor/replay strategy. Note list is currently capped (50 newest, no pagination args), so recovery after drops/disconnects is incomplete for high-volume inboxes.
+//
 //	output="model.NotificationStreamOutput",
 //
 // )

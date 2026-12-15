@@ -23,7 +23,25 @@ var defaultNotificationTemplates = map[string]any{
 <p>If you did not request this, ignore this email.</p>
 </body>
 </html>`,
+			"inbox":  "A password reset was requested for your account.",
 			"in_app": "A password reset was requested for your account.",
+		},
+	},
+	"notify:template:update_available": map[string]any{
+		"subject": "Update Available",
+		"bodies": map[string]string{
+			"email": `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 2rem;">
+<h2>Update Available</h2>
+<p>A new version ({{ .version }}) is available.</p>
+<p>{{ .changelog }}</p>
+<p><a href="{{ .app_url }}/admin?update={{ .version }}" style="display: inline-block; padding: 12px 24px; background: #0066cc; color: white; text-decoration: none; border-radius: 6px;">View Update</a></p>
+</body>
+</html>`,
+			"inbox":  "Version {{ .version }} is available. {{ .changelog }}",
+			"in_app": "Version {{ .version }} is available. {{ .changelog }}",
 		},
 	},
 }
