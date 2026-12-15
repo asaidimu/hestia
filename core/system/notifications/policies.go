@@ -9,6 +9,7 @@ func Policies() []policies.Binding {
 	return []policies.Binding{
 		{Name: "system:notifications:notification:create", RuleKey: "root", Description: "Create an in-app notification for a user"},
 		{Name: "system:notifications:notification:list", RuleKey: "authenticated", Description: "List notifications for the current user"},
+		{Name: "system:notifications:notification:send", RuleKey: "root", Description: "Route a notification to addressable sink destinations"},
 		{Name: "system:notifications:notification:read", RuleKey: "authenticated", Description: "Mark a notification as read"},
 		{Name: "system:notifications:read:all", RuleKey: "authenticated", Description: "Mark all notifications as read"},
 		{Name: "system:notifications:unread:count", RuleKey: "authenticated", Description: "Count unread notifications"},

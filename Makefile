@@ -23,6 +23,9 @@ build:
 test:
 	go clean -testcache && go test -tags "$(GOTAGS)" -v ./...
 
+test-race:
+	go clean -testcache && go test -tags "$(GOTAGS)" -race -count=1 -v ./...
+
 test-server:
 	go build -tags "$(GOTAGS)" -o test-server ./cmd/test-server
 

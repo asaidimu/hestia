@@ -7,63 +7,56 @@ import (
 	"github.com/asaidimu/hestia/core/abstract"
 )
 
-type testChannel struct {
-	typ  abstract.ChannelType
-	sent []abstract.Notification
+type testSink struct {
+	scheme abstract.DestinationScheme
+	sent   []abstract.NotificationDestination
+	err    error
 }
 
-func (c *testChannel) Type() abstract.ChannelType { return c.typ }
-func (c *testChannel) Send(_ context.Context, n abstract.Notification) error {
-	c.sent = append(c.sent, n)
-	return nil
+func (s *testSink) Scheme() abstract.DestinationScheme { return s.scheme }
+func (s *testSink) Deliver(_ context.Context, _ abstract.Notification, dest abstract.NotificationDestination) error {
+	s.sent = append(s.sent, dest)
+	return s.err
 }
 
-type noopResolver struct{}
+func TestRouter_SendsToRegisteredSink(t *testing.T) {
+	r := NewRouter()
+	sink := &testSink{scheme: abstract.SchemeEmail}
+	r.RegisterSink(sink)
 
-func (r *noopResolver) Render(_ context.Context, _ abstract.ChannelType, name string, _ map[string]any) (string, string, error) {
-	return name, "", nil
-}
-
-func TestNotifier_SendsToRegisteredChannel(t *testing.T) {
-	n := New(&noopResolver{})
-	ch := &testChannel{typ: abstract.ChannelEmail}
-	n.RegisterChannel(ch)
-
-	err := n.Send(context.Background(), abstract.Notification{
-		Recipient: abstract.Recipient{Email: "test@example.com"},
-		Template:  "welcome",
-		Channels:  []abstract.ChannelType{abstract.ChannelEmail},
+	receipts, err := r.Send(context.Background(), abstract.Notification{
+		To:       []abstract.NotificationDestination{{Scheme: abstract.SchemeEmail, Address: "test@example.com"}},
+		Template: "welcome",
 	})
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if len(ch.sent) != 1 {
-		t.Fatalf("expected 1 notification, got %d", len(ch.sent))
+	if len(sink.sent) != 1 || sink.sent[0].Address != "test@example.com" {
+		t.Fatalf("sent=%+v", sink.sent)
 	}
-	if ch.sent[0].Template != "welcome" {
-		t.Errorf("template = %q, want %q", ch.sent[0].Template, "welcome")
+	if len(receipts) != 1 || receipts[0].Status != "delivered" {
+		t.Fatalf("receipts=%+v", receipts)
 	}
 }
 
-func TestNotifier_SkipsUnregisteredChannel(t *testing.T) {
-	n := New(&noopResolver{})
-	err := n.Send(context.Background(), abstract.Notification{
-		Recipient: abstract.Recipient{Email: "test@example.com"},
-		Template:  "welcome",
-		Channels:  []abstract.ChannelType{abstract.ChannelSMS},
+func TestRouter_UnknownSchemeReturnsReceiptError(t *testing.T) {
+	r := NewRouter()
+	receipts, err := r.Send(context.Background(), abstract.Notification{
+		To:       []abstract.NotificationDestination{{Scheme: abstract.DestinationScheme("sms"), Address: "+1"}},
+		Template: "welcome",
 	})
 	if err == nil {
-		t.Error("expected error for unregistered channel")
+		t.Fatal("expected error")
+	}
+	if len(receipts) != 1 || receipts[0].Status != "failed" {
+		t.Fatalf("receipts=%+v", receipts)
 	}
 }
 
-func TestNotifier_NoChannelsSkips(t *testing.T) {
-	n := New(&noopResolver{})
-	err := n.Send(context.Background(), abstract.Notification{
-		Recipient: abstract.Recipient{Email: "test@example.com"},
-		Template:  "welcome",
-	})
-	if err != nil {
-		t.Fatalf("Send: %v", err)
+func TestRouter_NoDestinationsErrors(t *testing.T) {
+	r := NewRouter()
+	_, err := r.Send(context.Background(), abstract.Notification{Template: "welcome"})
+	if err == nil {
+		t.Fatal("expected error")
 	}
 }

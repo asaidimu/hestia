@@ -41,7 +41,7 @@ type AuthService struct {
 	apiKeyAuth   *APIKeyAuthenticator
 	adminUserID  string
 	sessionTTL   time.Duration
-	notifier     abstract.Notifier
+	notifier     abstract.NotificationRouter
 	appURL       string
 }
 
@@ -88,7 +88,7 @@ func NewAuthService(rt abstract.Container) (*AuthService, error) {
 		apiKeyAuth:   abstract.MustResolve[*APIKeyAuthenticator](rt),
 		adminUserID:  string(abstract.MustResolve[AdminUserID](rt)),
 		sessionTTL:   time.Duration(abstract.MustResolve[SessionTTL](rt)),
-		notifier:     abstract.MustResolve[abstract.Notifier](rt),
+		notifier:     abstract.MustResolve[abstract.NotificationRouter](rt),
 		appURL:       string(abstract.MustResolve[AppURL](rt)),
 	}, nil
 }
@@ -401,11 +401,10 @@ func (s *AuthService) PasswordReset(ctx context.Context, msg abstract.Message, i
 		return err
 	}
 	if s.notifier != nil && s.appURL != "" {
-		if err := s.notifier.Send(ctx, abstract.Notification{
-			Recipient: abstract.Recipient{Email: input.Email},
-			Template:  "password_reset",
-			Data:      map[string]any{"token": url.QueryEscape(token), "app_url": s.appURL},
-			Channels:  []abstract.ChannelType{abstract.ChannelEmail},
+		if _, err := s.notifier.Send(ctx, abstract.Notification{
+			To:       []abstract.NotificationDestination{{Scheme: abstract.SchemeEmail, Address: input.Email}},
+			Template: "password_reset",
+			Data:     map[string]any{"token": url.QueryEscape(token), "app_url": s.appURL},
 		}); err != nil {
 			return err
 		}

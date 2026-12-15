@@ -459,7 +459,7 @@ func TestPasswordResetHandler_WithMailer(t *testing.T) {
 	p := testutil.NewPersistence(t)
 
 	resolver := &testNotifResolver{}
-	notifier := notification.New(resolver)
+	router := notification.NewRouter()
 	mailer, err := runtime.NewMailer(runtime.MailerConfig{
 		SMTPHost:     "localhost",
 		SMTPPort:     1025,
@@ -470,10 +470,10 @@ func TestPasswordResetHandler_WithMailer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewMailer: %v", err)
 	}
-	notifier.RegisterChannel(notification.NewEmailChannel(mailer, resolver))
+	router.RegisterSink(notification.NewEmailSink(mailer, resolver))
 
 	svc := newTestAuthService(t, p, func(s *auth.AuthService) {
-		s.TestSetNotifier(notifier, "http://localhost:8070")
+		s.TestSetNotifier(router, "http://localhost:8070")
 	})
 
 	clearMailHog()
@@ -538,8 +538,8 @@ func TestNewAPIKeyAuthenticator(t *testing.T) {
 
 type testNotifResolver struct{}
 
-func (r *testNotifResolver) Render(_ context.Context, ch abstract.ChannelType, name string, data map[string]any) (string, string, error) {
-	if ch == abstract.ChannelEmail && name == "password_reset" {
+func (r *testNotifResolver) Render(_ context.Context, scheme abstract.DestinationScheme, name string, data map[string]any) (string, string, error) {
+	if scheme == abstract.SchemeEmail && name == "password_reset" {
 		token, _ := data["token"].(string)
 		appURL, _ := data["app_url"].(string)
 		body := fmt.Sprintf(`<!DOCTYPE html><html><body><a href="%s/auth?token=%s">Reset</a><p>expires in 5 minutes</p></body></html>`, appURL, token)

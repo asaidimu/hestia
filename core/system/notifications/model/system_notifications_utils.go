@@ -55,15 +55,24 @@ func (m *SystemNotificationss) CountUnread(ctx context.Context, userID string) (
 	return len(filterExpired(docs)), nil
 }
 
-// MarkRead marks a single notification as read and stamps its expiry.
-func (m *SystemNotificationss) MarkRead(ctx context.Context, notificationID string) error {
+// MarkRead marks a single notification as read for the owning user and stamps
+// its expiry. It scopes by both notification ID and user ID to prevent a caller
+// from marking another user's notification.
+func (m *SystemNotificationss) MarkRead(ctx context.Context, notificationID, userID string) (bool, error) {
 	read := true
 	expiresAt := time.Now().Add(readTTL).UnixMilli()
-	_, err := m.Update(ctx, notificationID, &SystemNotifications{
+	q := query.NewQueryBuilder().
+		Where("_id_").Eq(notificationID).
+		Where("user_id").Eq(userID).
+		Build()
+	updated, err := m.UpdateMany(ctx, q.Filters, &SystemNotifications{
 		Read:      &read,
 		ExpiresAt: &expiresAt,
 	})
-	return err
+	if err != nil {
+		return false, err
+	}
+	return updated > 0, nil
 }
 
 // MarkAllRead marks every unread notification of the user as read.

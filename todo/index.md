@@ -21,7 +21,8 @@ between folders.
 | pending | [pending/blob-service-hardening.md](pending/blob-service-hardening.md) | Remaining blob hardening follow-ups. |
 | pending | [pending/codegen-v2-dtos.md](pending/codegen-v2-dtos.md) | Codegen v2 DTOs. |
 | pending | [pending/cross-cutting-concerns.md](pending/cross-cutting-concerns.md) | Cross-cutting concerns. |
-| pending | [pending/email-delivery.md](pending/email-delivery.md) | Email delivery. |
+| pending | [pending/notification-delivery-generalization.md](pending/notification-delivery-generalization.md) | Generalize notification delivery as addressable sink routing (inbox vs delivery) and expose delivery as a Hestia message. |
+| pending | [pending/notifications_security_check.md](pending/notifications_security_check.md) | Notification ownership/backpressure/lifecycle security & correctness checks. |
 | pending | [pending/hardening.md](pending/hardening.md) | Hardening follow-ups. |
 | pending | [pending/integration-system-testing.md](pending/integration-system-testing.md) | Integration/system testing. |
 | pending | [pending/migrate_features.md](pending/migrate_features.md) | Feature migration plan. |

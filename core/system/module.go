@@ -247,7 +247,7 @@ func (m *SystemModule) seedProviders(rt abstract.Container, apiKeyAuth *auth.API
 	if err := abstract.RegisterInstance[authsvc.SessionTTL](rt, authsvc.SessionTTL(m.cfg.SessionTTL)); err != nil {
 		return err
 	}
-	if err := abstract.RegisterInstance[abstract.Notifier](rt, m.providers.Notifier); err != nil {
+	if err := abstract.RegisterInstance[abstract.NotificationRouter](rt, m.providers.Notifier); err != nil {
 		return err
 	}
 	if err := abstract.RegisterInstance[authsvc.AppURL](rt, authsvc.AppURL(m.providers.AppURL)); err != nil {

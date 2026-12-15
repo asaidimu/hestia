@@ -30,7 +30,7 @@ func NewAuthServiceForTest(
 }
 
 // TestSetNotifier sets the notifier for testing.
-func (s *AuthService) TestSetNotifier(n abstract.Notifier, appURL string) {
+func (s *AuthService) TestSetNotifier(n abstract.NotificationRouter, appURL string) {
 	s.notifier = n
 	s.appURL = appURL
 }

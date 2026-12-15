@@ -45,6 +45,18 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Handler: dispatch.HandleDocuments[model.NotificationListInput](s.ListNotifications),
 		},
 		{
+			Name:        "system:notifications:notification:send",
+			Description: "Route a notification to addressable sink destinations",
+			Intent:      abstract.Create,
+			Enabled:     true,
+			Internal:    true,
+			Input: abstract.Input{
+				Schema: dispatch.SchemaFromTypeWithTag[model.NotificationSendInput]("input"),
+			},
+			Output:  dispatch.SchemaFromType[model.NotificationSendOutput](),
+			Handler: dispatch.HandleDocument[model.NotificationSendInput, *model.NotificationSendOutput](s.SendNotification),
+		},
+		{
 			Name:        "system:notifications:notification:read",
 			Description: "Mark a notification as read",
 			Intent:      abstract.Update,
@@ -86,7 +98,6 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NotificationStreamInput]("input"),
 			},
-			Output:  dispatch.SchemaFromType[model.NotificationStreamOutput](),
 			Handler: dispatch.Handle[model.NotificationStreamInput](s.Stream),
 		},
 		{

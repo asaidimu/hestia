@@ -66,7 +66,7 @@ type ProviderSet struct {
 
 	BlobSvc      *blobutil.Service
 	RateStore    *ratestore.InMemoryStore
-	Notifier     abstract.Notifier
+	Notifier     abstract.NotificationRouter
 	Scheduler    *scheduler.Scheduler
 	SchedCancel  context.CancelFunc
 	LiveSchedule *schedules.LiveSchedule
@@ -147,15 +147,16 @@ func (ps *ProviderSet) InitModels(ctx context.Context) error {
 
 	resolver := notification.NewSettingsResolver(ps.Persist)
 
-	ps.Notifier = notification.New(resolver)
-	ps.Notifier.RegisterChannel(notification.NewInAppChannel(ps.Persist, resolver))
+	router := notification.NewRouter()
+	router.RegisterSink(notification.NewInboxSink(ps.Persist, resolver))
 	if cfg := ps.Config.Mailer; cfg.SMTPHost != "" {
 		m, err := runtime.NewMailer(cfg)
 		if err != nil {
 			return fmt.Errorf("init mailer: %w", err)
 		}
-		ps.Notifier.RegisterChannel(notification.NewEmailChannel(m, resolver))
+		router.RegisterSink(notification.NewEmailSink(m, resolver))
 	}
+	ps.Notifier = router
 	ps.AppURL = ps.Config.AppURL
 
 	if err := ps.initUpdates(ctx); err != nil {

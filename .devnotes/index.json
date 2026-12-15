@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-14T03:56:16.545822331Z",
+  "generatedAt": "2026-12-15T04:44:57.856318383Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -1587,6 +1587,29 @@
       },
       "hash": "2ced91e0e87224f5"
     },
+    "markread-does-not-enforce-notifi-0ca4e474": {
+      "id": "markread-does-not-enforce-notifi-0ca4e474",
+      "category": "issue",
+      "status": "open",
+      "priority": "high",
+      "tags": [
+        "security",
+        "notifications"
+      ],
+      "title": "MarkRead does not enforce notification ownership",
+      "body": "MarkRead authenticates the caller but updates by notification ID only (model.MarkRead takes only notificationID). Unlike List/CountUnread/MarkAllRead, there is no user_id ownership constraint, so any authenticated user who knows/guesses another user's notification ID can mark it read and stamp expires_at.\n\nFix: scope the update to (notification_id AND user_id) in the model/service (or fetch+authorize before update) and return a not-found/no-op error when the notification does not belong to the caller.\nMarkRead marks a notification as read.\n\n\n\tname=\"system:notifications:notification:read\",\n\tintent=\"update\",\n\trule=\"authenticated\",\n\tdescription=\"Mark a notification as read\",\n\tresource_id=\"notification_id\",\n\n)",
+      "extensions": {
+        "hestia": ""
+      },
+      "location": {
+        "file": "core/system/notifications/service.go",
+        "startLine": 124,
+        "startCol": 3,
+        "endLine": 141,
+        "endCol": 3
+      },
+      "hash": "9320f760e19d0df2"
+    },
     "mdzmre": {
       "id": "mdzmre",
       "category": "issue",
@@ -1622,6 +1645,27 @@
         "endCol": 3
       },
       "hash": "8a3de110cd72163f"
+    },
+    "notification-stream-silently-dro-c1b50f10": {
+      "id": "notification-stream-silently-dro-c1b50f10",
+      "category": "issue",
+      "status": "open",
+      "priority": "medium",
+      "tags": [
+        "performance",
+        "notifications",
+        "streaming"
+      ],
+      "title": "Notification stream silently drops events under backpressure",
+      "body": "Stream uses streamsink.New[*document.Document](64) and sink.TrySend(doc), which is non-blocking and drops when the buffer is full/closed (drops are counted but not surfaced). A slow SSE client can miss notifications with no signal to the server or client.\n\nMitigations to consider: log/metric on drops, document that clients must reconcile via notification:list on (re)connect, and/or use a resumable cursor/replay strategy. Note list is currently capped (50 newest, no pagination args), so recovery after drops/disconnects is incomplete for high-volume inboxes.\n\toutput=\"model.NotificationStreamOutput\",\n\n)",
+      "location": {
+        "file": "core/system/notifications/service.go",
+        "startLine": 209,
+        "startCol": 3,
+        "endLine": 218,
+        "endCol": 3
+      },
+      "hash": "d84dc5bfa246f944"
     },
     "o43rr0": {
       "id": "o43rr0",
@@ -4291,7 +4335,11 @@
       "hash": "aa18d87445f140dc"
     },
     "core/system/notifications/service.go": {
-      "hash": "7a7557566812660c"
+      "hash": "93aec7272936379e",
+      "noteIds": [
+        "markread-does-not-enforce-notifi-0ca4e474",
+        "notification-stream-silently-dro-c1b50f10"
+      ]
     },
     "core/system/notifications/stream_test.go": {
       "hash": "5724b4537222cdda"

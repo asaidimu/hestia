@@ -2,8 +2,8 @@ package notifications
 
 import (
 	"context"
-	"fmt"
 
+	"github.com/asaidimu/go-anansi/v8/core/common"
 	"github.com/asaidimu/go-anansi/v8/core/document"
 	persistence "github.com/asaidimu/go-anansi/v8/core/persistence/base"
 
@@ -15,29 +15,32 @@ import (
 	"go.uber.org/zap"
 )
 
-// NotificationsService is the service for the in-app notifications domain. It
-// wraps the generated SystemNotificationss model collection.
+// NotificationsService is the service for the notifications domain. It owns
+// inbox notification state (_notifications_) and routes outbound Notifications
+// to addressable sinks via the NotificationRouter.
 type NotificationsService struct {
 	model   *model.SystemNotificationss
 	persist persistence.Persistence
+	router  abstract.NotificationRouter
 	log     *zap.Logger
 }
 
 func NewNotificationsService(rt abstract.Container) (*NotificationsService, error) {
 	persist := abstract.MustResolve[persistence.Persistence](rt)
 	logger := abstract.MustResolve[*zap.Logger](rt)
+	router, _ := abstract.Resolve[abstract.NotificationRouter](rt)
 
 	m, err := model.InitSystemNotificationssModel(persist, logger)
 	if err != nil {
 		return nil, err
 	}
-	return &NotificationsService{model: m, persist: persist, log: logger}, nil
+	return &NotificationsService{model: m, persist: persist, router: router, log: logger}, nil
 }
 
 func userIDFrom(ctx context.Context, msg abstract.Message) (string, error) {
 	claims, ok := runtimecontext.ClaimsFromContext(ctx)
 	if !ok || claims.UserID == "" {
-		return "", fmt.Errorf("unauthenticated")
+		return "", common.NewSystemError("UNAUTHENTICATED", "authentication required")
 	}
 	return claims.UserID, nil
 }
@@ -55,10 +58,12 @@ func userIDFrom(ctx context.Context, msg abstract.Message) (string, error) {
 // )
 func (s *NotificationsService) CreateNotification(ctx context.Context, msg abstract.Message, input *model.NotificationCreate) (*model.SystemNotifications, error) {
 	if input.UserID == "" {
-		return nil, fmt.Errorf("user_id is required")
+		return nil, common.NewSystemError("ERR_NOTIFICATION_USER_ID_REQUIRED", "user_id is required").
+			WithOperation("NotificationsService.CreateNotification")
 	}
 	if input.Subject == "" {
-		return nil, fmt.Errorf("subject is required")
+		return nil, common.NewSystemError("ERR_NOTIFICATION_SUBJECT_REQUIRED", "subject is required").
+			WithOperation("NotificationsService.CreateNotification")
 	}
 
 	ntype := "manual"
@@ -87,7 +92,7 @@ func (s *NotificationsService) CreateNotification(ctx context.Context, msg abstr
 
 	created, err := s.model.Create(ctx, n)
 	if err != nil {
-		return nil, err
+		return nil, common.SystemErrorFrom(err).WithOperation("NotificationsService.CreateNotification").WithMessage("create notification failed")
 	}
 	return created, nil
 }
@@ -110,19 +115,69 @@ func (s *NotificationsService) ListNotifications(ctx context.Context, msg abstra
 
 	models, err := s.model.List(ctx, userID, 50, 0)
 	if err != nil {
-		return nil, err
+		return nil, common.SystemErrorFrom(err).WithOperation("NotificationsService.ListNotifications").WithMessage("list notifications failed")
 	}
 	docs := make([]*document.Document, len(models))
 	for i, n := range models {
 		docs[i], err = n.Document()
 		if err != nil {
-			return nil, err
+			return nil, common.SystemErrorFrom(err).WithOperation("NotificationsService.ListNotifications").WithMessage("encode notification failed")
 		}
 	}
 	return docs, nil
 }
 
-// MarkRead marks a notification as read.
+// SendNotification routes a Notification to its addressable destinations.
+// Inbox destinations are materialized by the inbox sink; external destinations
+// (e.g. email) are delivered by their registered sink. This is the side-effect
+// delivery path; inbox record lifecycle remains on notification:* messages.
+//
+// @hestia.register(
+//
+//	name="system:notifications:notification:send",
+//	intent="create",
+//	rule="root",
+//	internal="true",
+//	description="Route a notification to addressable sink destinations",
+//
+// )
+func (s *NotificationsService) SendNotification(ctx context.Context, msg abstract.Message, input *model.NotificationSendInput) (*model.NotificationSendOutput, error) {
+	if s.router == nil {
+		return nil, common.NewSystemError("ERR_NOTIFICATION_ROUTER_UNAVAILABLE", "notification router is not configured").
+			WithOperation("NotificationsService.SendNotification")
+	}
+	if input == nil {
+		return nil, common.NewSystemError("ERR_NOTIFICATION_REQUIRED", "notification is required").
+			WithOperation("NotificationsService.SendNotification")
+	}
+	n := input.ToNotification()
+	if n.Template == "" {
+		return nil, common.NewSystemError("ERR_NOTIFICATION_TEMPLATE_REQUIRED", "template is required").
+			WithOperation("NotificationsService.SendNotification")
+	}
+	if len(n.To) == 0 {
+		return nil, common.NewSystemError("ERR_NOTIFICATION_NO_DESTINATIONS", "notification has no destinations").
+			WithOperation("NotificationsService.SendNotification")
+	}
+	if n.TenantID == "" {
+		n.TenantID = runtimecontext.GetTenantID(ctx)
+	}
+	receipts, err := s.router.Send(ctx, n)
+	out := document.New(&model.NotificationSendOutput{Receipts: receipts})
+	if err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// @note #markread-does-not-enforce-notifi-0ca4e474 issue : MarkRead does not enforce notification ownership
+// @priority high
+// @tags #security #notifications
+//
+// MarkRead authenticates the caller but updates by notification ID only (model.MarkRead takes only notificationID). Unlike List/CountUnread/MarkAllRead, there is no user_id ownership constraint, so any authenticated user who knows/guesses another user's notification ID can mark it read and stamp expires_at.
+// 
+// Fix: scope the update to (notification_id AND user_id) in the model/service (or fetch+authorize before update) and return a not-found/no-op error when the notification does not belong to the caller.
+// MarkRead marks a notification as read for the authenticated owner.
 //
 // @hestia.register(
 //
@@ -134,14 +189,22 @@ func (s *NotificationsService) ListNotifications(ctx context.Context, msg abstra
 //
 // )
 func (s *NotificationsService) MarkRead(ctx context.Context, msg abstract.Message, input *model.NotificationReadInput) (*model.MessageOutput, error) {
-	if _, err := userIDFrom(ctx, msg); err != nil {
+	userID, err := userIDFrom(ctx, msg)
+	if err != nil {
 		return nil, err
 	}
 	if input.NotificationID == "" {
-		return nil, fmt.Errorf("notification_id is required")
+		return nil, common.NewSystemError("ERR_NOTIFICATION_ID_REQUIRED", "notification_id is required").
+			WithOperation("NotificationsService.MarkRead")
 	}
-	if err := s.model.MarkRead(ctx, input.NotificationID); err != nil {
-		return nil, err
+	updated, err := s.model.MarkRead(ctx, input.NotificationID, userID)
+	if err != nil {
+		return nil, common.SystemErrorFrom(err).WithOperation("NotificationsService.MarkRead").WithMessage("mark notification read failed")
+	}
+	if !updated {
+		return nil, common.NewSystemError("ERR_NOTIFICATION_NOT_FOUND", "notification not found").
+			WithOperation("NotificationsService.MarkRead").
+			WithPath(input.NotificationID)
 	}
 	return document.New(&model.MessageOutput{Message: "ok"}), nil
 }
@@ -163,7 +226,7 @@ func (s *NotificationsService) MarkAllRead(ctx context.Context, msg abstract.Mes
 	}
 
 	if err := s.model.MarkAllRead(ctx, userID); err != nil {
-		return nil, err
+		return nil, common.SystemErrorFrom(err).WithOperation("NotificationsService.MarkAllRead").WithMessage("mark all notifications read failed")
 	}
 	return document.New(&model.MessageOutput{Message: "ok"}), nil
 }
@@ -186,7 +249,7 @@ func (s *NotificationsService) CountUnread(ctx context.Context, msg abstract.Mes
 
 	count, err := s.model.CountUnread(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, common.SystemErrorFrom(err).WithOperation("NotificationsService.CountUnread").WithMessage("count unread notifications failed")
 	}
 	return document.New(&model.UnreadCountDocument{Count: int64(count)}), nil
 }
@@ -200,6 +263,13 @@ func (s *NotificationsService) CountUnread(ctx context.Context, msg abstract.Mes
 //	rule="authenticated",
 //	description="Stream new notifications for the current user",
 //	input="model.NotificationStreamInput",
+// @note #notification-stream-silently-dro-c1b50f10 issue : Notification stream silently drops events under backpressure
+// @priority medium
+// @tags #performance #notifications #streaming
+//
+// Stream uses streamsink.New[*document.Document](64) and sink.TrySend(doc), which is non-blocking and drops when the buffer is full/closed. Drops are logged on close but not surfaced to the client. A slow SSE client can miss notifications.
+// 
+// Mitigations to consider: expose drop metric, document that clients must reconcile via notification:list on (re)connect, and/or use a resumable cursor/replay strategy. Note list is currently capped (50 newest, no pagination args), so recovery after drops/disconnects is incomplete for high-volume inboxes.
 //	output="model.NotificationStreamOutput",
 //
 // )
@@ -231,7 +301,9 @@ func (s *NotificationsService) Stream(ctx context.Context, msg abstract.Message,
 				return nil
 			}
 			doc := document.NewRecordView(dataMap, context.Background())
-			sink.TrySend(doc)
+			if !sink.TrySend(doc) {
+				s.log.Warn("notification stream dropped event", zap.String("user_id", userID))
+			}
 			return nil
 		},
 	})
@@ -240,6 +312,9 @@ func (s *NotificationsService) Stream(ctx context.Context, msg abstract.Message,
 		cleanup := func() {
 			s.model.Unsubscribe(ctx, subID)
 			sink.Close()
+			if dropped := sink.Dropped(); dropped > 0 {
+				s.log.Warn("notification stream dropped events", zap.String("user_id", userID), zap.Uint64("dropped", dropped))
+			}
 		}
 
 		select {

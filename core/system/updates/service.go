@@ -102,7 +102,7 @@ type UpdatesService struct {
 	updater   *updater.Updater
 	store     *Store
 	onRestart RestartHook
-	notifier  abstract.Notifier
+	notifier  abstract.NotificationRouter
 	users     *usersmodel.SystemUsers
 	logger    *zap.Logger
 	appURL    string
@@ -142,7 +142,7 @@ func NewUpdatesService(rt abstract.Container) (*UpdatesService, error) {
 	onRestart: restartHook,
 		updater:   u,
 		store:     store,
-		notifier:  abstract.MustResolve[abstract.Notifier](rt),
+		notifier:  abstract.MustResolve[abstract.NotificationRouter](rt),
 		users:     users,
 		logger:    logger,
 		appURL:    string(appURL),
@@ -157,7 +157,7 @@ func NewUpdatesService(rt abstract.Container) (*UpdatesService, error) {
 
 // NewServiceFromDeps constructs the service with explicit dependencies.
 // Used by the hand-wired path in provider.go until codegen migration completes.
-func NewServiceFromDeps(u *updater.Updater, store *Store, notifier abstract.Notifier, users *usersmodel.SystemUsers, logger *zap.Logger, appURL string, hasMailer, autoApply bool, version string, systemd bool, exePath, dataDir string) *UpdatesService {
+func NewServiceFromDeps(u *updater.Updater, store *Store, notifier abstract.NotificationRouter, users *usersmodel.SystemUsers, logger *zap.Logger, appURL string, hasMailer, autoApply bool, version string, systemd bool, exePath, dataDir string) *UpdatesService {
 	return &UpdatesService{
 		updater:   u,
 		store:     store,
@@ -758,10 +758,8 @@ func (s *UpdatesService) recordLastCheck(ctx context.Context) error {
 	return s.store.Settings.Set(ctx, "", lastCheckKey, map[string]any{"unix_ms": time.Now().UnixMilli()}, "updater")
 }
 
-// notifyAdmins sends an update_available notification (in-app, plus email when
-// a mailer is configured) to every enabled user holding the root
-// permission. TenantID is set from the admin user's record so that
-// tenant-scoped notification queries (list, unread count) can find it.
+// notifyAdmins sends an update_available notification (inbox, plus email when
+// a mailer is configured) to every enabled user holding the root permission.
 func (s *UpdatesService) notifyAdmins(ctx context.Context, info *updater.UpdateInfo) error {
 	if s.notifier == nil {
 		return nil
@@ -771,30 +769,27 @@ func (s *UpdatesService) notifyAdmins(ctx context.Context, info *updater.UpdateI
 		return err
 	}
 	for _, u := range admins {
-		channels := []abstract.ChannelType{abstract.ChannelInApp}
-		if s.hasMailer {
-			channels = append(channels, abstract.ChannelEmail)
+		destinations := []abstract.NotificationDestination{{Scheme: abstract.SchemeInbox, Address: u.ID}}
+		if s.hasMailer && u.Email != "" {
+			destinations = append(destinations, abstract.NotificationDestination{Scheme: abstract.SchemeEmail, Address: u.Email})
 		}
 		n := abstract.Notification{
-			Recipient: abstract.Recipient{UserID: u.ID, Email: u.Email},
-			Template:  "update_available",
+			To:       destinations,
+			Template: "update_available",
 			Data: map[string]any{
 				"version":   info.Version,
 				"changelog": info.Changelog,
 				"app_url":   s.appURL,
 			},
-			Actions: []abstract.NotificationAction{
-				{
-					Label:   "Apply update",
-					Message: "system:updates:update:apply",
-				},
-			},
-			Channels: channels,
+			Actions: []abstract.NotificationAction{{
+				Label:   "Apply update",
+				Message: "system:updates:update:apply",
+			}},
 		}
 		if u.TenantID != nil {
 			n.TenantID = *u.TenantID
 		}
-		if err := s.notifier.Send(ctx, n); err != nil {
+		if _, err := s.notifier.Send(ctx, n); err != nil {
 			return err
 		}
 	}
