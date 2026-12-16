@@ -5,10 +5,10 @@
   - **Details:** After `applyTo` in `core/hestia.go`, re-apply every env-backed knob (non-empty only) via `runtime.ApplyEnvOverrides(conf)`.
   - **Files:** `core/hestia.go`, `core/runtime/config.go`, `core/runtime/env.go` (new).
   - **Status:** Implemented. `ApplyEnvOverrides` called in `Setup` after `applyTo`; tested in `core/runtime/config_test.go`.
-- [*] Env-file precedence: `.env.dev` overrides `.env` which overrides set environment variables
-  - **Context:** `LoadConfig` uses `godotenv.Load()`, which never overrides existing vars — today the precedence is process env > `.env` > `.env.dev` (the opposite of the desired order).
-  - **Details:** Switch to `godotenv.Overload()` then `godotenv.Overload(".env.dev")` so `.env.dev` > `.env` > process env.
-  - **Files:** `core/runtime/config.go`.
+- [*] Env-file precedence: defaults < `.env.dev` < `.env` < process/shell env
+  - **Context:** `LoadConfig` previously used `godotenv.Overload()` (files overrode process env). Desired flexibility: shell/process env wins, files are layered (`.env.dev` base, `.env` overrides), defaults last.
+  - **Details:** In `core/runtime/config.go`, load `.env.dev` then `.env` with `godotenv.Load()` (no override of existing env). `ApplyEnvOverrides` still re-applies env after `SetupConfig.applyTo` so process/shell env wins over code.
+  - **Files:** `core/runtime/config.go`, `core/runtime/config_test.go`, `README.md`.
   - **Status:** Implemented; tested in `core/runtime/config_test.go` (`TestLoadConfigEnvFilePrecedence`).
 - [ ] Notification broadcast capability
   - **Context:** The in-app and email channels target a single `Recipient`; the updates `update_available` alert must reach all admins, which today means a manual per-admin fan-out in the updates service.

@@ -132,8 +132,7 @@ func TestApplySelfUpdateEnvProgrammaticProviderWins(t *testing.T) {
 	}
 }
 
-// TestLoadConfigEnvFilePrecedence verifies the .env.dev > .env > process env
-// precedence in LoadConfig.
+// TestLoadConfigEnvFilePrecedence verifies precedence: defaults < .env.dev < .env < process env.
 func TestLoadConfigEnvFilePrecedence(t *testing.T) {
 	dir := t.TempDir()
 	oldWD, err := os.Getwd()
@@ -150,6 +149,7 @@ func TestLoadConfigEnvFilePrecedence(t *testing.T) {
 	})
 
 	t.Setenv("XDG_DATA_HOME", filepath.Join(dir, "data"))
+	// Process env wins over files.
 	t.Setenv("PORT", "1000")
 	t.Setenv("SMTP_PORT", "25")
 
@@ -164,10 +164,10 @@ func TestLoadConfigEnvFilePrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load config: %v", err)
 	}
-	if cfg.Port != 2222 {
-		t.Errorf("Port = %d, want 2222 (.env.dev beats .env and process env)", cfg.Port)
+	if cfg.Port != 1000 {
+		t.Errorf("Port = %d, want 1000 (process env beats files)", cfg.Port)
 	}
-	if cfg.Mailer.SMTPPort != 2526 {
-		t.Errorf("SMTPPort = %d, want 2526 (.env beats process env when .env.dev is silent)", cfg.Mailer.SMTPPort)
+	if cfg.Mailer.SMTPPort != 25 {
+		t.Errorf("SMTPPort = %d, want 25 (process env beats files)", cfg.Mailer.SMTPPort)
 	}
 }

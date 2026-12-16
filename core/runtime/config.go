@@ -237,10 +237,11 @@ func envBool(key string) (bool, bool) {
 }
 
 func LoadConfig(projectName string) (*Config, error) {
-	// Precedence (lowest wins last): process env < .env < .env.dev. Overload
-	// (not Load) so each file overrides the layer below it.
-	_ = godotenv.Overload()
-	_ = godotenv.Overload(".env.dev")
+	// Precedence (lowest wins last): defaults < .env.dev < .env < process env.
+	// Load (not Overload) so files never override variables already set in the
+	// process/shell; .env loads after .env.dev so it wins among files.
+	_ = godotenv.Load(".env.dev")
+	_ = godotenv.Load()
 
 	cfg := DefaultConfig()
 
@@ -264,7 +265,7 @@ func LoadConfig(projectName string) (*Config, error) {
 	applyCommonEnvOverrides(cfg)
 
 	// Provision the session signing secret last so an explicit SESSION_SECRET
-	// (env or .env) wins over the persisted per-install secret.
+	// (env or .env file) wins over the persisted per-install secret.
 	if err := EnsureSessionSecret(cfg); err != nil {
 		return nil, err
 	}

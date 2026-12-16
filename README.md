@@ -111,7 +111,7 @@ func main() {
 
 ### Configuration
 
-`Setup` reads environment variables (also loading `.env` and `.env.dev` if present via godotenv). Settings applied directly in `SetupConfig` override env vars.
+`Setup` loads configuration with precedence **compiled/defaults < `.env.dev` < `.env` < process/shell env** (files loaded via godotenv only set keys not already present; `SetupConfig` fields set in code override loaded/env values, and a final env re-apply ensures process/shell env still wins over `SetupConfig`).
 
 | Var | Default | Description |
 |---|---|---|

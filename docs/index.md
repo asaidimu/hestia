@@ -15,20 +15,20 @@ Lightweight, modular backend framework built with Go and a TypeScript client SDK
 
 ```
 ┌──────────────┐     ┌─────────────────┐     ┌──────────────┐
-│  TypeScript   │────▶│   HTTP API      │────▶│   Modules    │
-│  Client SDK   │     │  (Fiber/Chi)    │     │  Auth/Users  │
-│               │     │                 │     │  API Keys    │
-│  @asaidimu/   │     │  /system/*      │     │  Blobs       │
-│  hestia       │◀────│  /data/*        │◀────│  Collections │
+│  TypeScript  │────▶│   HTTP API      │────▶│   Modules    │
+│  Client SDK  │     │  (Fiber/Chi)    │     │  Auth/Users  │
+│              │     │                 │     │  API Keys    │
+│  @asaidimu/  │     │  /system/*      │     │  Blobs       │
+│  hestia      │◀────│  /data/*        │◀────│  Collections │
 └──────────────┘     └─────────────────┘     │  Policies    │
-                                              │  Audit       │
-                                              └──────┬───────┘
-                                                     │
-                                              ┌──────▼───────┐
-                                              │  Persistence  │
-                                              │  (SQLite/     │
-                                              │   Postgres)   │
-                                              └──────────────┘
+                                             │  Audit       │
+                                             └──────┬───────┘
+                                                    │
+                                             ┌──────▼───────┐
+                                             │  Persistence │
+                                             │  (SQLite/    │
+                                             │   Postgres)  │
+                                             └──────────────┘
 ```
 
 ## Quick Start
