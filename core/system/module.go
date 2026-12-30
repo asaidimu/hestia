@@ -23,6 +23,7 @@ import (
 	"github.com/asaidimu/updater"
 
 	"github.com/asaidimu/hestia/core/abstract"
+	"github.com/asaidimu/hestia/core/internal/migrations"
 	auditmodel "github.com/asaidimu/hestia/core/system/audit/model"
 	"github.com/asaidimu/hestia/core/system/auth"
 	authsvc "github.com/asaidimu/hestia/core/system/auth"
@@ -76,6 +77,10 @@ func New(cfg *runtime.Config, disp *runtime.LocalDispatcher, opts dispatch.Syste
 }
 
 func (m *SystemModule) Name() string { return "system" }
+
+func (m *SystemModule) Migrate(ctx context.Context, p base.Persistence) error {
+	return migrations.Apply(ctx, p)
+}
 
 func (m *SystemModule) Setup(ctx context.Context, rt abstract.Container) error {
 	persist := abstract.MustResolve[base.Persistence](rt)

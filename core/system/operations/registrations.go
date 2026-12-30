@@ -27,6 +27,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:core:heartbeat",
 			Description:   "Session keepalive — does not count as a health check",
 			Intent:        abstract.Read,
+			ResultKind:    abstract.MessageResultEmpty,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -40,6 +41,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:core:health:check",
 			Description:   "Check system health and bootstrap status",
 			Intent:        abstract.Read,
+			ResultKind:    abstract.MessageResultDocument,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Output:        dispatch.SchemaFromType[model.HealthView](),
@@ -59,6 +61,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:core:capability:list",
 			Description: "List all registered commands and queries with descriptions and enabled status",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Output:      dispatch.SchemaFromType[runtime.CapabilitiesDocument](),
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -77,6 +80,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:core:capability:set",
 			Description: "Enable or disable a registered command or query",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.CapabilityNameInput]("input"),
@@ -88,6 +92,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:core:audit:log",
 			Description: "Log an API access entry",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Internal:    true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -101,6 +106,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:core:docs:list",
 			Description:   "List all registered API endpoints with metadata",
 			Intent:        abstract.Read,
+			ResultKind:    abstract.MessageResultDocuments,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Output:        dispatch.SchemaFromType[document.Document](),
@@ -116,6 +122,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:core:bootstrap:mark",
 			Description:   "Mark system as bootstrapped",
 			Intent:        abstract.Create,
+			ResultKind:    abstract.MessageResultEmpty,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Internal:      true,
@@ -130,6 +137,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:core:reset",
 			Description: "Reset system to initial state",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
 				if err := s.Reset(ctx, msg); err != nil {
@@ -142,6 +150,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:scheduler:job:list",
 			Description: "List all registered scheduler jobs",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocuments,
 			Enabled:     true,
 			Output:      dispatch.SchemaFromType[document.Document](),
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {

@@ -25,6 +25,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:namespace:list",
 			Description: "List blob namespaces",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Output:      dispatch.SchemaFromType[model.NamespaceListOutput](),
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -35,6 +36,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:namespace:create",
 			Description: "Create a blob namespace",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NsCreateInput]("input"),
@@ -46,6 +48,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:namespace:delete",
 			Description: "Delete a blob namespace",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.NsDeleteInput]("input"),
@@ -57,6 +60,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:list",
 			Description: "List blobs in a namespace",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.BlobListInput]("input"),
@@ -68,6 +72,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:head",
 			Description: "Get blob metadata",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.BlobKeyInput]("input"),
@@ -81,6 +86,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:upload",
 			Description: "Upload a blob",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.BlobUploadInput]("input"),
@@ -94,6 +100,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:download",
 			Description: "Download a blob",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultBlob,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.BlobDownloadInput]("input"),
@@ -106,6 +113,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:delete",
 			Description: "Delete a blob",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.BlobKeyInput]("input"),
@@ -118,6 +126,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:update",
 			Description: "Update blob metadata",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.BlobUpdateInput]("input"),
@@ -131,6 +140,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:begin",
 			Description: "Begin a resumable blob upload",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.BlobBeginInput]("input"),
@@ -142,6 +152,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:chunk",
 			Description: "Upload a chunk of a resumable blob upload",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.BlobChunkInput]("input"),
@@ -153,6 +164,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:complete",
 			Description: "Complete a resumable blob upload",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.BlobCompleteInput]("input"),
@@ -164,6 +176,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:progress",
 			Description: "Report progress of a resumable blob upload",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.BlobProgressInput]("input"),
@@ -175,6 +188,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:abort",
 			Description: "Abort a resumable blob upload",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.BlobAbortInput]("input"),
@@ -185,6 +199,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:blob:rename",
 			Description: "Rename a blob key",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.BlobRenameInput]("input"),
@@ -198,6 +213,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:namespace:stats",
 			Description: "Get namespace stats",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NsInput]("input"),
@@ -209,6 +225,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:namespace:verify",
 			Description: "Verify namespace integrity",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NsInput]("input"),
@@ -220,6 +237,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:namespace:compact",
 			Description: "Compact a namespace to reclaim space",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NsInput]("input"),
@@ -231,6 +249,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:blobs:namespace:compact:all",
 			Description: "Compact every blob namespace (nightly maintenance)",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Internal:    true,
 			Output:      dispatch.SchemaFromType[model.CompactAllResultOutput](),

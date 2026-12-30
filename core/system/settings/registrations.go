@@ -25,6 +25,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:settings:list",
 			Description: "List all settings",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocuments,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.SettingListInput]("input"),
@@ -36,6 +37,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:settings:get",
 			Description: "Get a setting by key",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.SettingKeyInput]("input"),
@@ -48,6 +50,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:settings:set",
 			Description: "Create or update a setting",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.SetSettingInput]("input"),
@@ -60,6 +63,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:settings:delete",
 			Description: "Delete a setting",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.SettingKeyInput]("input"),

@@ -24,6 +24,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:audit:log:stream",
 			Description: "Stream audit log entries in real-time",
 			Intent:      abstract.Stream,
+			ResultKind:  abstract.MessageResultStream,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.LogStreamInput]("input"),

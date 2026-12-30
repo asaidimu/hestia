@@ -52,10 +52,14 @@ const (
 	ResultEmpty     ResultKind = "empty"
 	ResultDocument  ResultKind = "document"
 	ResultDocuments ResultKind = "documents"
+	ResultPage      ResultKind = "page"
+	ResultBlob      ResultKind = "blob"
+	ResultStream    ResultKind = "stream"
 	// ResultRaw marks a method that returns (*abstract.Result, error) directly,
 	// bypassing the dispatch document-wrapping adapters. Used by handlers that
 	// must set Result fields the adapters don't expose (e.g. SessionToken).
-	ResultRaw ResultKind = "raw"
+	ResultRaw     ResultKind = "raw"
+	ResultUnknown ResultKind = "unknown"
 )
 
 // TypeRef is a type reference resolved against the file's import map.
@@ -112,8 +116,13 @@ type Annotation struct {
 	HasInput  bool    // *TIn present
 	HasStream bool    // <-chan dispatch.Item[TIn] present
 	Input     TypeRef // TIn for input/stream
-	Result    ResultKind
-	Output    TypeRef // TOut when Result is document/documents
+	// Result is the handler adapter shape derived from the method signature
+	// (and output= attribute for wrappers). ResultKind is the explicit wire
+	// response kind emitted into MessageRegistration.ResultKind; it defaults
+	// to Result and may be overridden with result="...".
+	Result     ResultKind
+	ResultKind ResultKind
+	Output     TypeRef // TOut when Result is document/documents
 }
 
 // Parse parses all .go files in dir (skipping _test.go) and returns every
@@ -316,6 +325,9 @@ func buildAnnotation(fset *token.FileSet, fd *ast.FuncDecl, service string, attr
 	if ann.MessageName == "" {
 		return ann, fmt.Errorf("@hestia.register missing required attribute name")
 	}
+	if declared := strings.TrimSpace(attrs["result"]); declared != "" && !validResultKind(ResultKind(declared)) {
+		return ann, fmt.Errorf("@hestia.register invalid result=%q (want empty, document, documents, page, blob, stream, raw, or unknown)", declared)
+	}
 	switch ann.Verb {
 	case VerbCreate, VerbRead, VerbUpdate, VerbDelete, VerbQuery, VerbStream, VerbCheck:
 	default:
@@ -355,11 +367,16 @@ func buildAnnotation(fset *token.FileSet, fd *ast.FuncDecl, service string, attr
 				return ann, err
 			}
 			ann.Output = ref
-			if isSlice {
+			switch {
+			case isSlice:
 				ann.Result = ResultDocuments
-			} else if isRawResult(ref) {
+			case isRawResult(ref):
 				ann.Result = ResultRaw
-			} else {
+			case isAbstractResult(ref, "Page"):
+				ann.Result = ResultPage
+			case isAbstractResult(ref, "Blob"):
+				ann.Result = ResultBlob
+			default:
 				ann.Result = ResultDocument
 			}
 		} else {
@@ -375,14 +392,59 @@ func buildAnnotation(fset *token.FileSet, fd *ast.FuncDecl, service string, attr
 		ann.OutputAttr = ref
 	}
 
+	ann.ResultKind = resultKindFor(ann, attrs)
 	return ann, nil
+}
+
+// resultKindFor derives the wire result kind metadata from the parsed
+// annotation. An explicit result="..." attribute always wins. Raw
+// (*abstract.Result) handlers with a stream intent are stream operations;
+// raw handlers with a declared output schema are document-shaped; everything
+// else stays opaque/unknown rather than guessing.
+func resultKindFor(ann Annotation, attrs map[string]string) ResultKind {
+	if declared := strings.TrimSpace(attrs["result"]); declared != "" {
+		k := ResultKind(declared)
+		if validResultKind(k) {
+			return k
+		}
+		// Invalid values are rejected by buildAnnotation validation before this
+		// call; keep a safe fallback.
+		return ResultUnknown
+	}
+	switch ann.Result {
+	case ResultDocument, ResultDocuments, ResultEmpty, ResultPage, ResultBlob, ResultStream:
+		return ann.Result
+	case ResultRaw:
+		if ann.Verb == VerbStream {
+			return ResultStream
+		}
+		if ann.OutputAttr.Name != "" {
+			return ResultDocument
+		}
+		return ResultRaw
+	default:
+		return ResultUnknown
+	}
+}
+
+func validResultKind(k ResultKind) bool {
+	switch k {
+	case ResultEmpty, ResultDocument, ResultDocuments, ResultPage, ResultBlob,
+		ResultStream, ResultRaw, ResultUnknown:
+		return true
+	}
+	return false
 }
 
 // isRawResult reports whether a type reference is *abstract.Result, which the
 // dispatch adapters can't wrap (it carries extra Result fields like
 // SessionToken) and must be returned as-is.
 func isRawResult(ref TypeRef) bool {
-	return ref.Name == "Result" && ref.ImportPath != "" && strings.HasSuffix(ref.ImportPath, "/abstract")
+	return isAbstractResult(ref, "Result")
+}
+
+func isAbstractResult(ref TypeRef, name string) bool {
+	return ref.Name == name && ref.ImportPath != "" && strings.HasSuffix(ref.ImportPath, "/abstract")
 }
 
 // attrTypeRef resolves an output="Type" declaration against the import map,

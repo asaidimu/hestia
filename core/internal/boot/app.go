@@ -15,7 +15,6 @@ import (
 	"github.com/asaidimu/hestia/core/abstract"
 	"github.com/asaidimu/hestia/core/interface/cli"
 	httpapi "github.com/asaidimu/hestia/core/interface/http"
-	"github.com/asaidimu/hestia/core/internal/migrations"
 	"github.com/asaidimu/hestia/core/runtime"
 	dispatch "github.com/asaidimu/hestia/core/runtime/dispatch"
 	"github.com/asaidimu/hestia/core/runtime/logsink"
@@ -137,10 +136,6 @@ func (a *Application) Boot(ctx context.Context, opts dispatch.SystemOptions) err
 	}
 	a.PersistenceManager = pm
 
-	if err := migrations.Apply(ctx, a.Persistence()); err != nil {
-		return fmt.Errorf("migrations: %w", err)
-	}
-
 	mod := system.New(a.Config, a.Dispatcher(), opts)
 	if err := a.RegisterModules(mod); err != nil {
 		return err
@@ -188,6 +183,14 @@ func (a *Application) RegisterModules(modules ...abstract.Module) error {
 		return fmt.Errorf("module dependency sort: %w", err)
 	}
 	a.Modules = append(a.Modules, sorted...)
+
+	// Phase 0: apply each module's migrations in dependency order, before any
+	// module's Setup can initialize a model against a collection.
+	for _, mod := range sorted {
+		if err := mod.Migrate(ctx, a.Persistence()); err != nil {
+			return fmt.Errorf("module %s migrate: %w", mod.Name(), err)
+		}
+	}
 
 	// Phase 1: every module registers its service providers into the shared
 	// runtime container. The container is seeded with base providers first, so
@@ -444,11 +447,6 @@ func (a *Application) Reset(cfg *runtime.Config, version string) {
 		return
 	}
 	a.PersistenceManager = pm
-
-	if err := migrations.Apply(context.Background(), a.PersistenceManager.Persistence()); err != nil {
-		a.Loggers.File.Error("Failed to apply migrations on reset", zap.Error(err))
-		return
-	}
 
 	mod := system.New(cfg, a.Dispatcher(), dispatch.SystemOptions{
 		Logger:            a.Loggers.File,

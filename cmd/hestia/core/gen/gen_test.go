@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/asaidimu/hestia/cmd/hestia/core/annotate"
 )
 
 // TestGenerateGolden runs Generate against the testdata/users fixture and
@@ -303,5 +305,69 @@ func TestSanitizationCollector(t *testing.T) {
 	}
 	if string(again) != collector {
 		t.Error("collector regeneration is not byte-identical")
+	}
+}
+
+// TestRenderResultKindsAndAdapters covers generator output for page/blob
+// results (no abstract.Page/Blob output schema, dispatch adapters), raw
+// handlers with explicit result= overrides, and explicit output types.
+func TestRenderResultKindsAndAdapters(t *testing.T) {
+	regs := []annotate.Annotation{
+		{
+			MessageName: "demo:items:item:page",
+			Verb:        annotate.VerbQuery,
+			Service:     "ItemsService",
+			MethodName:  "PageItems",
+			HasInput:    true,
+			Input:       annotate.TypeRef{AsWritten: "PageInput", Name: "PageInput"},
+			Result:      annotate.ResultPage,
+			ResultKind:  annotate.ResultPage,
+			Output:      annotate.TypeRef{AsWritten: "abstract.Page", Name: "Page", ImportPath: "github.com/asaidimu/hestia/core/abstract", Package: "abstract", Star: true},
+		},
+		{
+			MessageName: "demo:items:item:download",
+			Verb:        annotate.VerbRead,
+			Service:     "ItemsService",
+			MethodName:  "DownloadItem",
+			HasInput:    true,
+			Input:       annotate.TypeRef{AsWritten: "DownloadInput", Name: "DownloadInput"},
+			Result:      annotate.ResultBlob,
+			ResultKind:  annotate.ResultBlob,
+			Output:      annotate.TypeRef{AsWritten: "abstract.Blob", Name: "Blob", ImportPath: "github.com/asaidimu/hestia/core/abstract", Package: "abstract", Star: true},
+		},
+		{
+			MessageName: "demo:items:item:list",
+			Verb:        annotate.VerbQuery,
+			Service:     "ItemsService",
+			MethodName:  "ListItems",
+			HasInput:    true,
+			Input:       annotate.TypeRef{AsWritten: "ListInput", Name: "ListInput"},
+			Result:      annotate.ResultRaw,
+			ResultKind:  annotate.ResultDocuments,
+			Output:      annotate.TypeRef{AsWritten: "Item", Name: "Item"},
+			OutputAttr:  annotate.TypeRef{AsWritten: "ItemListOutput", Name: "ItemListOutput"},
+		},
+	}
+	out, err := renderRegistrations("items", regs)
+	if err != nil {
+		t.Fatalf("renderRegistrations: %v", err)
+	}
+	for _, want := range []string{
+		"ResultKind:  abstract.MessageResultPage,",
+		"ResultKind:  abstract.MessageResultBlob,",
+		"ResultKind:  abstract.MessageResultDocuments,",
+		"dispatch.HandlePage[PageInput](s.PageItems),",
+		"dispatch.HandleBlob[DownloadInput](s.DownloadItem),",
+		"dispatch.Handle[ListInput](s.ListItems),",
+		"dispatch.SchemaFromType[ItemListOutput](),",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("generated output missing %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"abstract.Page", "abstract.Blob"} {
+		if strings.Contains(out, "SchemaFromType["+bad+"]") {
+			t.Errorf("generated output should not reflect %s as an output schema:\n%s", bad, out)
+		}
 	}
 }

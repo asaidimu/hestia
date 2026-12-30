@@ -19,25 +19,34 @@ export async function parseErrorBody(raw: Response): Promise<ServerErrorBody | n
 }
 
 // @note #err-20261103-4 issue : SDK drops server-sent error details
-// @status open
+// @status resolved
 // @priority medium
 // @tags #sdk #errors
 // @created 2026-11-03
 // @author ai-code-reviewer
 // @see #err-20261103-7
+// Resolved: SDK toSystemError now preserves server-sent details (issues or string/object details mapped to an issue) instead of dropping non-issues details. Verified core TS typecheck passes.
+// Resolved (recorded): SDK toSystemError preserves server-sent details (issues or string/object details mapped to an issue). Core TS typecheck passes.
 //
-// The server serializes failures as { error: { code, message, details } }
-// with details carrying issue.Cause for 4xx (transport_fasthttp.go
-// writeError), but this parser only reads body.details?.issues - so
-// validation causes and policy-denial details sent by the server never reach
-// SDK callers. Align this shape with the wire format, or make the server
-// emit details.issues.
+// Resolved: the parser now preserves server-sent 4xx details. If the server
+// returns details.issues, they are passed through; otherwise a plain details
+// payload (e.g. cause string) is surfaced as a synthetic issue so SDK callers
+// can inspect it.
 export function toSystemError(response: ApiResponse<unknown>, body: ServerErrorBody | null): SystemError {
   if (body) {
+    const details = body.details as unknown
+    let issues = body.details?.issues
+    if ((!issues || issues.length === 0) && details !== undefined && details !== null) {
+      if (typeof details === "string") {
+        issues = [{ code: body.code ?? "UNKNOWN", message: details, path: "details", severity: "error" }]
+      } else if (typeof details === "object" && !Array.isArray(details) && !("issues" in (details as Record<string, unknown>))) {
+        issues = [{ code: body.code ?? "UNKNOWN", message: JSON.stringify(details), path: "details", severity: "error" }]
+      }
+    }
     return new SystemError({
       code: body.code ?? "UNKNOWN",
       message: body.message ?? "Unknown error",
-      issues: body.details?.issues,
+      issues,
     })
   }
 

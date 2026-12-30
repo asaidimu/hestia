@@ -6,7 +6,10 @@ import {
   HttpTransport,
   type Transport,
   type IdentityProvider,
+  type HestiaResponse,
+  type DispatchInput,
 } from "./core/client";
+import type { RouteName } from "./core/routes.gen";
 import { WailsTransport } from "./core/wails-transport";
 import type { HestiaCollection } from "./core/collection";
 import type { HestiaDataView } from "./core/data-view";
@@ -27,13 +30,13 @@ import { HestiaUpdates } from "./system/updates/store";
 import { HestiaWorkflowStore } from "./system/workflows/store";
 import { HestiaOperations } from "./system/operations/store";
 
-export interface HestiaConfig {
+export interface HestiaConfig<R extends string = RouteName> {
   baseUrl: string;
   apiPrefix?: string;
   apiKey?: string;
   persistence?: SimplePersistence<AuthState>;
   uploadPersistence?: UploadPersistence;
-  transport?: Transport;
+  transport?: Transport<R>;
   /**
    * Native-dialog blob transfer, implemented by the host (e.g. Wails in local
    * mode). When omitted it is taken from a WailsTransport's config.
@@ -89,9 +92,58 @@ interface AuthState {
  * transport.close() (which aborts tracked SSE streams) and disposes the
  * store/persistence. Idempotent; MockHestia.destroy() uses it too.
  */
-export class HestiaClient {
+
+// @note #rt8e2m todo : Make route table extensible for downstream modules
+// @see #pfdc4p
+// @status resolved
+// Resolved: all three pieces landed: HttpTransport extraRoutes with fail-fast built-in collision checks; core/runtime/route owns BuildTable/RenderTypeScript/RenderJSON and cmd/gen-routes is a thin wrapper; hestia generate routes boots internal/autogen/modules.go against in-memory SQLite and supports --out/--const/--format/--command/--only-custom/--exclude-prefix. go generate still produces the same routes.gen.ts.
+//
+// Split into three small changes so core and downstream implementations share
+// one HttpTransport and one route-derivation path:
+//
+// 1. Client: accept extra routes in HttpTransport
+//    File: client/packages/core/core/client.ts
+//    - Define `export type RouteTable<R extends string = string> = Readonly<Record<R, RouteDoc>>`.
+//    - Add optional 5th constructor param `extraRoutes?: RouteTable<Exclude<R, never>>`
+//      on `HttpTransport<R extends string = RouteName>` (keeps positional API intact).
+//    - Store `private readonly routeTable = extraRoutes ? { ...ROUTE_TABLE, ...extraRoutes } : ROUTE_TABLE`.
+//    - Replace direct `ROUTE_TABLE[name as keyof typeof ROUTE_TABLE]` lookups in
+//      `dispatch()` and `routeUrl()` with `this.routeTable[name]`.
+//    - Decide collision behavior when `extraRoutes` shadows a built-in key
+//      (prefer failing fast or warning on `system:*` collisions).
+//    - Update any tests/mocks referencing `ROUTE_TABLE` (e.g. routes tests / mock package).
+//
+// 2. Codegen: extract reusable route-table builder from cmd/gen-routes
+//    Files: core/runtime/route/ (or cmd/hestia/core/gen/), cmd/gen-routes/main.go
+//    - Extract registration -> `RouteDoc` conversion and TS/JSON rendering from
+//      `cmd/gen-routes/main.go` into a shared Go helper accepting
+//      `[]abstract.MessageRegistration` (or `*hestia.Application`).
+//    - Keep skipping `r.Internal` and reuse `route.DeriveRoute` / `route.IntentToHTTPMethod`.
+//    - Support emitting only extension routes (e.g. exclude `system:*` or core keys)
+//      to avoid version skew with hestia's generated `ROUTE_TABLE`.
+//    - Slim `cmd/gen-routes/main.go` down to a thin wrapper calling this helper.
+//
+// 3. CLI: wire `hestia generate routes` into cmd/hestia
+//    Files: cmd/hestia/core/generate.go, cmd/hestia/core/sync.go
+//    - Add `hestia generate routes` subcommand (with `--out`, `--const`, and
+//      optional `--exclude-prefix` / `--only-custom` / `--format ts|json` flags).
+//    - Since `hestia` cannot reflect arbitrary downstream Go packages directly,
+//      run or scaffold a minimal `go run` bootstrap that loads the project's
+//      `internal/autogen/modules.go` against an in-memory SQLite store and
+//      feeds `app.Registrations()` into the shared helper.
+//    - Optionally invoke `routes` generation from `hestia sync` after module
+//      registry generation.
+//
+// Done when:
+// - A downstream app generates its own `APP_ROUTES` with `hestia generate routes`.
+// - `new HttpTransport<typeof ROUTE_TABLE | typeof APP_ROUTES>(..., APP_ROUTES)`
+//   dispatches and resolves URLs for both core and extension routes without a
+//   custom Transport implementation.
+// - `go generate ./...` / `make generate` produces the same `routes.gen.ts`.
+
+export class HestiaClient<R extends string = RouteName> {
   readonly store: ReactiveDataStore<AuthState>;
-  readonly client: Transport;
+  readonly client: Transport<R>;
   readonly auth: HestiaAuth;
   readonly users: HestiaUsers;
   readonly keys: HestiaKeyStore;
@@ -116,7 +168,7 @@ export class HestiaClient {
   private unsubscribeIdentity?: () => void;
   private closing?: Promise<void>;
 
-  constructor(config: HestiaConfig) {
+  constructor(config: HestiaConfig<R>) {
     this.store = new ReactiveDataStore<AuthState>(
       { identity: null },
       config.persistence,
@@ -148,44 +200,45 @@ export class HestiaClient {
     } else {
       this.client =
         config.transport ??
-        new HttpTransport(
+        (new HttpTransport(
           config.baseUrl,
           apiPrefix,
           onUnauthorized,
           apiKeyHeaders,
-        );
+        ) as Transport<R>);
     }
 
-    this.auth = new HestiaAuth(this.client, tokenProvider);
-    this.users = new HestiaUsers(this.client);
-    this.keys = new HestiaKeyStore(this.client);
-    this.policies = new HestiaPolicies(this.client);
-    this.rules = new HestiaRules(this.client);
+    const transport = this.client as Transport;
+    this.auth = new HestiaAuth(transport, tokenProvider);
+    this.users = new HestiaUsers(transport);
+    this.keys = new HestiaKeyStore(transport);
+    this.policies = new HestiaPolicies(transport);
+    this.rules = new HestiaRules(transport);
     this.auditLogs = new HestiaAuditLogs(
-      this.client,
+      transport,
       config.baseUrl,
       apiPrefix,
     );
-    this.appLogs = new HestiaAppLogs(this.client, config.baseUrl, apiPrefix);
-    this.collections = new HestiaCollections(this.client);
+    this.appLogs = new HestiaAppLogs(transport, config.baseUrl, apiPrefix);
+    this.collections = new HestiaCollections(transport);
     const localBlobs =
       config.localBlobs ??
       (config.transport instanceof WailsTransport
         ? config.transport.localBlobs
         : undefined);
     this.blobs = new HestiaBlobClient(
-      this.client,
+      transport,
       apiPrefix,
       config.uploadPersistence,
       localBlobs,
     );
-    this.core = new HestiaCore(this.client);
-    this.notifications = new HestiaNotificationStore(this.client);
-    this.schedules = new HestiaScheduleStore(this.client);
-    this.settings = new HestiaSettingStore(this.client);
-    this.updates = new HestiaUpdates(this.client);
-    this.workflows = new HestiaWorkflowStore(this.client);
-    this.operations = new HestiaOperations(this.client);
+    this.core = new HestiaCore(transport);
+    this.notifications = new HestiaNotificationStore(transport);
+    this.schedules = new HestiaScheduleStore(transport);
+    this.settings = new HestiaSettingStore(transport);
+    this.updates = new HestiaUpdates(transport);
+    this.workflows = new HestiaWorkflowStore(transport);
+    this.operations = new HestiaOperations(transport);
 
     // The identity is the single source of truth for the heartbeat and for
     // cross-tab signalling. Watching it (rather than the 401 handler) means a
@@ -319,7 +372,7 @@ export class HestiaClient {
       return (await this.auth.session()) !== null;
     }
     try {
-      await this.client.dispatch("system:core:heartbeat", {
+      await this.client.dispatch("system:core:heartbeat" as R, {
         notifyAuthStateChange: false,
       });
       return true;
@@ -376,10 +429,18 @@ export class HestiaClient {
 
   async #heartbeat(): Promise<void> {
     try {
-      await this.client.dispatch("system:core:heartbeat");
+      await this.client.dispatch("system:core:heartbeat" as R);
     } catch {
       // dispatch already handled onAuthStateChanged
     }
+  }
+
+  /**
+   * Dispatch a message directly through the configured transport, including
+   * extension routes registered on a custom transport.
+   */
+  dispatch<T>(name: R, input?: DispatchInput): Promise<HestiaResponse<T>> {
+    return this.client.dispatch<T>(name, input);
   }
 
   collection<T extends Record<string, any>>(name: string): HestiaCollection<T> {

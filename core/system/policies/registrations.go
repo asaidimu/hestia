@@ -24,6 +24,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:binding:get",
 			Description: "Get binding info",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.PolicyBindingGetInput]("input"),
@@ -36,6 +37,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:binding:list",
 			Description: "List all bindings",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.PolicyBindingListInput]("input"),
@@ -47,6 +49,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:rule:validate",
 			Description: "Validate a CEL rule expression",
 			Intent:      abstract.Check,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.PolicyValidateInput]("input"),
@@ -58,6 +61,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:rule:list",
 			Description: "List all rules",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.PolicyRuleListInput]("input"),
@@ -69,6 +73,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:rule:get",
 			Description: "Get a policy rule",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.PolicyRuleGetInput]("input"),
@@ -81,6 +86,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:rule:create",
 			Description: "Create a policy rule",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.PolicyRuleCreateInput]("input"),
@@ -93,6 +99,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:rule:update",
 			Description: "Update a policy rule",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.PolicyRuleUpdateInput]("input"),
@@ -105,6 +112,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:rule:delete",
 			Description: "Delete a policy rule",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.PolicyRuleDeleteInput]("input"),
@@ -117,6 +125,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:reload",
 			Description: "Reload policies from database",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.PolicyReloadInput]("input"),
@@ -128,6 +137,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:policy:create",
 			Description: "Create a policy binding",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.PolicyCreateInput]("input"),
@@ -140,6 +150,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:policy:update",
 			Description: "Update a policy — set rule, enabled, or both",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.PolicyUpdateInput]("input"),
@@ -152,6 +163,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:policies:policy:list",
 			Description: "List all policy bindings",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.PolicyListInput]("input"),

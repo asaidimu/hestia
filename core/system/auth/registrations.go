@@ -25,6 +25,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:auth:session:create",
 			Description:   "Authenticate and receive a session token",
 			Intent:        abstract.Create,
+			ResultKind:    abstract.MessageResultDocument,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Input: abstract.Input{
@@ -37,6 +38,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:auth:session:get",
 			Description:   "Get the current session's user and expiry",
 			Intent:        abstract.Read,
+			ResultKind:    abstract.MessageResultDocument,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Output:        dispatch.SchemaFromType[model.SessionOutput](),
@@ -56,6 +58,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:auth:session:delete",
 			Description:   "Logout",
 			Intent:        abstract.Delete,
+			ResultKind:    abstract.MessageResultEmpty,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Input: abstract.Input{
@@ -67,6 +70,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:auth:session:list",
 			Description:   "List the current user's active sessions",
 			Intent:        abstract.Read,
+			ResultKind:    abstract.MessageResultDocument,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Output:        dispatch.SchemaFromType[model.SessionListDocumentView](),
@@ -86,6 +90,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:auth:session:revoke",
 			Description:   "Revoke a specific session by ID",
 			Intent:        abstract.Delete,
+			ResultKind:    abstract.MessageResultEmpty,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Input: abstract.Input{
@@ -97,6 +102,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:auth:session:revoke_others",
 			Description:   "Revoke all sessions except the current one",
 			Intent:        abstract.Delete,
+			ResultKind:    abstract.MessageResultEmpty,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -110,6 +116,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:auth:password:reset",
 			Description: "Request password reset email",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.PasswordResetInput]("input"),
@@ -121,6 +128,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:auth:password:confirm",
 			Description: "Confirm password reset with token",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.PasswordConfirmInput]("input"),
@@ -132,6 +140,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:auth:session:validate",
 			Description: "Validate a session token",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Internal:    true,
 			Output:      dispatch.SchemaFromType[model.ClaimsOutput](),
@@ -151,6 +160,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:auth:apikey:validate",
 			Description: "Validate an API key",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Internal:    true,
 			Output:      dispatch.SchemaFromType[model.ClaimsOutput](),
@@ -170,6 +180,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:auth:bootstrap:password:set",
 			Description:   "Set bootstrap admin password",
 			Intent:        abstract.Update,
+			ResultKind:    abstract.MessageResultEmpty,
 			Enabled:       true,
 			BootstrapSafe: true,
 			Input: abstract.Input{
@@ -182,6 +193,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:auth:token:elevate",
 			Description: "Issue an ephemeral API key for privilege elevation",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.ElevateInput]("input"),
@@ -193,6 +205,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:auth:token:blocklist:prune",
 			Description: "Prune expired token blocklist entries",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Internal:    true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {

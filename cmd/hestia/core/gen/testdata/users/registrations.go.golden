@@ -25,6 +25,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:users:user:create",
 			Description: "Create a new user",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[CreateUserInput]("input"),
@@ -33,9 +34,10 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Handler: dispatch.HandleDocument[CreateUserInput, *User](s.CreateUser),
 		},
 		{
-			Name:    "system:users:user:delete",
-			Intent:  abstract.Delete,
-			Enabled: true,
+			Name:       "system:users:user:delete",
+			Intent:     abstract.Delete,
+			ResultKind: abstract.MessageResultEmpty,
+			Enabled:    true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[DeleteUserInput]("input"),
 				ResourceIDField: "user_id",
@@ -43,9 +45,10 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Handler: dispatch.HandleEmpty[DeleteUserInput](s.DeleteUser),
 		},
 		{
-			Name:    "system:users:user:check",
-			Intent:  abstract.Check,
-			Enabled: true,
+			Name:       "system:users:user:check",
+			Intent:     abstract.Check,
+			ResultKind: abstract.MessageResultEmpty,
+			Enabled:    true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
 				if err := s.CheckUser(ctx, msg); err != nil {
 					return nil, err
@@ -54,9 +57,10 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			},
 		},
 		{
-			Name:    "system:collections:user:query",
-			Intent:  abstract.Query,
-			Enabled: true,
+			Name:       "system:collections:user:query",
+			Intent:     abstract.Query,
+			ResultKind: abstract.MessageResultDocuments,
+			Enabled:    true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[ListUsersInput]("input"),
 			},
@@ -67,6 +71,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:          "system:users:callback:ack",
 			Description:   "Acknowledge a callback without waiting",
 			Intent:        abstract.Create,
+			ResultKind:    abstract.MessageResultEmpty,
 			Enabled:       true,
 			FireAndForget: true,
 			Input: abstract.Input{
@@ -78,6 +83,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:users:user:import",
 			Description: "Bulk-import users from an NDJSON stream",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultRaw,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:    dispatch.SchemaFromTypeWithTag[ImportUserInput]("input"),

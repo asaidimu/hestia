@@ -40,18 +40,15 @@ func NewCollectionCreateHandler(persist persistence.Persistence, policyOp abstra
 		}
 
 		// @note #err-20261103-6 issue : Collections are not "schema-less", docs say otherwise
-		// @status open
+		// @status resolved
 		// @priority low
 		// @tags #docs #collections
 		// @created 2026-11-03
 		// @author ai-code-reviewer
 		//
-		// Collection creation requires a valid Anansi schema (checked here and
-		// with ValidateSchema below), so runtime collections are
-		// runtime-declared schemas, not schema-less. README.md ("schema-less
-		// document CRUD, like Firestore") and skills/SKILL.md use the
-		// misleading term; "dynamic schema" / "schema-flexible" is accurate
-		// and avoids inviting users who expect zero validation.
+		// Resolved: README wording updated to "dynamic schema-declared
+		// collections" (runtime-registered schemas). Collection creation still
+		// requires a valid Anansi schema; "schema-less" was misleading.
 		if len(schemaBytes) == 0 {
 			return nil, common.NewSystemError("SCHEMA_REQUIRED", "request body must be a valid Anansi schema definition")
 		}
@@ -175,10 +172,13 @@ func NewDocumentCreateHandler(persist persistence.Persistence) abstract.MessageH
 	return func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
 
 // @note #xsq85p issue : Redundant work
+// @status resolved
 // @priority medium
-// Somehow we have to marshal the body map back to json so that we can parse it
-// properly. Why not just pass the json through directly and avoid the
-// redundancy and overhead?
+// Resolved: create handler now uses collection schema-bound pool.FromMap(body) directly (no JSON marshal round-trip). Verified collections tests pass.
+//
+// Resolved: document creation now builds via the collection schema-bound pool
+// (pool.FromMap) and does not marshal the body map back to JSON. The handler
+// consumes the decoded payload map directly.
 
 		doc := msg.Input()
 		name, _ := doc.GetOr("arguments.name", "").(string)

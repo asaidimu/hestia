@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/asaidimu/go-anansi/v8/core/persistence/base"
+
 	"github.com/asaidimu/hestia/core/abstract"
 	"github.com/asaidimu/hestia/core/runtime"
 )
@@ -21,6 +23,8 @@ type fakeModule struct {
 }
 
 func (m *fakeModule) Name() string { return m.name }
+
+func (m *fakeModule) Migrate(context.Context, base.Persistence) error { return nil }
 
 func (m *fakeModule) Setup(context.Context, abstract.Container) error { return nil }
 
@@ -161,6 +165,65 @@ func TestCloseAfterShutdownStopsOnce(t *testing.T) {
 
 	if m.stops.Load() != 1 {
 		t.Fatalf("Shutdown followed by Close should stop the module once, got %d", m.stops.Load())
+	}
+}
+
+type recordingModule struct {
+	fakeModule
+	events     *[]string
+	migrateErr error
+}
+
+func (m *recordingModule) Migrate(context.Context, base.Persistence) error {
+	*m.events = append(*m.events, "migrate:"+m.name)
+	return m.migrateErr
+}
+
+func (m *recordingModule) Setup(context.Context, abstract.Container) error {
+	*m.events = append(*m.events, "setup:"+m.name)
+	return nil
+}
+
+func TestRegisterModulesMigratesAllBeforeSetup(t *testing.T) {
+	app := newLifecycleApp(t)
+	app.Disp = runtime.NewLocalDispatcherWithLogger(app.Loggers.File)
+	defer app.Close()
+
+	var events []string
+	a := &recordingModule{fakeModule: fakeModule{name: "a"}, events: &events}
+	b := &recordingModule{fakeModule: fakeModule{name: "b", deps: []string{"a"}}, events: &events}
+
+	if err := app.RegisterModules(b, a); err != nil {
+		t.Fatalf("RegisterModules: %v", err)
+	}
+	want := []string{"migrate:a", "migrate:b", "setup:a", "setup:b"}
+	if strings.Join(events, ",") != strings.Join(want, ",") {
+		t.Fatalf("events = %v, want %v", events, want)
+	}
+}
+
+func TestRegisterModulesNamesMigratingModule(t *testing.T) {
+	app := newLifecycleApp(t)
+	app.Disp = runtime.NewLocalDispatcherWithLogger(app.Loggers.File)
+	defer app.Close()
+
+	var events []string
+	bad := &recordingModule{
+		fakeModule: fakeModule{name: "bad"},
+		events:     &events,
+		migrateErr: context.DeadlineExceeded,
+	}
+	err := app.RegisterModules(bad)
+	if err == nil {
+		t.Fatal("expected migrate failure")
+	}
+	if !strings.Contains(err.Error(), "bad") || !strings.Contains(err.Error(), "migrate") {
+		t.Fatalf("error should name the failing module and phase: %v", err)
+	}
+	for _, e := range events {
+		if strings.HasPrefix(e, "setup:") {
+			t.Fatalf("Setup ran after a migration failure: %v", events)
+		}
 	}
 }
 

@@ -12,7 +12,7 @@ var UseCmd = &cobra.Command{
 	Use:   "use <command> <module...>",
 	Short: "Add feature modules to a command's uses list",
 	Long: `Declares that a command loads the given feature modules.
-Updates hestia.json and regenerates the command's <name>_modules.go.`,
+Updates hestia.json and regenerates internal/autogen/modules.go.`,
 	Args: cobra.MinimumNArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		p, err := newProject(".", false)
@@ -56,8 +56,8 @@ Updates hestia.json and regenerates the command's <name>_modules.go.`,
 			return err
 		}
 
-		if err := p.regenCommandModules(); err != nil {
-			return fmt.Errorf("regenerate command modules: %w", err)
+		if err := p.genModuleRegistry(); err != nil {
+			return fmt.Errorf("generate module registry: %w", err)
 		}
 		fmt.Printf("Command %q now uses %v\n", cmdName, cc.Uses)
 		return nil
@@ -96,8 +96,8 @@ var UnuseCmd = &cobra.Command{
 			return err
 		}
 
-		if err := p.regenCommandModules(); err != nil {
-			return fmt.Errorf("regenerate command modules: %w", err)
+		if err := p.genModuleRegistry(); err != nil {
+			return fmt.Errorf("generate module registry: %w", err)
 		}
 		fmt.Printf("Command %q now uses %v\n", cmdName, cc.Uses)
 		return nil

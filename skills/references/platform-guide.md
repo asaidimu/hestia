@@ -122,9 +122,11 @@ showstopper for your use case, that's your decision. Then dive into sections.
   No aggregates, text search, or SQL passthrough exposed at the feature layer.
 - **Unique constraints:** field-level `unique: true` only; no composite
   constraints.
-- **Migrations:** anansi `migrate generate` (forward-only), applied at boot by
-  `migrations.Apply`. No downgrade/rollback path. Codegen regenerates all
-  feature schemas (`anansi.json` glob).
+- **Migrations:** module-scoped projects generate forward-only migrations into
+  each module's `migrations/` directory (`hestia migrate` / `hestia sync`), and
+  boot runs each selected module's `Module.Migrate` before any `Setup`. Legacy
+  projects keep the project-wide anansi layout. No downgrade/rollback path.
+  Codegen regenerates all service model schemas.
 - **Blobs:** on-disk object store with bbolt index (`asaidimu/blobs`), resumable
   uploads via a staging manager with a reaper that discards sessions idle >6h
   (`core/system/blobs/store/service.go`). Filesystem-backed, not S3.
@@ -172,7 +174,7 @@ showstopper for your use case, that's your decision. Then dive into sections.
   endpoint is wired for it.
 - **Observability:** zap structured logs + lumberjack rotation; request/trace
   ID correlation. **No metrics / OpenTelemetry / tracing export.**
-- **Migrations in CI:** not supported — migrations apply at boot only.
+- **Migrations in CI:** `hestia sync --check` / `hestia migrate --check` detects stale migrations; migration files still apply at boot.
 - **Config surface:** `SessionSecret` is the only required field; everything
   else has sane defaults (see the config table in SKILL.md §3).
 

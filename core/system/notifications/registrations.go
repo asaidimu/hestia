@@ -26,6 +26,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:notifications:notification:create",
 			Description: "Create an in-app notification for a user",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NotificationCreate]("input"),
@@ -37,6 +38,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:notifications:notification:list",
 			Description: "List notifications for the current user",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocuments,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NotificationListInput]("input"),
@@ -48,6 +50,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:notifications:notification:send",
 			Description: "Route a notification to addressable sink destinations",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Internal:    true,
 			Input: abstract.Input{
@@ -60,6 +63,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:notifications:notification:read",
 			Description: "Mark a notification as read",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.NotificationReadInput]("input"),
@@ -72,6 +76,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:notifications:read:all",
 			Description: "Mark all notifications as read",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NotificationMarkAllReadInput]("input"),
@@ -83,6 +88,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:notifications:unread:count",
 			Description: "Count unread notifications",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NotificationUnreadCountInput]("input"),
@@ -94,6 +100,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:notifications:notification:stream",
 			Description: "Stream new notifications for the current user",
 			Intent:      abstract.Stream,
+			ResultKind:  abstract.MessageResultStream,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.NotificationStreamInput]("input"),
@@ -104,6 +111,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:notifications:notification:cleanup",
 			Description: "Delete expired notifications",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Internal:    true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {

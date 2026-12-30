@@ -37,20 +37,20 @@ var SyncCmd = &cobra.Command{
 	Short: "Bring migrations, models, service registrations and the module registry up to date",
 	Long: `Runs, in order, everything that follows from a change to a schema:
 
-  1. migrations           hestia migrate generate
+  1. migrations           hestia migrate (all modules)
   2. models               hestia codegen golang
   3. service wiring       hestia service generate --all
   4. module registry      hestia generate modules
 
 Models come before service wiring because the generated registrations
-refer to the model types. Settings come from hestia.json, with anything
-set in an anansi.json applied on top.
+refer to the model types. Settings come from hestia.json, with generator
+options in an anansi.json applied on top.
 
-With --check nothing is written and the command fails when the migrations
-are out of date, so CI can gate on it. Only the migrations are checked:
-anansi has no check mode for code generation yet. With --dry-run the
-migration and model steps report what they would do and the later steps
-are skipped.`,
+With --check nothing is written and the command fails when any module's
+migrations are out of date, so CI can gate on it. Only the migrations are
+checked: anansi has no check mode for code generation yet. With --dry-run
+the migration and model steps report what they would do and the later
+steps are skipped.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if syncCheck && syncDryRun {
@@ -70,9 +70,13 @@ are skipped.`,
 		}
 
 		step("migrations")
-		err = cli.GenerateMigrations(cfg, syncCheck, syncDryRun)
-		hasSchemas := !errors.Is(err, cli.ErrNoSchemas)
-		if err != nil && hasSchemas {
+		var hasSchemas bool
+		if p.Cfg.moduleScoped() {
+			hasSchemas, err = p.migrateAllModules(syncCheck, syncDryRun)
+		} else {
+			hasSchemas, err = runGlobalMigrations(cfg, syncCheck, syncDryRun)
+		}
+		if err != nil {
 			return fmt.Errorf("sync: migrations: %w", err)
 		}
 		if !hasSchemas {
@@ -89,7 +93,14 @@ are skipped.`,
 		if hasSchemas {
 			step("models")
 			if err := cli.GenerateGo(cfg, syncDryRun); err != nil {
-				return fmt.Errorf("sync: models: %w", err)
+				if !errors.Is(err, cli.ErrNoSchemas) {
+					return fmt.Errorf("sync: models: %w", err)
+				}
+			}
+			if !syncDryRun {
+				if err := p.renameGeneratedModels(); err != nil {
+					return fmt.Errorf("sync: models: %w", err)
+				}
 			}
 		}
 		if syncDryRun {

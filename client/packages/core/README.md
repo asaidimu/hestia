@@ -14,6 +14,7 @@ TypeScript client SDK for the [Hestia](https://github.com/asaidimu/hestia) platf
 - **Blobs** — upload, download, list, and manage blob storage namespaces
 - **Capabilities** — query available capabilities
 - **Reactive Paging** — observable paginated data with resize/navigate/subscribe
+- **Offline-first sync** — local outbox + watermark pull backed by `@asaidimu/utils-database`
 
 ## Installation
 
@@ -128,6 +129,46 @@ const created = await docs.create(document)
 const updated = await docs.update(id, partial)
 await docs.delete(id)
 ```
+
+### Offline-first sync
+
+A granular, Anansi-compatible local store (`DatabaseSyncLocalStore`) keeps
+documents, the pending outbox, pull cursors, and tombstones as separate records
+in `@asaidimu/utils-database` collections. `SyncEngine` writes locally first,
+pushes the outbox, then pulls by `_metadata_.updated` / `_id_` watermark.
+
+```ts
+import {
+  DatabaseConnection,
+  createIndexedDbStore,
+} from "@asaidimu/utils-database"
+import {
+  DatabaseSyncLocalStore,
+  HestiaCollectionRemote,
+  SyncEngine,
+} from "@asaidimu/hestia"
+
+const db = await DatabaseConnection(
+  { database: "hestia-sync" },
+  (config) => createIndexedDbStore(config),
+)
+const local = await DatabaseSyncLocalStore.open(db)
+const sync = new SyncEngine(local, new HestiaCollectionRemote(api.client), {
+  conflictStrategy: "server-wins",
+})
+sync.track("my_collection")
+
+await sync.pull() // hydrate from the server
+await sync.create("my_collection", { title: "works offline" })
+await sync.syncOnce() // push outbox, then pull again
+
+const docs = await local.listLocal("my_collection")
+```
+
+Server-assigned IDs are reconciled after create pushes. Hestia's generic
+update/delete routes do not enforce `expectedVersion`, so the engine does a
+best-effort read-compare when a base version is known; remote deletes are not
+propagated by the watermark pull.
 
 ### Reactive Paging
 

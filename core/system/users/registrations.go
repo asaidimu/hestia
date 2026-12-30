@@ -24,6 +24,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:users:user:create",
 			Description: "Create a new user",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.UserRegisterInput]("input"),
@@ -35,6 +36,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:users:user:get",
 			Description: "Get user by ID",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.UserGetInput]("input"),
@@ -47,6 +49,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:users:user:update",
 			Description: "Update user profile",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.UserUpdateInput]("input"),
@@ -59,6 +62,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:users:password:change",
 			Description: "Change account password",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.UserChangePasswordInput]("input"),
@@ -70,6 +74,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:users:user:delete",
 			Description: "Delete user account",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.UserDeleteInput]("input"),

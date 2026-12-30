@@ -61,8 +61,8 @@ var addCmdCmd = &cobra.Command{
 		}
 		fmt.Printf("Added command %q at %s\n", name, cmdDir)
 
-		if err := writeCommandStub(p.Root, p.Cfg, name); err != nil {
-			return fmt.Errorf("write command stub: %w", err)
+		if err := p.genModuleRegistry(); err != nil {
+			return fmt.Errorf("generate module registry: %w", err)
 		}
 		return nil
 	},

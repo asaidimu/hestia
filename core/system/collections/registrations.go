@@ -27,6 +27,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:collection:list",
 			Description: "List collections",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Output:      dispatch.SchemaFromType[model.CollectionListOutput](),
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -37,6 +38,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:collection:get",
 			Description: "Get collection",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.CollectionGetInput]("input"),
@@ -49,6 +51,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:collection:create",
 			Description: "Create collection via API",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.CollectionCreateInput]("input"),
@@ -60,6 +63,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:collection:delete",
 			Description: "Delete collection via API",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.CollectionDeleteInput]("input"),
@@ -71,6 +75,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:document:query",
 			Description: "Query collection documents",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.CollectionDocQueryInput]("input"),
@@ -82,6 +87,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:document:create",
 			Description: "Create document in collection",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.CollectionDocCreateInput]("input"),
@@ -93,6 +99,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:document:get",
 			Description: "Get document from collection",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.CollectionDocGetInput]("input"),
@@ -105,6 +112,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:document:update",
 			Description: "Update document in collection",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.CollectionDocUpdateInput]("input"),
@@ -117,6 +125,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:document:delete",
 			Description: "Delete document from collection",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultEmpty,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.CollectionDocDeleteInput]("input"),
@@ -128,6 +137,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:document:update_many",
 			Description: "Update documents by filter",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.CollectionDocUpdateManyInput]("input"),
@@ -139,6 +149,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:_user:read",
 			Description: "Query users collection",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Internal:    true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -149,6 +160,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:_api_key:read",
 			Description: "Query API keys collection",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Internal:    true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -159,6 +171,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:_operation_policy:read",
 			Description: "Query policy operations",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Internal:    true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -169,6 +182,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:_iam_rule:read",
 			Description: "Query policy rules",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Internal:    true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -179,6 +193,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:_access_log:read",
 			Description: "Query access logs",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Internal:    true,
 			Handler: func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
@@ -189,6 +204,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:user:query",
 			Description: "Query users collection",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[usersmodel.UserQueryInput]("input"),
@@ -200,6 +216,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:audit_log:query",
 			Description: "Query audit logs",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[auditmodel.LogQueryInput]("input"),
@@ -211,6 +228,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:audit:log:export",
 			Description: "Export audit logs",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[auditmodel.LogQueryInput]("input"),
@@ -222,6 +240,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:operation_policy:query",
 			Description: "Query operation policies",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultPage,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.CollectionPolicyQueryInput]("input"),
@@ -233,6 +252,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:view:create",
 			Description: "Create view backed by a stored query",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.CollectionViewCreateInput]("input"),
@@ -244,6 +264,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:collections:view:refresh",
 			Description: "Refresh materialized view snapshot",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[model.CollectionViewRefreshInput]("input"),

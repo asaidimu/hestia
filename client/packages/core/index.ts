@@ -1,9 +1,12 @@
 // Core
 export * from "./core/client"
+export { ROUTE_TABLE } from "./core/routes.gen"
+export type { RouteName } from "./core/routes.gen"
 export * from "./core/async-stream"
 export { WailsTransport } from "./core/wails-transport"
 export { HestiaCollection } from "./core/collection"
 export { HestiaDataView } from "./core/data-view"
+export * from "./sync"
 export type { DataViewDefinition } from "./core/data-view"
 export { proxiedDocument, proxiedPage } from "./core/document"
 export type { DocumentMethods, ProxiedDocument } from "./core/document"

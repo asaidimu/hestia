@@ -259,20 +259,28 @@ func (t *HTTPTransport) serveHTTP(ctx *fasthttp.RequestCtx) {
                                 )
                         }
                         // @note #err-20261103-5 issue : Panic response body omits the request ID
-                        // @status open
+                        // @status resolved
                         // @priority low
                         // @tags #errors #observability
                         // @created 2026-11-03
                         // @author ai-code-reviewer
                         // @see #err-20261103-7
                         //
-                        // This canned body has no metadata.request, so panic responses
-                        // break the request-ID correlation every other error path
-                        // maintains (the X-Request-ID response header from
-                        // correlationID is still set).
+                        // Resolved: panic responses now include metadata.request so they
+                        // preserve the same request-ID correlation as other error paths.
+                        requestID := string(ctx.Request.Header.Peek("X-Request-ID"))
                         ctx.SetStatusCode(fasthttp.StatusInternalServerError)
                         ctx.Response.Header.Set("Content-Type", "application/json")
-                        _, _ = ctx.Write([]byte(`{"error":{"code":"INTERNAL_ERROR","message":"internal server error"}}`))
+                        _ = json.NewEncoder(ctx).Encode(map[string]any{
+                                "error": responseErrorBody{
+                                        Code:    "INTERNAL_ERROR",
+                                        Message: "internal server error",
+                                },
+                                "metadata": map[string]any{
+                                        "timestamp": time.Now().Format(time.RFC3339),
+                                        "request":   requestID,
+                                },
+                        })
                 }
         }()
 
@@ -618,7 +626,6 @@ func buildResponseMeta(resp abstract.Response, ctx *fasthttp.RequestCtx) map[str
 // @author ai-code-reviewer
 // @see #err-20261103-1
 // @see #err-20261103-2
-// @see #err-20261103-3
 // @see #err-20261103-4
 // @see #err-20261103-5
 // @priority low
@@ -680,6 +687,25 @@ func (t *HTTPTransport) writeError(ctx *fasthttp.RequestCtx, err error, resp abs
                 status = fasthttp.StatusServiceUnavailable
         case errors.As(err, &sysErr):
                 status = systemErrorToStatus(sysErr)
+                // @note #err-20261103-2 issue : A 5xx SystemError's cause may be logged nowhere
+                // @status resolved
+                // @priority medium
+                // @tags #errors #observability
+                // @created 2026-11-03
+                // @author ai-code-reviewer
+                // @see #err-20261103-1
+                //
+                // Resolved: when a SystemError maps to a 5xx, log its full error
+                // (including WithCause chain) at error level so the root cause is
+                // present in transport logs even though details are stripped from
+                // the client response (S-16).
+                if status >= fasthttp.StatusInternalServerError && t.logger != nil {
+                        t.logger.Error("internal system error",
+                                zap.String("code", sysErr.ToIssue().Code),
+                                zap.Error(sysErr),
+                                zap.String("request_id", string(ctx.Request.Header.Peek("X-Request-ID"))),
+                        )
+                }
         default:
                 // S-16: raw internal error strings (SQL errors, filesystem paths)
                 // must not reach clients. Log the cause server-side, return an
@@ -731,20 +757,8 @@ func (t *HTTPTransport) writeError(ctx *fasthttp.RequestCtx, err error, resp abs
                 "metadata": meta,
         })
 
-        // @note #err-20261103-2 issue : A 5xx SystemError's cause may be logged nowhere
-        // @status open
-        // @priority medium
-        // @tags #errors #observability
-        // @created 2026-11-03
-        // @author ai-code-reviewer
-        // @see #err-20261103-1
-        //
-        // The errors.As branch strips details for status >= 500 (S-16, correct),
-        // but this Warn records only issue.Message - the Error-level "internal
-        // error" log fires only in the default branch. A SystemError carrying a
-        // WithCause chain whose code maps to 5xx therefore has its root cause in
-        // neither the response nor the transport log; only the audit record may
-        // still hold the full error string.
+        // Request classification log (all error responses). 5xx SystemErrors are
+        // also logged at Error level above with the full cause chain.
         if t.logger != nil {
                 t.logger.Warn("request error",
                         zap.String("code", issue.Code),

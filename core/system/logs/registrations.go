@@ -24,6 +24,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:logs:list",
 			Description: "Query application logs",
 			Intent:      abstract.Query,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.LogQueryInput]("input"),
@@ -35,6 +36,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:logs:stream",
 			Description: "Stream live log entries",
 			Intent:      abstract.Stream,
+			ResultKind:  abstract.MessageResultStream,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[model.LogStreamInput]("input"),

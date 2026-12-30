@@ -34,8 +34,10 @@ func main() {
 	root.AddCommand(cmd.AddCmd)
 	root.AddCommand(cmd.RemoveCmd)
 	root.AddCommand(cmd.ServiceCmd)
+	root.AddCommand(cmd.ModelCmd)
 	root.AddCommand(cmd.UseCmd)
 	root.AddCommand(cmd.UnuseCmd)
+	root.AddCommand(cmd.MigrateCmd)
 	root.AddCommand(cmd.SyncCmd)
 
 	// anansi's schema, migrate, codegen and agents commands, built in so the

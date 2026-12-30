@@ -6,6 +6,7 @@ import {
 import { SystemError } from "@asaidimu/utils-error";
 import { parseErrorBody, toSystemError } from "./errors";
 import type { UserIdentity } from "../system/users/types";
+import { ROUTE_TABLE, type RouteName } from "./routes.gen";
 
 export interface IdentityProvider {
   identity(): UserIdentity | null;
@@ -37,6 +38,14 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
+export interface RouteDoc {
+  readonly method: string;
+  readonly route: string;
+  readonly arguments: readonly string[];
+}
+
+export type RouteTable<R extends string = string> = Readonly<Record<R, RouteDoc>>;
+
 export interface StreamHandlers {
   onMessage: (data: string) => void;
   onError?: (err: Error) => void;
@@ -67,6 +76,17 @@ export interface DispatchInput {
   notifyAuthStateChange?: boolean;
 }
 
+// @note #pfdc4p issue : Extension-generated routes cannot be passed to the client
+// @status resolved
+// Downstream implementations that provide their own modules and registrations
+// have no way to generate or extend the route table. As a result, each
+// implementer is forced to build their own client implementation.
+// This is also related to code generation in the hestia CLI.
+// Ideally, downstream users should be able to generate their own routes,
+// classes, and/or stores from their own (non-core) modules, and the hestia
+// client should be able to accept those definitions.
+// Resolved: HttpTransport accepts an optional extraRoutes table (5th constructor arg), the route-table builder/renderers live in core/runtime/route, and hestia generate routes emits extension APP_ROUTES from the project's generated module registry. Shadowing a built-in route fails fast with ROUTE_TABLE_COLLISION.
+
 export interface Transport<R extends string = RouteName> {
   base(): string;
   prefix(): string;
@@ -95,18 +115,31 @@ export interface Transport<R extends string = RouteName> {
   close?(): void | Promise<void>;
 }
 
-import { ROUTE_TABLE, type RouteName } from "./routes.gen";
-
 export class HttpTransport<R extends string = RouteName> implements Transport<R> {
   private raw: NetworkClient;
   private streams = new Set<AbortController>();
+  private readonly routeTable: Readonly<Record<string, RouteDoc>>;
 
   constructor(
     private baseUrl: string,
     private apiPrefix: string,
     private onAuthStateChanged?: () => void,
     private defaultHeaders?: Record<string, string>,
+    extraRoutes?: Partial<RouteTable<Exclude<R, RouteName>>>,
   ) {
+    if (extraRoutes) {
+      for (const key of Object.keys(extraRoutes)) {
+        if (Object.prototype.hasOwnProperty.call(ROUTE_TABLE, key)) {
+          throw new SystemError({
+            code: "ROUTE_TABLE_COLLISION",
+            message: `Route "${key}" is already defined by the built-in route table`,
+          });
+        }
+      }
+    }
+    this.routeTable = extraRoutes
+      ? ({ ...ROUTE_TABLE, ...extraRoutes } as Readonly<Record<string, RouteDoc>>)
+      : (ROUTE_TABLE as Readonly<Record<string, RouteDoc>>);
     this.raw = createNetworkClient({
       baseUrl,
       defaultResponseType: "json",
@@ -126,7 +159,7 @@ export class HttpTransport<R extends string = RouteName> implements Transport<R>
   }
 
   async dispatch<T>(name: R, input?: DispatchInput): Promise<HestiaResponse<T>> {
-    const entry = ROUTE_TABLE[name as keyof typeof ROUTE_TABLE];
+    const entry = this.routeTable[name];
 
     if (!entry) {
       throw new SystemError({
@@ -162,7 +195,7 @@ export class HttpTransport<R extends string = RouteName> implements Transport<R>
   }
 
   routeUrl(name: R, args?: Record<string, string>): string {
-    const entry = ROUTE_TABLE[name as keyof typeof ROUTE_TABLE];
+    const entry = this.routeTable[name];
     if (!entry) {
       throw new SystemError({
         code: "ROUTE_NOT_FOUND",

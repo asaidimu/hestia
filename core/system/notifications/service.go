@@ -48,19 +48,8 @@ func userIDFrom(ctx context.Context, msg abstract.Message) (string, error) {
 	return claims.UserID, nil
 }
 
-// CreateNotification creates an in-app notification for a user. Content is
-// taken verbatim from the payload (no template rendering); channel fan-out via
-// the notifier remains an internal concern. Administrator-gated because it
-// targets arbitrary users.
-//
-// @hestia.register(
-//
-//	name="system:notifications:notification:create",
-//	intent="create",
-//	rule="root",
-//	description="Create an in-app notification for a user",
-//
-// )
+// validateNotificationActions rejects actions that have neither a message nor
+// a URL, and requires message actions to name a well-formed message.
 func validateNotificationActions(actions []model.NotificationAction) *common.SystemError {
 	for i, a := range actions {
 		if a.Label == "" {
@@ -101,6 +90,19 @@ func validateAbstractNotificationActions(actions []abstract.NotificationAction) 
 	return nil
 }
 
+// CreateNotification creates an in-app notification for a user. Content is
+// taken verbatim from the payload (no template rendering); channel fan-out via
+// the notifier remains an internal concern. Administrator-gated because it
+// targets arbitrary users.
+//
+// @hestia.register(
+//
+//	name="system:notifications:notification:create",
+//	intent="create",
+//	rule="root",
+//	description="Create an in-app notification for a user",
+//
+// )
 func (s *NotificationsService) CreateNotification(ctx context.Context, msg abstract.Message, input *model.NotificationCreate) (*model.SystemNotifications, error) {
 	if input.UserID == "" {
 		return nil, common.NewSystemError("ERR_NOTIFICATION_USER_ID_REQUIRED", "user_id is required").
@@ -222,14 +224,20 @@ func (s *NotificationsService) SendNotification(ctx context.Context, msg abstrac
 }
 
 // @note #markread-does-not-enforce-notifi-0ca4e474 issue : MarkRead does not enforce notification ownership
+// @status resolved
 // @priority high
 // @tags #security #notifications
 //
-// MarkRead authenticates the caller but updates by notification ID only (model.MarkRead takes only notificationID). Unlike List/CountUnread/MarkAllRead, there is no user_id ownership constraint, so any authenticated user who knows/guesses another user's notification ID can mark it read and stamp expires_at.
+// MarkRead authenticates the caller but updates by notification ID only
+// (model.MarkRead takes only notificationID). Unlike List/CountUnread/MarkAllRead,
+// there is no user_id ownership constraint, so any authenticated user who
+// knows/guesses another user's notification ID can mark it read and stamp
+// expires_at.
 //
-// Fix: scope the update to (notification_id AND user_id) in the model/service (or fetch+authorize before update) and return a not-found/no-op error when the notification does not belong to the caller.
-// MarkRead marks a notification as read for the authenticated owner.
-//
+// Fixed: MarkRead now scopes the update to (notification_id AND user_id) via
+// model.MarkRead and returns ERR_NOTIFICATION_NOT_FOUND when the notification
+// does not belong to the caller.
+
 // @hestia.register(
 //
 //	name="system:notifications:notification:read",
@@ -239,6 +247,7 @@ func (s *NotificationsService) SendNotification(ctx context.Context, msg abstrac
 //	resource_id="notification_id",
 //
 // )
+// MarkRead marks a notification as read for the authenticated owner.
 func (s *NotificationsService) MarkRead(ctx context.Context, msg abstract.Message, input *model.NotificationReadInput) (*model.MessageOutput, error) {
 	userID, err := userIDFrom(ctx, msg)
 	if err != nil {

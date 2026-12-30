@@ -83,8 +83,8 @@ func exists(path string) bool {
 	return err == nil
 }
 
-const ordersSchema = "modules/shop/orders/model/orders.schema.json"
-const ordersModel = "modules/shop/orders/model/orders.schema.model.go"
+const ordersSchema = "core/shop/orders/model/orders.schema.json"
+const ordersModel = "core/shop/orders/model/orders.model.go"
 
 func TestServiceNew_ModelIsGeneratedAndRecognisedAsGenerated(t *testing.T) {
 	newSyncProject(t)
@@ -109,14 +109,21 @@ func TestServiceNew_ModelIsGeneratedAndRecognisedAsGenerated(t *testing.T) {
 func TestServiceNew_NoPerServiceMigrationsDirectory(t *testing.T) {
 	newSyncProject(t)
 
-	// Migrations are project-level; an empty directory nothing reads only misleads.
+	// Migrations belong to the module, never to a service's model directory.
 	for _, dir := range []string{
-		"modules/shop/orders/model/migrations",
-		"modules/shop/shop/model/migrations",
+		"core/shop/orders/model/migrations",
+		"core/shop/shop/model/migrations",
 	} {
 		if exists(dir) {
 			t.Errorf("%s was scaffolded but nothing uses it", dir)
 		}
+	}
+	if !exists("core/shop/migrations/registry.go") {
+		t.Error("add module should scaffold the module migrations package")
+	}
+	modSrc := mustRead(t, "core/shop/module.go")
+	if !strings.Contains(modSrc, "Migrate(ctx context.Context, p base.Persistence) error") {
+		t.Errorf("module.go does not implement Migrate:\n%s", modSrc)
 	}
 }
 
@@ -179,18 +186,21 @@ func TestSync_EndToEnd(t *testing.T) {
 		if err := runSync(t, false, false); err != nil {
 			t.Fatal(err)
 		}
-		// One project-level migrations package and lockfile.
-		if !exists("migrations/registry.go") || !exists("schemas.lock.json") {
-			t.Error("migrations were not generated at the project level")
+		// One migrations package and lockfile owned by the module.
+		if !exists("core/shop/migrations/registry.go") || !exists("core/shop/migrations/schemas.lock.json") {
+			t.Error("migrations were not generated inside the module")
 		}
-		if exists("modules/shop/orders/model/migrations") {
+		if exists("migrations") || exists("schemas.lock.json") {
+			t.Error("migrations were generated at the project level")
+		}
+		if exists("core/shop/orders/model/migrations") {
 			t.Error("a per-service migrations directory appeared")
 		}
 		reg, err := os.ReadFile("internal/autogen/modules.go")
 		if err != nil || !strings.Contains(string(reg), "shop") {
 			t.Errorf("module registry was not regenerated: %v", err)
 		}
-		if !exists("modules/shop/orders/registrations.go") {
+		if !exists("core/shop/orders/registrations.go") {
 			t.Error("service wiring was not regenerated")
 		}
 	})

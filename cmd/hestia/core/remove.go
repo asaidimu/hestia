@@ -22,7 +22,7 @@ var removeModuleCmd = &cobra.Command{
 	Short: "Remove a module",
 	Long: `Deletes the module directory (from core_dir or modules_dir),
 removes it from every command's uses list, and regenerates the
-module registry and command modules.`,
+module registry.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		p, err := newProject(".", false)
@@ -67,9 +67,6 @@ module registry and command modules.`,
 
 		if err := p.genModuleRegistry(); err != nil {
 			return err
-		}
-		if err := p.regenCommandModules(); err != nil {
-			return fmt.Errorf("regenerate command modules: %w", err)
 		}
 		return nil
 	},

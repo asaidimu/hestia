@@ -417,17 +417,8 @@ func (s *AuthService) PasswordReset(ctx context.Context, msg abstract.Message, i
 	return nil
 }
 
-// PasswordConfirm confirms a password reset with a token.
-//
-// @hestia.register(
-//
-//	name="system:auth:password:confirm",
-//	intent="update",
-//	rule="public",
-//	description="Confirm password reset with token",
-//	output="model.MessageOutput",
-//
-// )
+// sendNotification delivers a password-reset notification through the runtime
+// dispatcher when one is available, falling back to the configured notifier.
 func (s *AuthService) sendNotification(ctx context.Context, n abstract.Notification) error {
 	if s.dispatcher != nil {
 		if disp := s.dispatcher(); disp != nil {
@@ -446,6 +437,17 @@ func (s *AuthService) sendNotification(ctx context.Context, n abstract.Notificat
 	return err
 }
 
+// PasswordConfirm confirms a password reset with a token.
+//
+// @hestia.register(
+//
+//	name="system:auth:password:confirm",
+//	intent="update",
+//	rule="public",
+//	description="Confirm password reset with token",
+//	output="model.MessageOutput",
+//
+// )
 func (s *AuthService) PasswordConfirm(ctx context.Context, msg abstract.Message, input *model.PasswordConfirmInput) error {
 	userID, err := s.credProv.ValidateResetToken(input.Token)
 	if err != nil {

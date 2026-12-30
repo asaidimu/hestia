@@ -8,22 +8,27 @@ A Hestia project follows a strict directory layout. The CLI enforces this struct
 .
 ├── hestia.json                        # project config
 ├── go.mod
-├── core/                              # shared services, always loaded
+├── core/                              # shared modules, always loaded
 │   └── <module-name>/
-│       ├── module.go
+│       ├── module.go                  # Name(), Migrate(), Setup(), Capabilities()
+│       ├── migrations/
+│       │   ├── schemas.lock.json
+│       │   ├── registry.go
+│       │   └── <uuid>__<collection>__<bump>.go
 │       └── <service-name>/
 │           ├── handler.go
+│           ├── service.go
 │           └── model/
-│               ├── <entity>.schema.json
-│               └── migrations/
+│               └── <entity>.schema.json
 ├── modules/                           # feature modules, per-command
 │   └── <module-name>/
 │       ├── module.go
+│       ├── migrations/
 │       └── <service-name>/
 │           ├── handler.go
+│           ├── service.go
 │           └── model/
-│               ├── <entity>.schema.json
-│               └── migrations/
+│               └── <entity>.schema.json
 ├── cmd/
 │   └── <name>/
 │       └── main.go
@@ -33,8 +38,8 @@ A Hestia project follows a strict directory layout. The CLI enforces this struct
 
 Two module directories exist by convention:
 
-- **`core/`** holds shared services that every command loads. These are always registered before any feature module.
-- **`modules/`** holds feature modules. Each command declares which modules it uses in `hestia.json`.
+- **`core/`** holds default/shared modules that every command loads. `hestia add module` creates modules here by default, and they are always registered before any feature module.
+- **`modules/`** holds opt-in feature modules (`hestia add module --feature`). Each command declares which feature modules it uses in `hestia.json`.
 
 ## Module Structure
 
@@ -42,37 +47,46 @@ Every module is self-contained. Schemas, generated code, and migrations live ins
 
 ```
 <module-name>/
-├── module.go                         # Setup(), Capabilities()
+├── module.go                         # Migrate(), Setup(), Capabilities()
+├── migrations/
+│   ├── schemas.lock.json             # module-owned lockfile
+│   ├── registry.go                   # generated
+│   └── <uuid>__<collection>__<bump>.go
 └── <service-name>/
     ├── handler.go                    # @hestia.register annotated handlers
+    ├── service.go                    # service struct + constructor
     ├── registrations.go              # generated
     ├── policies.go                   # generated
     ├── sanitization.go               # seed file, author-owned
     └── model/
         ├── <entity>.schema.json      # schema definition
-        ├── <entity>.schema.model.go  # generated
-        ├── data_transfer_objects.go  # input/output types
-        └── migrations/
-            ├── 001_create_<entity>.go
-            └── 002_add_<field>.go
+        ├── <entity>.model.go         # generated
+        └── data_transfer_objects.go  # input/output types
 ```
 
 ### `module.go` — The Entry Point
 
-Implements the `abstract.Module` interface. The runtime calls `Setup()` during boot to register service providers, then `Capabilities()` after the container is sealed to collect message registrations.
+Implements the `abstract.Module` interface. The runtime calls `Migrate()` in dependency order before any module's `Setup()`, then `Setup()` registers service providers, then `Capabilities()` after the container is sealed collects message registrations.
 
 ```go
 package notifications
 
 import (
     "context"
+    "github.com/asaidimu/go-anansi/v8/core/persistence/base"
     "github.com/asaidimu/hestia/core/abstract"
+    module "github.com/asaidimu/hestia/core/runtime/module"
     "github.com/user/myapp/modules/notifications/alerts"
+    "github.com/user/myapp/modules/notifications/migrations"
 )
 
-type Module struct{}
+type Module struct{ module.BaseModule }
 
 func (m Module) Name() string { return "notifications" }
+
+func (m Module) Migrate(ctx context.Context, p base.Persistence) error {
+    return migrations.Apply(ctx, p)
+}
 
 func (m Module) Setup(ctx context.Context, rt abstract.Container) error {
     return alerts.RegisterService(rt)
@@ -225,7 +239,7 @@ func SanitizationRules() *sanitize.FieldMaskConfig {
 }
 ```
 
-**`<entity>.schema.model.go`** — generated from the schema by go-anansi codegen. Provides `InitModel()`, CRUD methods, query helpers, and document types.
+**`<entity>.model.go`** — generated from the schema by go-anansi codegen (hestia renames anansi's `<entity>.schema.model.go` output). Provides `InitModel()`, CRUD methods, query helpers, and document types.
 
 **`data_transfer_objects.go`** — input/output types for handlers:
 
@@ -245,17 +259,19 @@ type Alert struct {
 }
 ```
 
-### `migrations/` — Generated Migration Files
+### `<module>/migrations/` — Module-Owned Migrations
 
-Each migration is a Go file generated by `anansi schema migrate` from schema diffs. The developer edits `.schema.json`, then runs `hestia migrate` to produce migration files.
+Each module owns a `migrations/` directory containing its `schemas.lock.json`,
+generated migration files, and generated `registry.go` exposing `Apply(ctx, p)`.
+The developer edits service `<entity>.schema.json` files, then runs `hestia
+migrate <module>` (or `hestia sync`) to normalize schemas and produce migration
+files. `hestia model new` creates a service schema and its generated model.
 
 ```
-model/
-├── alert.schema.json               # author edits (source of truth)
-├── alert.schema.model.go           # generated by codegen
-├── data_transfer_objects.go        # author writes
-└── migrations/
-    └── <uuid>__alerts__major.go    # generated by anansi schema migrate
+<module>/migrations/
+├── schemas.lock.json
+├── registry.go                     # generated by hestia migrate
+└── <uuid>__alerts__major.go        # generated from a schema diff
 ```
 
 The generated migration file contains:
@@ -264,68 +280,56 @@ The generated migration file contains:
 - `MigrationPlan` with `Description`, `Target`, `VersionBump`, `Transformer`
 - `Transformer` has a `panic("implement transformer")` stub — author fills in only when data transformation is needed
 
-Each module carries its own migrations — there is no centralized migration directory.
+There is no centralized migration directory: each module carries its own
+lockfile and registry, and collection names must be unique across modules.
 
 ## Migration
 
-### The `Migration` Type
+### Module `Migrate` Method
 
-Defined in `core/runtime/module`, this is the framework's wrapper around anansi's migration plan:
+`abstract.Module` includes `Migrate(ctx context.Context, p base.Persistence) error`.
+Generated `module.go` files delegate to the module's migrations package:
 
 ```go
-type Migration struct {
-    UUID          string
-    Collection    string
-    From          string
-    To            string
-    File          string
-    Plan          func() *base.MigrationPlan
-    SubMigrations []Migration
+func (m Module) Migrate(ctx context.Context, p base.Persistence) error {
+    return migrations.Apply(ctx, p)
 }
 ```
 
-### Module Interface Extension
+`module.BaseModule` provides a no-op `Migrate` for modules without migrations.
 
-Modules return their migrations via a `Migrations()` method:
+### Command Registries Select Modules Only
 
-```go
-func (m Module) Migrations() []Migration {
-    return notifications.Migrations()
-}
-```
-
-### Generated Command Files Aggregate Migrations
-
-Each command's generated file returns both modules and migrations:
+Each command's generated `internal/autogen/modules.go` function returns only the
+modules that command loads (core modules first, then feature modules from
+`uses`). No separate migration lists are needed because each module carries its
+own `Migrate`:
 
 ```go
-// internal/autogen/api_modules.go
+// internal/autogen/modules.go
 package autogen
 
 import (
-    "github.com/asaidimu/hestia/core/runtime/module"
+    hestia "github.com/asaidimu/hestia/core"
     "github.com/user/myapp/core/tenants"
     "github.com/user/myapp/modules/notifications"
 )
 
-func ApiModules() ([]module.Module, []module.Migration) {
-    mods := []module.Module{
+func ApiModules() []hestia.Module {
+    return []hestia.Module{
         tenants.Module{},
         notifications.Module{},
     }
-    var migrations []module.Migration
-    migrations = append(migrations, tenants.Migrations()...)
-    migrations = append(migrations, notifications.Migrations()...)
-    return mods, migrations
 }
 ```
 
 ### Boot-Time Application
 
-`hestia.Setup()` receives the aggregated migrations and calls `migrations.Apply()` after all modules are set up. The `Apply` function handles:
-- Creating collections from the first migration's target schema
-- Applying pending migrations in order
-- Detecting schema version drift
+`RegisterModules` runs each selected module's `Migrate(ctx, p)` in topological
+dependency order before any module's `Setup`. An unused feature module is not
+imported by that command's registry, so its migration package and collections
+stay out of that binary. Apply handles creating collections from the first
+migration's target schema and applying pending migrations in order.
 
 ## Config (`hestia.json`)
 
@@ -347,8 +351,8 @@ func ApiModules() ([]module.Module, []module.Migration) {
 | Field | Default | Purpose |
 |---|---|---|
 | `module` | auto-detected | Go module import path |
-| `core_dir` | `"core"` | Shared services directory |
-| `modules_dir` | `"modules"` | Feature modules directory |
+| `core_dir` | `"core"` | Default/shared modules directory (loaded by every command) |
+| `modules_dir` | `"modules"` | Opt-in feature modules directory |
 | `autogen` | `"internal/autogen"` | Generated code output |
 | `commands` | `{}` | Named entry points with module dependencies |
 
@@ -433,35 +437,35 @@ func main() {
 }
 ```
 
-**Generates `internal/autogen/worker_modules.go`:**
+**Updates `internal/autogen/modules.go` with `WorkerModules()`:**
 
 ```go
 package autogen
 
-import "github.com/asaidimu/hestia/core/runtime/module"
+import "github.com/asaidimu/hestia/core"
 
-func WorkerModules() ([]module.Module, []module.Migration) {
-    return nil, nil
+func WorkerModules() []hestia.Module {
+    return nil
 }
 ```
 
-The generated function returns both modules and migrations. Core modules and their migrations appear first, followed by feature modules from `uses` in order.
+The single generated registry file contains one function per command. Core modules appear first in every function, followed by that command's feature modules from `uses` in order.
 
 ## Adding a Module
 
 ```bash
-hestia add module notifications
+hestia add module tenants
 ```
 
-Creates a self-contained module at `modules/notifications/` with a stub handler, model directory, and migrations directory. Then regenerates every command's `XxxModules()` function to include it if listed in that command's `uses`.
+Creates a default core module at `core/tenants/` with a stub handler. Core modules are loaded by every command automatically, so every command function in `internal/autogen/modules.go` is regenerated to include it first.
 
-To add a shared core service instead:
+To add an opt-in feature module instead:
 
 ```bash
-hestia add module tenants --core
+hestia add module --feature notifications --cmd api
 ```
 
-Creates the module at `core/tenants/`. Core modules are loaded by every command automatically, so all `XxxModules()` functions are regenerated to include it first.
+Creates the module at `modules/notifications/` and adds it to `api`'s `uses` list. With exactly one command, `--cmd` may be omitted; with multiple commands it is required. The project's single `internal/autogen/modules.go` is regenerated with the module included in the chosen command's function.
 
 ## Using a Module in a Command
 
@@ -469,17 +473,17 @@ Creates the module at `core/tenants/`. Core modules are loaded by every command 
 hestia use api notifications workflows
 ```
 
-Adds `notifications` and `workflows` to the `api` command's `uses` list in `hestia.json`. Then regenerates `api_modules.go` to include them.
+Adds `notifications` and `workflows` to the `api` command's `uses` list in `hestia.json`. Then regenerates `internal/autogen/modules.go` to include them in `ApiModules()`.
 
 ```bash
 hestia unuse api notifications
 ```
 
-Removes `notifications` from the `api` command's `uses` list. Then regenerates `api_modules.go` to exclude it.
+Removes `notifications` from the `api` command's `uses` list. Then regenerates `internal/autogen/modules.go` to exclude it from `ApiModules()`.
 
 ## Module Regeneration
 
-When a module is added or removed, every command's `XxxModules()` function is regenerated. The function returns all modules in order: core modules first, then feature modules from that command's `uses` list.
+When a module is added or removed, `internal/autogen/modules.go` is regenerated with one `<Command>Modules()` function per command. Each function returns modules in order: core modules first, then that command's feature modules from `uses`.
 
 Given this config:
 
@@ -492,70 +496,59 @@ Given this config:
 }
 ```
 
-And core modules `tenants` and `billing`, the generated files are:
-
-`internal/autogen/api_modules.go`:
+And core modules `tenants` and `billing`, the single `internal/autogen/modules.go`
+contains one function per command:
 
 ```go
 package autogen
 
 import (
-    "github.com/asaidimu/hestia/core/runtime/module"
+    hestia "github.com/asaidimu/hestia/core"
     "github.com/user/myapp/core/tenants"
     "github.com/user/myapp/core/billing"
     "github.com/user/myapp/modules/notifications"
+    "github.com/user/myapp/modules/workflows"
 )
 
-func ApiModules() ([]module.Module, []module.Migration) {
-    mods := []module.Module{
+func ApiModules() []hestia.Module {
+    return []hestia.Module{
         tenants.Module{},
         billing.Module{},
         notifications.Module{},
     }
-    var migrations []module.Migration
-    migrations = append(migrations, tenants.Migrations()...)
-    migrations = append(migrations, billing.Migrations()...)
-    migrations = append(migrations, notifications.Migrations()...)
-    return mods, migrations
 }
-```
 
-`internal/autogen/worker_modules.go`:
-
-```go
-package autogen
-
-import (
-    "github.com/asaidimu/hestia/core/runtime/module"
-    "github.com/user/myapp/core/tenants"
-    "github.com/user/myapp/core/billing"
-    "github.com/user/myapp/modules/workflows"
-)
-
-func WorkerModules() ([]module.Module, []module.Migration) {
-    mods := []module.Module{
+func WorkerModules() []hestia.Module {
+    return []hestia.Module{
         tenants.Module{},
         billing.Module{},
         workflows.Module{},
     }
-    var migrations []module.Migration
-    migrations = append(migrations, tenants.Migrations()...)
-    migrations = append(migrations, billing.Migrations()...)
-    migrations = append(migrations, workflows.Migrations()...)
-    return mods, migrations
 }
 ```
 
-Core modules and their migrations always appear first. Feature modules and their migrations follow in the order listed in `uses`.
+Core modules always appear first; feature modules follow in the order listed in
+`uses`. A feature module omitted from `uses` is not imported by that command
+binary and its migrations never run there.
 
 ## Migration Workflow
 
-Migration generation is a separate workflow from service generation. It is triggered by schema changes, not annotation changes.
+Migration generation is triggered by schema changes, not annotation changes.
 
 ```bash
-hestia migrate <module>
+hestia model new <name> --module=<module> [--service=<service>] [--entity=<entity>]
+hestia migrate [module] [--check|--dry-run]
+hestia migrate squash <collection> --module=<module>
+hestia sync
 ```
 
-Runs `anansi schema migrate` against the module's schemas, producing migration files in each service's `model/migrations/` directory. The developer then implements the `Transformer` function only when data transformation is needed.
+`hestia migrate <module>` normalizes the module's service schemas and generates
+migration files plus `registry.go` and `schemas.lock.json` in the module's
+`migrations/` directory. `hestia migrate` with no argument runs every module.
+The developer then implements only the generated `Transformer` function when
+data transformation is needed.
 
-`hestia service generate` never touches migrations.
+`hestia service generate` never touches migrations. `hestia sync` runs migrate
+for all modules, model codegen (`<entity>.model.go`), service wiring, and the
+single module registry in that order; `--check` fails if any module's migrations
+are stale.

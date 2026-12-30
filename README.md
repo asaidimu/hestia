@@ -32,7 +32,7 @@ hestia is an **application kernel** — a library that provides the foundational
 
 - **Persistence** — schema-driven document store (SQLite embedded, pluggable to Postgres) with migrations, codegen, and live-change event bus
 - **Identity & Access** — session-based auth (JWT + HTTP-only cookies), API key management, CEL-based policy rules, rate limiting, and throttling
-- **Data Services** — dynamic schema-less collections (like Firestore), namespaced blob storage with resumable uploads
+- **Data Services** — dynamic schema-declared collections (runtime-registered schemas, Firestore-style CRUD), namespaced blob storage with resumable uploads
 - **System Services** — notifications (SMTP), cron-based scheduling, audit logging, runtime settings, multi-tenant isolation, self-update
 
 You wire hestia into your application, register your own modules alongside the built-in ones, and choose which interfaces to attach. The kernel does the rest.
@@ -107,7 +107,7 @@ func main() {
 }
 ```
 
-`Setup` loads configuration from the environment (or `.env`), applies migrations, hydrates the built-in services, and returns an `Application` you control. You decide which interfaces to attach and when to start.
+`Setup` loads configuration from the environment (or `.env`), boots the built-in system module (running its migrations before its setup), registers your modules (each module's `Migrate` runs before any module's `Setup`), and returns an `Application` you control. You decide which interfaces to attach and when to start.
 
 ### Configuration
 
@@ -247,6 +247,72 @@ pager.subscribe((page) => render(page.data))
 await pager.resize(50, 1)
 ```
 
+Downstream modules can extend the client route table without implementing a
+custom `Transport`. Generate route metadata for your own modules with
+`hestia generate routes` (it emits extension routes only by default), then pass
+the table as the fifth `HttpTransport` argument. Configure the default output
+path in `hestia.json` with `"routes": { "out": "web/src/routes.gen.ts" }` (the
+short form `"routes": "web/src/routes.gen.ts"` also works); `--out` overrides
+it, and unset defaults to `routes.gen.ts`.
+
+```ts
+import { HestiaClient, HttpTransport, type RouteName } from "@asaidimu/hestia"
+import { APP_ROUTES, type AppRouteName } from "./routes.gen"
+
+const transport = new HttpTransport<RouteName | AppRouteName>(
+  "http://localhost:8090",
+  "/api",
+  undefined,
+  undefined,
+  APP_ROUTES,
+)
+const api = new HestiaClient<RouteName | AppRouteName>({
+  baseUrl: "http://localhost:8090",
+  transport,
+})
+
+// Dispatch directly on the client with typed route names and results
+const result = await api.dispatch<Order>("shop:orders:order:get", {
+  arguments: { order_id: "42" },
+})
+```
+
+For fully typed service wrappers, generate an SDK with `hestia generate sdk`
+(after `hestia generate modules` or `hestia sync`). This emits a single
+self-contained TypeScript file containing schema-derived request/response
+types, `APP_ROUTES`, `APP_OPERATIONS`, and a `createAppSdk(client)` factory
+built on `dispatch`. Configure the destination in `hestia.json` with
+`"sdk": { "out": "web/src/generated/sdk.gen.ts" }` (or the string shorthand
+`"sdk": "web/src/generated/sdk.gen.ts"`); unset defaults to `sdk.gen.ts` and
+`--out` overrides it. Pass `--format json` to emit the canonical operation
+manifest instead. `blob`, `stream`, `raw`, and `unknown` result operations are
+emitted in `APP_ROUTES`/`APP_OPERATIONS` but skipped as typed wrappers (with a
+warning); call them directly with `api.dispatch`.
+
+```ts
+import { HestiaClient, HttpTransport, type RouteName } from "@asaidimu/hestia"
+import { APP_ROUTES, createAppSdk, type AppRouteName } from "./sdk.gen"
+
+const transport = new HttpTransport<RouteName | AppRouteName>(
+  "http://localhost:8090",
+  "/api",
+  undefined,
+  undefined,
+  APP_ROUTES,
+)
+const api = new HestiaClient<RouteName | AppRouteName>({
+  baseUrl: "http://localhost:8090",
+  transport,
+})
+const sdk = createAppSdk(api)
+
+const order = await sdk.shop.orders.order.get({ order_id: "42" })
+```
+
+`generate sdk` is separate from `generate routes` and `hestia sync`: routes
+remain the minimal route table, and sync never boots the app to regenerate SDK
+artifacts.
+
 ### Setup API
 
 ```go
@@ -270,14 +336,23 @@ app.Close()
 
 ```bash
 hestia init                          # scaffold a new project
-hestia add module <name> [feature]   # scaffold a module
+hestia add module <name>             # scaffold a core module (loaded by every command)
+hestia add module --feature <name> --cmd <cmd>  # scaffold an opt-in feature module
+hestia use <cmd> <module...>         # add a feature module to a command
+hestia unuse <cmd> <module...>       # remove a feature module from a command
 hestia add cmd <name>                # new server binary
-hestia generate modules              # generate module registry
+hestia generate modules              # generate internal/autogen/modules.go
+hestia generate routes [--out FILE] [--const NAME] [--format ts|json] [--command CMD] [--only-custom] [--exclude-prefix P]
+hestia generate sdk [--out FILE] [--format ts|json] [--command CMD] [--only-custom] [--exclude-prefix P]
 hestia generate features             # regenerate feature wiring
 hestia remove module <name>          # remove a module
-hestia service new <module> <name>   # scaffold a service
+hestia service new <module> <name>   # scaffold a service (model on by default)
 hestia service generate <module> <name>  # regenerate service code
 hestia service generate --all        # regenerate all services
+hestia model new <name> --module=<module> [--service=<service>] [--entity=<entity>]
+hestia migrate [module] [--check|--dry-run]  # normalize + generate per-module migrations
+hestia migrate squash <collection> --module=<module>
+hestia sync                          # migrate all modules, codegen, wire services, module registry
 ```
 
 ---
@@ -318,15 +393,22 @@ HTTP ─▶ fasthttp transport ─▶ auth middleware ─▶ route closure ─�
 
 #### Module
 
-A module is a bundle of services. During the two-phase boot, every module's `Setup` registers its service providers into the shared runtime container; boot seals the container, and `Capabilities` collects message registrations.
+A module is a bundle of services and owns its migrations. During boot every module's `Migrate` runs in dependency order before any module's `Setup`; then `Setup` registers its service providers into the shared runtime container, the container is sealed, and `Capabilities` collects message registrations.
 
 ```
-module/<name>/
-├── module.go          // Module: Name(), Setup(rt), Capabilities(rt)
-└── <feature>/
-    ├── feature.go     // Register(rt) + Registrations(rt) → []MessageRegistration
-    ├── handler.go     // service methods
-    └── model.go       // store + input/output types
+core/<module>/ or modules/<module>/
+├── module.go          // Module: Name(), Migrate(p), Setup(rt), Capabilities(rt)
+├── migrations/        // module-owned migrations (generated by hestia migrate/sync)
+│   ├── schemas.lock.json
+│   ├── registry.go
+│   └── <uuid>__<collection>__<bump>.go
+└── <service>/
+    ├── service.go     // service struct + constructor
+    ├── handler.go     // @hestia.register service methods
+    ├── registrations.go / policies.go  // generated
+    └── model/
+        ├── <entity>.schema.json        // source of truth
+        └── <entity>.model.go           // generated model
 ```
 
 ### Built-in Features
@@ -354,28 +436,38 @@ The default backend is **SQLite** (via `mattn/go-sqlite3`, WAL mode), embedded i
 
 #### Schema Workflow
 
-1. Edit `model/*.schema.json` (never rename existing IDs)
+1. Create a schema with `hestia model new <name> --module=<module> [--service=<service>]` or edit `<service>/model/*.schema.json` (never rename existing IDs)
 2. `hestia sync --dry-run` to validate
-3. `hestia sync` to create the migration, regenerate the model structs & DTOs, and re-wire the services and module registry
-4. In CI, `hestia sync --check` fails when the migrations are out of date
+3. `hestia sync` to migrate every module, regenerate the model structs & DTOs, and re-wire services and the module registry; `hestia migrate <module>` migrates one module
+4. In CI, `hestia sync --check` fails when any module's migrations are out of date
 
-anansi's tooling is built in, so there is no second tool to install: `hestia
-migrate generate`, `hestia codegen golang`, `hestia schema` and `hestia agents`
-are anansi's commands, from the go-anansi version hestia was built with. Run
-them from the project root. Their settings are derived from `hestia.json`
-(schemas under `core_dir` and `modules_dir`, `schemas.lock.json` and
-`migrations/` at the project root); an `anansi.json` is optional and overrides
-only the fields it sets.
+Each module owns its migrations under `<module>/migrations/` with its own
+`schemas.lock.json` and generated `registry.go`. A module-scoped project gets a
+generated `module.go` whose `Migrate` calls its module migrations package, so
+`hestia.Setup` applies only the modules a command actually loads — an unused
+feature module is never imported by that command's registry and creates no
+collections.
 
-Migrations are one project-level package. Apply them at startup:
+anansi's codegen and agent tooling is built in, so there is no second tool to
+install: `hestia codegen golang` and `hestia agents` are anansi's commands,
+while `hestia model new` and `hestia migrate` replace anansi's `schema` and
+`migrate` with module-aware versions. Run them from the project root. Settings
+come from `hestia.json` (including the client route-table output via
+`routes.out`); an optional `anansi.json` can set generator options
+but cannot override schema glob, lockfile or migrations paths in module-scoped
+projects. Legacy projects (`modules` list or explicit `anansi.json` schema
+paths) keep the project-wide anansi layout.
+
+Module-scoped modules implement `Migrate` for you:
 
 ```go
-app, err := hestia.Setup(hestia.SetupConfig{
-    Migrate: func(ctx context.Context, p base.Persistence) error {
-        return migrations.Apply(ctx, p) // ./migrations, generated by `hestia sync`
-    },
-})
+func (m Module) Migrate(ctx context.Context, p base.Persistence) error {
+    return migrations.Apply(ctx, p) // the module's migrations package
+}
 ```
+
+`SetupConfig.Migrate` remains available as a custom escape hatch after the
+system boot.
 
 #### Custom Backend
 

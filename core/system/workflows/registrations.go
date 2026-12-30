@@ -24,6 +24,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:definition:compile",
 			Description: "Compile a workflow graph into a pipeline definition",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowCompileInput]("input"),
@@ -35,6 +36,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:definition:create",
 			Description: "Store and register a workflow definition",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRegisterInput]("input"),
@@ -46,6 +48,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:definition:delete",
 			Description: "Deregister a workflow definition",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowDefinitionDeleteInput]("input"),
@@ -58,6 +61,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:definition:update",
 			Description: "Update a workflow definition",
 			Intent:      abstract.Update,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowDefinitionUpdateInput]("input"),
@@ -70,6 +74,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:definition:list",
 			Description: "List all workflow definitions",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocuments,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowDefinitionListInput]("input"),
@@ -81,6 +86,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:definition:get",
 			Description: "Get a workflow definition by ID",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowDefinitionGetInput]("input"),
@@ -93,6 +99,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:runtime:run",
 			Description: "Compile and run a workflow graph",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRunInput]("input"),
@@ -104,6 +111,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:runtime:events",
 			Description: "Emit a trigger event to the workflow runtime",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowEventInput]("input"),
@@ -115,6 +123,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:runtime:abort",
 			Description: "Abort a running workflow",
 			Intent:      abstract.Delete,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowAbortInput]("input"),
@@ -127,6 +136,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:run:list",
 			Description: "List all workflow runs",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocuments,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRunListInput]("input"),
@@ -138,6 +148,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:run:get",
 			Description: "Get workflow run metadata",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowRunGetInput]("input"),
@@ -150,6 +161,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:run:outcome",
 			Description: "Get workflow run outcome",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowRunOutcomeInput]("input"),
@@ -162,6 +174,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:run:events",
 			Description: "Get timeline events for a workflow run",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowRunEventsInput]("input"),
@@ -174,6 +187,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:run:store",
 			Description: "Get the live state of a workflow run",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowRunStoreInput]("input"),
@@ -186,6 +200,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:run:stream",
 			Description: "Stream workflow run events in real-time via SSE",
 			Intent:      abstract.Stream,
+			ResultKind:  abstract.MessageResultStream,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowRunStreamInput]("input"),
@@ -197,6 +212,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:registry:list",
 			Description: "List all registered workflow node kind definitions",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRegistryListInput]("input"),
@@ -208,6 +224,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:registry:get",
 			Description: "Get a single workflow node kind definition",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowRegistryGetInput]("input"),
@@ -220,6 +237,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:registry:handles",
 			Description: "Get the raw JS handle computation functions for all node kinds",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRegistryHandlesInput]("input"),
@@ -231,6 +249,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:runtime:has",
 			Description: "Check if a workflow is registered in the runtime",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema:          dispatch.SchemaFromTypeWithTag[WorkflowRuntimeHasInput]("input"),
@@ -243,6 +262,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:runtime:list",
 			Description: "List IDs of all registered (active) workflows",
 			Intent:      abstract.Read,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRuntimeListInput]("input"),
@@ -254,6 +274,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:runtime:invoke",
 			Description: "Invoke a registered workflow's trigger directly",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRuntimeInvokeInput]("input"),
@@ -265,6 +286,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 			Name:        "system:workflows:runtime:resume",
 			Description: "Resume a paused workflow run",
 			Intent:      abstract.Create,
+			ResultKind:  abstract.MessageResultDocument,
 			Enabled:     true,
 			Input: abstract.Input{
 				Schema: dispatch.SchemaFromTypeWithTag[WorkflowRuntimeResumeInput]("input"),

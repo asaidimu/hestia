@@ -64,15 +64,7 @@ var serviceNewCmd = &cobra.Command{
 		modelImport := p.moduleImport(serviceDir) + "/model"
 		if serviceNewModel {
 			modelDir := filepath.Join(serviceDir, "model")
-			if err := os.MkdirAll(modelDir, 0755); err != nil {
-				return fmt.Errorf("create %s: %w", modelDir, err)
-			}
-
-			schemaPath := filepath.Join(modelDir, name+".schema.json")
-			if err := writeStubSchema(schemaPath, entity); err != nil {
-				return err
-			}
-			if err := generateModel(p, schemaPath); err != nil {
+			if _, err := p.createServiceModel(modelDir, name, entity); err != nil {
 				return err
 			}
 		}
@@ -254,6 +246,26 @@ func generateModel(p *Project, schemaPath string) error {
 	if err := cli.GenerateGo(cfg, false, filepath.ToSlash(schemaPath)); err != nil {
 		return fmt.Errorf("generate model for %s: %w", schemaPath, err)
 	}
+	if !p.Cfg.moduleScoped() || !strings.HasSuffix(schemaPath, ".schema.json") {
+		return nil
+	}
+	// anansi currently replaces only the final .json extension and writes
+	// <entity>.schema.model.go; hestia's convention is <entity>.model.go.
+	oldPath := strings.TrimSuffix(schemaPath, filepath.Ext(schemaPath)) + ".model.go"
+	newPath := strings.TrimSuffix(schemaPath, ".schema.json") + ".model.go"
+	if oldPath == newPath {
+		return nil
+	}
+	if _, err := os.Stat(oldPath); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("stat %s: %w", oldPath, err)
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		return fmt.Errorf("rename %s to %s: %w", oldPath, newPath, err)
+	}
+	fmt.Printf("Renamed %s -> %s\n", filepath.ToSlash(oldPath), filepath.ToSlash(newPath))
 	return nil
 }
 

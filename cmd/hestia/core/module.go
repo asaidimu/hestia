@@ -4,29 +4,39 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/asaidimu/hestia/cmd/hestia/core/gen"
 )
 
-var scaffoldModuleCore bool
+var (
+	scaffoldModuleFeature   bool
+	scaffoldModuleTargetCmd string
+	scaffoldModuleCore      bool // deprecated no-op: core is the default
+)
 
 func init() {
-	scaffoldModuleCmd.Flags().BoolVar(&scaffoldModuleCore, "core", false, "Create a shared core module (always loaded) instead of a feature module")
+	scaffoldModuleCmd.Flags().BoolVar(&scaffoldModuleFeature, "feature", false, "Create an opt-in feature module under modules_dir instead of a default core module")
+	scaffoldModuleCmd.Flags().StringVar(&scaffoldModuleTargetCmd, "cmd", "", "Command to attach a feature module to (defaults to the only command when there is exactly one)")
+	scaffoldModuleCmd.Flags().BoolVar(&scaffoldModuleCore, "core", false, "Deprecated: core modules are now the default")
+	_ = scaffoldModuleCmd.Flags().MarkDeprecated("core", "core modules are now the default; use --feature for an opt-in feature module")
 	AddCmd.AddCommand(scaffoldModuleCmd)
 }
 
 var scaffoldModuleCmd = &cobra.Command{
 	Use:   "module <module-name> [feature-name]",
 	Short: "Add a new module",
-	Long: `Scaffolds a self-contained module with a stub service. Migrations are
-project-level: run 'hestia sync' (or 'hestia migrate generate') to generate
-them for every module's schemas.
+	Long: `Scaffolds a self-contained module with a stub service. The module owns
+its migrations under <module>/migrations/; run 'hestia sync' (or
+'hestia migrate <module>') to generate them from the module's service schemas.
 
-By default the module is created as a feature module under modules_dir.
-With --core it is created as a shared module under core_dir and loaded
-by every command.`,
+By default the module is created as a core module under core_dir, loaded by
+every command. With --feature it is created as an opt-in feature module under
+modules_dir and attached to a command via --cmd (or the only command when the
+project has exactly one).`,
 	Args: cobra.MinimumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		p, err := newProject(".", false)
@@ -42,9 +52,34 @@ by every command.`,
 			featureName = args[1]
 		}
 
-		target := p.modulesDir()
-		if scaffoldModuleCore {
-			target = p.coreDir()
+		isFeature := scaffoldModuleFeature
+		target := p.coreDir()
+		if isFeature {
+			target = p.modulesDir()
+		}
+
+		attachCmd := ""
+		if isFeature {
+			commandNames := make([]string, 0, len(p.Cfg.Commands))
+			for name := range p.Cfg.Commands {
+				commandNames = append(commandNames, name)
+			}
+			sort.Strings(commandNames)
+			switch {
+			case scaffoldModuleTargetCmd != "":
+				if _, ok := p.Cfg.Commands[scaffoldModuleTargetCmd]; !ok {
+					return fmt.Errorf("unknown command %q (create it first with 'hestia add cmd %s')", scaffoldModuleTargetCmd, scaffoldModuleTargetCmd)
+				}
+				attachCmd = scaffoldModuleTargetCmd
+			case len(commandNames) == 1:
+				attachCmd = commandNames[0]
+			case len(commandNames) == 0:
+				return fmt.Errorf("no commands configured: add one with 'hestia add cmd <name>' or create a core module without --feature")
+			default:
+				return fmt.Errorf("multiple commands configured (%s): pass --cmd <command> to attach feature module %q", strings.Join(commandNames, ", "), modName)
+			}
+		} else if scaffoldModuleTargetCmd != "" {
+			return fmt.Errorf("--cmd only applies to --feature modules: core modules are loaded by every command")
 		}
 
 		modDir := filepath.Join(p.Root, target, modName)
@@ -54,19 +89,19 @@ by every command.`,
 			return fmt.Errorf("module %q already exists at %s", modName, modDir)
 		}
 
-		os.MkdirAll(featureDir, 0755)
-		// @note #tool-20261029-005 issue : Per-module model/migrations directories are scaffolded but nothing populates them
-		// @priority medium
-		// @tags #tooling #migrations
-		// @author claude
-		// @see #tool-20261029-006
-		// @status resolved
-		// Chose option (a), project-level migrations: add module and service new no longer scaffold model/migrations. hestia sync and hestia migrate write one migrations/ package and schemas.lock.json at the project root, and an app applies them with Migrate: migrations.Apply. Removing the directory is a visible change for anyone using the per-service layout.
-		//
-		// This (and `service new --model` in service.go) creates <module>/model/migrations, but anansi's config has a single schema.migrations_dir and lockfile, and hestia's own repo keeps all 16 migrations in core/internal/migrations (there are no per-service model/migrations directories). The scaffolded directories stay empty and imply a per-module layout the tooling cannot produce, since one run emits into one directory.
-		// Decide: (a) a project-level migrations directory and drop this scaffolding, or (b) teach anansi per-schema output (for example a schema-relative migrations_dir) so each module owns its migrations and lockfile entries. (b) matters if modules are meant to ship independently. Related config question: #tool-20261029-006.
+		if err := os.MkdirAll(filepath.Join(featureDir, "model"), 0755); err != nil {
+			return fmt.Errorf("create service model directory: %w", err)
+		}
+		migrationsDir := filepath.Join(modDir, "migrations")
+		if err := os.MkdirAll(migrationsDir, 0755); err != nil {
+			return fmt.Errorf("create %s: %w", migrationsDir, err)
+		}
+		if err := writeFile(filepath.Join(migrationsDir, "registry.go"), scaffoldMigrationsRegistry(modName)); err != nil {
+			return err
+		}
 
-		if err := writeFile(filepath.Join(modDir, "module.go"), scaffoldModule(modName)); err != nil {
+		migrationsImport := p.moduleImport(modDir) + "/migrations"
+		if err := writeFile(filepath.Join(modDir, "module.go"), scaffoldModule(modName, migrationsImport)); err != nil {
 			return err
 		}
 		if err := writeFile(filepath.Join(featureDir, "handler.go"), scaffoldHandler(modName, featureName)); err != nil {
@@ -88,12 +123,32 @@ by every command.`,
 			return err
 		}
 
-		fmt.Printf("Scaffolded module %q at %s\n", modName, modDir)
+		if isFeature {
+			cc := p.Cfg.Commands[attachCmd]
+			already := false
+			for _, u := range cc.Uses {
+				if u == modName {
+					already = true
+					break
+				}
+			}
+			if !already {
+				cc.Uses = append(cc.Uses, modName)
+				p.Cfg.Commands[attachCmd] = cc
+				if err := writeConfig(p.Root, p.Cfg); err != nil {
+					return err
+				}
+			}
+			fmt.Printf("Attached feature module %q to command %q\n", modName, attachCmd)
+		}
+
+		kind := "core"
+		if isFeature {
+			kind = "feature"
+		}
+		fmt.Printf("Scaffolded %s module %q at %s\n", kind, modName, modDir)
 		if err := p.genModuleRegistry(); err != nil {
 			return err
-		}
-		if err := p.regenCommandModules(); err != nil {
-			return fmt.Errorf("regenerate command modules: %w", err)
 		}
 		return nil
 	},
@@ -103,8 +158,12 @@ func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content+"\n"), 0644)
 }
 
-func scaffoldModule(modName string) string {
-	return fmt.Sprintf(`package %s
+// scaffoldModule renders a module.go. When migrationsImport is provided (the
+// module-scoped layout) the module implements Migrate by delegating to its
+// own migrations package; without it BaseModule's no-op Migrate is used.
+func scaffoldModule(modName string, migrationsImport ...string) string {
+	if len(migrationsImport) == 0 || migrationsImport[0] == "" {
+		return fmt.Sprintf(`package %s
 
 import (
 	"context"
@@ -137,6 +196,69 @@ func (m Module) Capabilities(rt abstract.Container) ([]abstract.Capability, erro
 	}, nil
 }
 `, modName, modName, modName)
+	}
+	return fmt.Sprintf(`package %s
+
+import (
+	"context"
+
+	"github.com/asaidimu/go-anansi/v8/core/persistence/base"
+	"github.com/asaidimu/hestia/core/abstract"
+	module "github.com/asaidimu/hestia/core/runtime/module"
+	%q
+)
+
+type Module struct {
+	module.BaseModule
+}
+
+func New() *Module {
+	return &Module{}
+}
+
+func (m Module) Name() string { return %q }
+
+func (m Module) Migrate(ctx context.Context, p base.Persistence) error {
+	return migrations.Apply(ctx, p)
+}
+
+func (m Module) Setup(ctx context.Context, rt abstract.Container) error {
+	return RegisterServices(rt)
+}
+
+func (m Module) Capabilities(rt abstract.Container) ([]abstract.Capability, error) {
+	regs, err := CollectServiceRegistrations(rt)
+	if err != nil {
+		return nil, err
+	}
+	return []abstract.Capability{
+		{Name: %q, Messages: regs},
+	}, nil
+}
+`, modName, migrationsImport[0], modName, modName)
+}
+
+// scaffoldMigrationsRegistry writes the placeholder migrations package for a
+// newly scaffolded module. The first `hestia migrate <module>` overwrites it
+// with the generated migration registry.
+func scaffoldMigrationsRegistry(modName string) string {
+	return fmt.Sprintf(`// Package migrations holds the schema migrations for module %q.
+//
+// This placeholder is replaced by the generated registry when the module's
+// schemas are migrated with hestia migrate (or hestia sync).
+package migrations
+
+import (
+	"context"
+
+	"github.com/asaidimu/go-anansi/v8/core/persistence/base"
+)
+
+// Apply applies the module's pending migrations.
+func Apply(ctx context.Context, p base.Persistence) error {
+	return nil
+}
+`, modName)
 }
 
 func scaffoldHandler(modName, featureName string) string {

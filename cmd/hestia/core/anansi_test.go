@@ -52,7 +52,7 @@ func TestAnansiConfigFor(t *testing.T) {
 		cfg  Config
 		glob string
 	}{
-		{"new style scans core and modules", Config{CoreDir: "core", ModulesDir: "modules"}, "{core,modules}/**/*.schema.json"},
+		{"new style scans service models", Config{CoreDir: "core", ModulesDir: "modules"}, "{core,modules}/*/*/model/**/*.schema.json"},
 		{"legacy modules list", Config{Modules: Modules{"core/system"}}, "core/system/**/*.schema.json"},
 		{"no configuration falls back to the legacy directory", Config{}, "module/**/*.schema.json"},
 	}
@@ -98,20 +98,20 @@ func TestAnansiConfigAt_Overlay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Schema.Glob != "{core,modules}/**/*.schema.json" {
+		if cfg.Schema.Glob != "{core,modules}/*/*/model/**/*.schema.json" {
 			t.Fatalf("glob = %q", cfg.Schema.Glob)
 		}
 	})
 
 	t.Run("a partial anansi.json does not reset the derived glob", func(t *testing.T) {
-		cfg, err := anansiConfigAt(newProject(t, `{"schema":{"migrations_dir":"db/migrations/"}}`))
+		cfg, err := anansiConfigAt(newProject(t, `{"metadata":{"schema_path":"meta.schema.json"}}`))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Schema.MigrationsDir != "db/migrations/" {
-			t.Errorf("migrations_dir = %q, want the file's value", cfg.Schema.MigrationsDir)
+		if cfg.Metadata.SchemaPath != "meta.schema.json" {
+			t.Errorf("metadata.schema_path = %q, want the file's value", cfg.Metadata.SchemaPath)
 		}
-		if cfg.Schema.Glob != "{core,modules}/**/*.schema.json" {
+		if cfg.Schema.Glob != "{core,modules}/*/*/model/**/*.schema.json" {
 			t.Errorf("glob = %q: a file that does not mention it must leave the derived value alone", cfg.Schema.Glob)
 		}
 		if len(cfg.GoGen.NameRules) != 1 {
@@ -119,13 +119,16 @@ func TestAnansiConfigAt_Overlay(t *testing.T) {
 		}
 	})
 
-	t.Run("fields the file sets win", func(t *testing.T) {
-		cfg, err := anansiConfigAt(newProject(t, `{"schema":{"glob":"only/here/**/*.schema.json","lockfile":"x.lock.json"}}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if cfg.Schema.Glob != "only/here/**/*.schema.json" || cfg.Schema.Lockfile != "x.lock.json" {
-			t.Fatalf("glob/lockfile = %q/%q", cfg.Schema.Glob, cfg.Schema.Lockfile)
+	t.Run("schema path overrides are rejected in module-scoped projects", func(t *testing.T) {
+		for _, field := range []string{
+			`{"schema":{"glob":"only/here/**/*.schema.json"}}`,
+			`{"schema":{"lockfile":"x.lock.json"}}`,
+			`{"schema":{"migrations_dir":"db/migrations/"}}`,
+		} {
+			_, err := anansiConfigAt(newProject(t, field))
+			if err == nil || !strings.Contains(err.Error(), "module-scoped") {
+				t.Errorf("%s: err = %v, want a module-scoped override rejection", field, err)
+			}
 		}
 	})
 
@@ -134,6 +137,51 @@ func TestAnansiConfigAt_Overlay(t *testing.T) {
 			t.Fatal("want an error")
 		}
 	})
+}
+
+func TestAnansiConfigAt_LegacySchemaOverridesStillWork(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "hestia.json"), `{"module":"example.com/p","modules":["core/system"]}`)
+	writeTestFile(t, filepath.Join(root, "anansi.json"), `{"schema":{"glob":"only/here/**/*.schema.json","lockfile":"x.lock.json","migrations_dir":"db/migrations"}}`)
+	cfg, err := anansiConfigAt(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Schema.Glob != "only/here/**/*.schema.json" || cfg.Schema.Lockfile != "x.lock.json" || cfg.Schema.MigrationsDir != "db/migrations" {
+		t.Fatalf("schema settings = %+v, want legacy anansi.json overrides", cfg.Schema)
+	}
+}
+
+func TestModuleAnansiConfig(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "hestia.json"), `{"module":"example.com/p","core_dir":"core","modules_dir":"modules"}`)
+	writeTestFile(t, filepath.Join(dir, "anansi.json"), `{"gogen":{"name_rules":[{"pattern":"^_(.+)_$","prefix":"Acme"}]}}`)
+	t.Chdir(dir)
+	p, err := newProject(".", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := p.moduleAnansiConfig("core/shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	abs, err := filepath.Abs("core/shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.ToSlash(abs)
+	if cfg.Schema.Glob != want+"/**/model/**/*.schema.json" {
+		t.Errorf("glob = %q, want %q", cfg.Schema.Glob, want+"/**/model/**/*.schema.json")
+	}
+	if cfg.Schema.Lockfile != want+"/migrations/schemas.lock.json" {
+		t.Errorf("lockfile = %q", cfg.Schema.Lockfile)
+	}
+	if cfg.Schema.MigrationsDir != want+"/migrations" {
+		t.Errorf("migrations_dir = %q", cfg.Schema.MigrationsDir)
+	}
+	if len(cfg.GoGen.NameRules) != 1 || cfg.GoGen.NameRules[0].Prefix != "Acme" {
+		t.Errorf("generator options were not inherited: %+v", cfg.GoGen.NameRules)
+	}
 }
 
 func TestAnansiConfigAt_MalformedHestiaJSON(t *testing.T) {
@@ -170,7 +218,7 @@ func TestResolveAnansiConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Schema.Glob != "{core,modules}/**/*.schema.json" {
+		if cfg.Schema.Glob != "{core,modules}/*/*/model/**/*.schema.json" {
 			t.Fatalf("glob = %q", cfg.Schema.Glob)
 		}
 	})
@@ -199,9 +247,9 @@ func TestAnansiCmds_Surface(t *testing.T) {
 	}
 	sort.Strings(names)
 
-	want := []string{"agents", "codegen", "migrate", "schema"}
+	want := []string{"agents", "codegen"}
 	if !reflect.DeepEqual(names, want) {
-		t.Fatalf("mounted commands = %v, want %v (scaffold is left out: init and add own project creation)", names, want)
+		t.Fatalf("mounted commands = %v, want %v (scaffold is left out: init and add own project creation; hestia owns migrate/model)", names, want)
 	}
 }
 

@@ -77,6 +77,7 @@ func (s *BlobsService) CreateNamespace(ctx context.Context, msg abstract.Message
 //	rule="root",
 //	resource_id="ns",
 //	description="Delete a blob namespace",
+//	result="empty",
 //
 // )
 func (s *BlobsService) DeleteNamespace(ctx context.Context, msg abstract.Message, input *model.NsDeleteInput) (*abstract.Result, error) {
@@ -142,6 +143,7 @@ func (s *BlobsService) UploadBlob(ctx context.Context, msg abstract.Message, inp
 //	resource_id="key",
 //	catchall="key",
 //	description="Download a blob",
+//	result="blob",
 //
 // )
 func (s *BlobsService) DownloadBlob(ctx context.Context, msg abstract.Message, input *model.BlobDownloadInput) (*abstract.Result, error) {
@@ -158,6 +160,7 @@ func (s *BlobsService) DownloadBlob(ctx context.Context, msg abstract.Message, i
 //	resource_id="key",
 //	catchall="key",
 //	description="Delete a blob",
+//	result="empty",
 //
 // )
 func (s *BlobsService) DeleteBlob(ctx context.Context, msg abstract.Message, input *model.BlobKeyInput) (*abstract.Result, error) {
@@ -249,6 +252,7 @@ func (s *BlobsService) ProgressUpload(ctx context.Context, msg abstract.Message,
 //	intent="create",
 //	rule="root",
 //	description="Abort a resumable blob upload",
+//	result="empty",
 //
 // )
 func (s *BlobsService) AbortUpload(ctx context.Context, msg abstract.Message, input *model.BlobAbortInput) (*abstract.Result, error) {

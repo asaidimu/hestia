@@ -214,3 +214,51 @@ func TestAnnotationBlocksMultiple(t *testing.T) {
 		}
 	}
 }
+
+func TestParseResultKinds(t *testing.T) {
+	anns, err := Parse(filepath.Join("testdata", "results"))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	byName := map[string]Annotation{}
+	for _, a := range anns {
+		byName[a.MessageName] = a
+	}
+	cases := []struct {
+		name       string
+		result     ResultKind
+		resultKind ResultKind
+	}{
+		{"system:results:item:create", ResultDocument, ResultDocument},
+		{"system:results:item:list", ResultDocuments, ResultDocuments},
+		{"system:results:item:page", ResultPage, ResultPage},
+		{"system:results:blob:get", ResultBlob, ResultBlob},
+		{"system:results:raw:get", ResultRaw, ResultRaw},
+		{"system:results:raw:watch", ResultRaw, ResultStream},
+		{"system:results:raw:document", ResultRaw, ResultDocument},
+		{"system:results:explicit:list", ResultRaw, ResultDocuments},
+	}
+	for _, tc := range cases {
+		a, ok := byName[tc.name]
+		if !ok {
+			t.Errorf("missing annotation %s", tc.name)
+			continue
+		}
+		if a.Result != tc.result {
+			t.Errorf("%s: Result = %s, want %s", tc.name, a.Result, tc.result)
+		}
+		if a.ResultKind != tc.resultKind {
+			t.Errorf("%s: ResultKind = %s, want %s", tc.name, a.ResultKind, tc.resultKind)
+		}
+	}
+}
+
+func TestParseRejectsInvalidResultKind(t *testing.T) {
+	_, err := Parse(filepath.Join("testdata", "bad_result"))
+	if err == nil {
+		t.Fatal("expected error for invalid result= attribute, got nil")
+	}
+	if !strings.Contains(err.Error(), "invalid result") {
+		t.Fatalf("error should name invalid result, got: %v", err)
+	}
+}

@@ -43,6 +43,7 @@ func NewCollectionsService(rt abstract.Container) (*CollectionsService, error) {
 //   rule="root",
 //   description="List collections",
 //   output="model.CollectionListOutput",
+//   result="page",
 // )
 func (s *CollectionsService) ListCollections(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
 	return NewCollectionListHandler(s.persist)(ctx, msg)
@@ -83,6 +84,7 @@ func (s *CollectionsService) CreateCollection(ctx context.Context, msg abstract.
 //   rule="root",
 //   resource_id="name",
 //   description="Delete collection via API",
+//   result="document",
 // )
 func (s *CollectionsService) DeleteCollection(ctx context.Context, msg abstract.Message, input *model.CollectionDeleteInput) (*abstract.Result, error) {
 	return NewCollectionDeleteHandler(s.persist, s.policy, s.registry, s.logger)(ctx, msg)
@@ -96,6 +98,7 @@ func (s *CollectionsService) DeleteCollection(ctx context.Context, msg abstract.
 //   rule="root",
 //   description="Query collection documents",
 //   output="model.CollectionQueryOutput",
+//   result="page",
 // )
 func (s *CollectionsService) QueryDocuments(ctx context.Context, msg abstract.Message, input *model.CollectionDocQueryInput) (*abstract.Result, error) {
 	return NewCollectionQueryHandler(s.persist)(ctx, msg)
@@ -150,6 +153,7 @@ func (s *CollectionsService) UpdateDocument(ctx context.Context, msg abstract.Me
 //   rule="root",
 //   resource_id="doc_id",
 //   description="Delete document from collection",
+//   result="empty",
 // )
 func (s *CollectionsService) DeleteDocument(ctx context.Context, msg abstract.Message, input *model.CollectionDocDeleteInput) (*abstract.Result, error) {
 	return NewDocumentDeleteHandler(s.persist)(ctx, msg)
@@ -180,6 +184,7 @@ func (s *CollectionsService) UpdateManyDocuments(ctx context.Context, msg abstra
 //   rule="root",
 //   internal="true",
 //   description="Query users collection",
+//   result="page",
 // )
 // @hestia.register(
 //   name="system:collections:_api_key:read",
@@ -187,6 +192,7 @@ func (s *CollectionsService) UpdateManyDocuments(ctx context.Context, msg abstra
 //   rule="root",
 //   internal="true",
 //   description="Query API keys collection",
+//   result="page",
 // )
 // @hestia.register(
 //   name="system:collections:_operation_policy:read",
@@ -194,6 +200,7 @@ func (s *CollectionsService) UpdateManyDocuments(ctx context.Context, msg abstra
 //   rule="root",
 //   internal="true",
 //   description="Query policy operations",
+//   result="page",
 // )
 // @hestia.register(
 //   name="system:collections:_iam_rule:read",
@@ -201,6 +208,7 @@ func (s *CollectionsService) UpdateManyDocuments(ctx context.Context, msg abstra
 //   rule="root",
 //   internal="true",
 //   description="Query policy rules",
+//   result="page",
 // )
 // @hestia.register(
 //   name="system:collections:_access_log:read",
@@ -208,6 +216,7 @@ func (s *CollectionsService) UpdateManyDocuments(ctx context.Context, msg abstra
 //   rule="root",
 //   internal="true",
 //   description="Query access logs",
+//   result="page",
 // )
 func (s *CollectionsService) ReadCollection(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
 	return NewReadCollectionHandler(s.persist)(ctx, msg)
@@ -223,6 +232,7 @@ func (s *CollectionsService) ReadCollection(ctx context.Context, msg abstract.Me
 //   rule="root",
 //   description="Query users collection",
 //   output="usersmodel.UserQueryOutput",
+//   result="page",
 // )
 func (s *CollectionsService) QueryUsers(ctx context.Context, msg abstract.Message, input *usersmodel.UserQueryInput) (*abstract.Result, error) {
 	return NewUsersQueryHandler(s.persist, s.logger)(ctx, msg)
@@ -237,6 +247,7 @@ func (s *CollectionsService) QueryUsers(ctx context.Context, msg abstract.Messag
 //   rule="root",
 //   description="Query audit logs",
 //   output="auditmodel.LogQueryOutput",
+//   result="page",
 // )
 func (s *CollectionsService) QueryAuditLogs(ctx context.Context, msg abstract.Message, input *auditmodel.LogQueryInput) (*abstract.Result, error) {
 	return NewNamedCollectionQueryHandler("_audit_log_", s.persist)(ctx, msg)
@@ -251,6 +262,7 @@ func (s *CollectionsService) QueryAuditLogs(ctx context.Context, msg abstract.Me
 //   rule="root",
 //   description="Export audit logs",
 //   output="auditmodel.LogQueryOutput",
+//   result="page",
 // )
 func (s *CollectionsService) ExportAuditLogs(ctx context.Context, msg abstract.Message, input *auditmodel.LogQueryInput) (*abstract.Result, error) {
 	return NewNamedCollectionQueryHandler("_audit_log_", s.persist)(ctx, msg)
@@ -267,6 +279,7 @@ func (s *CollectionsService) ExportAuditLogs(ctx context.Context, msg abstract.M
 //   rule="root",
 //   description="Query operation policies",
 //   output="model.CollectionQueryOutput",
+//   result="page",
 // )
 func (s *CollectionsService) QueryOperationPolicies(ctx context.Context, msg abstract.Message, input *model.CollectionPolicyQueryInput) (*abstract.Result, error) {
 	return NewNamedCollectionQueryHandler("_operation_policy_", s.persist)(ctx, msg)

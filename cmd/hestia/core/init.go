@@ -121,11 +121,6 @@ Examples:
 		}
 		fmt.Printf("Wrote %s\n", mainPath)
 
-		// Generate per-command stub
-		if err := writeCommandStub(dir, cfg, basename); err != nil {
-			return fmt.Errorf("write command stub: %w", err)
-		}
-
 		// Write minimal Makefile
 		makefilePath := filepath.Join(dir, "Makefile")
 		makefileContent := fmt.Sprintf(`VERSION ?= dev

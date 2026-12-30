@@ -13,6 +13,7 @@ Verified against `core/abstract/module.go`, `core/system/module.go`
 ```go
 type Module interface {
 	Name() string
+	Migrate(ctx context.Context, p base.Persistence) error
 	Setup(ctx context.Context, rt abstract.Container) error
 	Capabilities(rt abstract.Container) ([]Capability, error) // Name + Messages []MessageRegistration
 	Dependencies() []string                // module names that must init first
@@ -30,8 +31,10 @@ package mymod
 import (
 	"context"
 
+	"github.com/asaidimu/go-anansi/v8/core/persistence/base"
 	"github.com/asaidimu/hestia/core/abstract"
 	"github.com/asaidimu/hestia/core/runtime/module"
+	"github.com/user/myapp/modules/mymod/migrations"
 )
 
 type Module struct {
@@ -40,7 +43,14 @@ type Module struct {
 
 func (m *Module) Name() string { return "mymod" }
 
-// Setup runs in the first boot phase, in dependency order, with the shared
+// Migrate runs in dependency order before ANY module's Setup. Module-scoped
+// projects get this method generated in module.go, delegating to the module's
+// own migrations package (migrations.Apply).
+func (m *Module) Migrate(ctx context.Context, p base.Persistence) error {
+	return migrations.Apply(ctx, p)
+}
+
+// Setup runs after all migrations, in dependency order, with the shared
 // runtime container. Register your service providers here; resolve the base
 // providers (persistence, logger, dispatcher) via abstract.MustResolve[T](rt).
 func (m *Module) Setup(ctx context.Context, rt abstract.Container) error {
@@ -62,19 +72,25 @@ func (m *Module) Capabilities(rt abstract.Container) ([]abstract.Capability, err
 ```
 
 `RegisterModules` (see `core/internal/boot/app.go`) topological-sorts by
-`Dependencies`, then in phase 1 calls `Setup` on each (providers registered
-into the shared container, seeded with persistence/logger/dispatcher), in phase
-2 seals the container with `Rebuild`, then in phase 3 calls each module's
-`Capabilities` to collect registrations, validates each name (must be 4
-segments) and installs the handlers into the `LocalDispatcher`. This is why
-features expose `Register(rt)` + `Registrations(rt)` — the module's `Setup`
-registers their providers and `Capabilities` resolves them.
+`Dependencies`, then in phase 0 calls each module's `Migrate(ctx, p)` (all
+migrations finish before any `Setup`), in phase 1 calls `Setup` on each
+(providers registered into the shared container, seeded with
+persistence/logger/dispatcher), in phase 2 seals the container with `Rebuild`,
+then in phase 3 calls each module's `Capabilities` to collect registrations,
+validates each name (must be 4 segments) and installs the handlers into the
+`LocalDispatcher`. This is why features expose `Register(rt)` +
+`Registrations(rt)` — the module's `Setup` registers their providers and
+`Capabilities` resolves them.
 
 ## Wiring the app (`cmd/<app>/main.go`)
 
-The extension points (`Migrate`, `DispatcherChainFunc`, `BuildInterfaces`,
-`OnBootstrapped`, `OnReset`, `PersistenceFactory`) are **`SetupConfig` fields**,
-not Module methods. Wire them here:
+Module migrations live on `Module.Migrate`, and generated command main files
+pass `Modules: autogen.<Command>Modules()` so a command only loads and migrates
+the core modules plus its selected feature modules. Other extension points
+(`DispatcherChainFunc`, `BuildInterfaces`, `OnBootstrapped`, `OnReset`,
+`PersistenceFactory`) are **`SetupConfig` fields**. `SetupConfig.Migrate` is an
+escape hatch for custom post-boot migrations; prefer `Module.Migrate` for
+schema migrations. Wire them here:
 
 ```go
 package main
@@ -83,19 +99,14 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/asaidimu/go-anansi/v8/core/persistence/base"
-
 	hestia "github.com/asaidimu/hestia/core"
-	"github.com/asaidimu/hestia/core/runtime"
+	"github.com/asaidimu/hestia/core/abstract"
 )
 
 func main() {
 	app, err := hestia.Setup(hestia.SetupConfig{
 		SessionSecret: "s3cret",
 		Modules:       []hestia.Module{&mymod.Module{}}, // or RegisterModules after Setup
-		Migrate: func(ctx context.Context, p base.Persistence) error {
-			return mydata.Migrate(ctx, p) // your collection/migrations
-		},
 		DispatcherChainFunc: func(chain abstract.ChainEditor) {
 			// insert links AFTER "secure" — never before it
 		},
@@ -116,8 +127,9 @@ func main() {
 
 Notes verified from `core/hestia.go`:
 - `SessionSecret` is **required** (or `SESSION_SECRET` env).
-- `Setup` runs boot first (migrations + SystemModule), **then** `cfg.Migrate`
-  with `application.Persistence()`, then registers `cfg.Modules`, then builds
+- `Setup` boots the SystemModule first (its `Migrate` before its `Setup`), then
+  runs the optional `cfg.Migrate` escape hatch, then registers `cfg.Modules`
+  (each module's `Migrate` before any module's `Setup`), then builds
   interfaces. Default interfaces are HTTP (`/api`, fasthttp) + CLI.
 - `SetupConfig.Bootstrap *bool` — set `false` to skip the boot phase entirely
   (returns a wired but un-booted app).

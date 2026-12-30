@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { HttpTransport } from "./client"
-import { ROUTE_TABLE } from "./routes.gen"
+import { HestiaClient } from "../container"
+import { ROUTE_TABLE, type RouteName } from "./routes.gen"
 
 vi.mock("@asaidimu/network-client", () => {
   const mockRaw = {
@@ -69,4 +70,97 @@ describe("ROUTE_TABLE dispatch coverage", () => {
       expect(path).toBe(expectedPath(spec))
     })
   }
+})
+
+describe("HttpTransport extra routes", () => {
+  const extraRoutes = {
+    "shop:orders:order:get": {
+      method: "GET",
+      route: "/shop/orders/order/get/{order_id}",
+      arguments: ["order_id"],
+    },
+  } as const
+  type ExtraRouteName = keyof typeof extraRoutes
+
+  it("dispatches and resolves URLs for both core and extension routes", async () => {
+    const client = new HttpTransport<RouteName | ExtraRouteName>(
+      "http://test.local",
+      "/api",
+      undefined,
+      undefined,
+      extraRoutes,
+    )
+    const mock = (createNetworkClient as ReturnType<typeof vi.fn>).mock
+    const raw = mock.results[mock.results.length - 1]!.value
+    vi.clearAllMocks()
+    raw.get.mockResolvedValueOnce(okResponse({ id: "42" }))
+
+    await client.dispatch("shop:orders:order:get", { arguments: { order_id: "42" } })
+
+    expect(raw.get).toHaveBeenCalledTimes(1)
+    expect(raw.get.mock.calls[0]![0]).toBe("api/shop/orders/order/get/42")
+    expect(client.routeUrl("shop:orders:order:get", { order_id: "a b" })).toBe(
+      "http://test.local/api/shop/orders/order/get/a%20b",
+    )
+    expect(client.routeUrl("system:core:heartbeat")).toBe(
+      "http://test.local/api/system/core/heartbeat",
+    )
+  })
+
+  it("throws ROUTE_NOT_FOUND for an unregistered route", async () => {
+    const client = new HttpTransport("http://test.local", "/api")
+    await expect(
+      client.dispatch("shop:orders:order:missing" as RouteName),
+    ).rejects.toMatchObject({ code: "ROUTE_NOT_FOUND" })
+  })
+
+
+  it("HestiaClient.dispatch delegates typed extension routes to its transport", async () => {
+    const transport = new HttpTransport<RouteName | ExtraRouteName>(
+      "http://test.local",
+      "/api",
+      undefined,
+      undefined,
+      extraRoutes,
+    )
+    const mock = (createNetworkClient as ReturnType<typeof vi.fn>).mock
+    const raw = mock.results[mock.results.length - 1]!.value
+    vi.clearAllMocks()
+    raw.get.mockResolvedValueOnce(okResponse({ id: "42" }))
+
+    const api = new HestiaClient<RouteName | ExtraRouteName>({
+      baseUrl: "http://test.local",
+      transport,
+      autoHeartbeat: false,
+    })
+    try {
+      const res = await api.dispatch<{ id: string }>("shop:orders:order:get", {
+        arguments: { order_id: "42" },
+      })
+      expect(res.data).toEqual({ id: "42" })
+      expect(raw.get).toHaveBeenCalledTimes(1)
+      expect(raw.get.mock.calls[0]![0]).toBe("api/shop/orders/order/get/42")
+    } finally {
+      await api.close()
+    }
+  })
+
+  it("fails fast when an extra route shadows a built-in route", () => {
+    expect(
+      () =>
+        new HttpTransport<string>(
+          "http://test.local",
+          "/api",
+          undefined,
+          undefined,
+          {
+            "system:core:heartbeat": {
+              method: "GET",
+              route: "/hijacked",
+              arguments: [],
+            },
+          },
+        ),
+    ).toThrow(/already defined by the built-in route table/)
+  })
 })

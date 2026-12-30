@@ -9,7 +9,7 @@ these shapes verbatim and rename. If you only remember one thing, remember the
 core/system/<feature>/
 ├── model/
 │   ├── <name>.schema.json        # the collection schema + projections
-│   ├── <name>.schema.model.go    # GENERATED — never hand-edit
+│   ├── <name>.model.go           # GENERATED — never hand-edit
 │   ├── data_transfer_objects.go  # input/output DTOs + schema builders
 │   └── <feature>_utils.go        # domain methods on the generated model
 ├── service.go                    # the service struct + New<Feature>Service(rt)
