@@ -39,6 +39,23 @@ const (
 // messages listed in authRateLimitedMessages (login, elevate, confirm, ...).
 // The per-operation RateLimitPolicy on the dispatch path remains the second
 // layer (see the ratelimit dispatcher link).
+//
+// @note #auth-20270101-001 issue : Dead session cookie blocks re-login
+// @status resolved
+// @priority high
+// @tags #auth #sessions #cookies
+//
+// A session cookie whose ValidateSession fails with TOKEN_REVOKED (abrupt
+// process death with an in-memory SessionStore, expired/revoked store record,
+// logout elsewhere) was deliberately left in place to protect multi-tab
+// rotation. But authMiddleware returned 401 before the login handler ran, so
+// the browser could never mint a new session while still sending the old
+// cookie — it was locked out until the cookie was cleared by hand.
+// Resolved: on unauthenticated credential-entry operations (authLimitedOps:
+// session:create, token:elevate, password:confirm) a TOKEN_REVOKED cookie is
+// ignored and the request proceeds as anonymous into the handler; a
+// successful login replaces the cookie via attachCookieToResponse. Other
+// operations still fail closed and keep the cookie for rotation safety.
 func (o *Interface) authMiddleware(ctx context.Context, req Request, next handlerFunc) (Response, error) {
 	if claims, ok := runtimecontext.ClaimsFromContext(ctx); ok && claims.UserID != "" {
 		return next(ctx, req)
@@ -51,82 +68,90 @@ func (o *Interface) authMiddleware(ctx context.Context, req Request, next handle
 
 			info, err := o.credProv.ValidateSession(cookie)
 			if err != nil {
-				if action != nil && !isRevokedSession(err) {
-					// A rotated-out session is not proof that the browser's
-					// cookie is dead: another tab may already hold the rotated
-					// cookie, and clearing is shared browser state. Only clear
-					// for genuinely unusable tokens.
-					action.Clear = true
+				if isRevokedSession(err) && o.isAuthEntryOperation(req.Operation) {
+					// A dead session cookie must not block establishing a new
+					// session: credential entry points are anonymous by design.
+					// Ignore the cookie and fall through to the anonymous path
+					// below; leave the cookie intact for multi-tab rotation
+					// safety (a successful login overwrites it).
+				} else {
+					if action != nil && !isRevokedSession(err) {
+						// A rotated-out session is not proof that the browser's
+						// cookie is dead: another tab may already hold the rotated
+						// cookie, and clearing is shared browser state. Only clear
+						// for genuinely unusable tokens.
+						action.Clear = true
+					}
+					return Response{Status: 401}, runtime.ErrUnauthorized.WithCause(err)
 				}
-				return Response{Status: 401}, runtime.ErrUnauthorized.WithCause(err)
-			}
+			} else {
+				now := time.Now().Unix()
+				elapsed := now - info.IssuedAt
 
-			now := time.Now().Unix()
-			elapsed := now - info.IssuedAt
-
-			// Idle timeout — session expired
-			if elapsed > int64(o.idleTTL.Seconds()) {
-				if action != nil {
-					action.Clear = true
-				}
-				return Response{Status: 401}, runtime.ErrUnauthorized
-			}
-
-			// Session revocation check — ensure token_version matches the current user's
-			if o.userModel != nil {
-				user, err := o.userModel.GetActiveByID(ctx, info.UserID)
-				if err != nil {
+				// Idle timeout — session expired
+				if elapsed > int64(o.idleTTL.Seconds()) {
 					if action != nil {
 						action.Clear = true
 					}
 					return Response{Status: 401}, runtime.ErrUnauthorized
 				}
-				currentVersion := user.GetTokenVersion()
-				if info.TokenVersion != currentVersion {
-					if action != nil {
-						action.Clear = true
+
+				// Session revocation check — ensure token_version matches the current user's
+				if o.userModel != nil {
+					user, err := o.userModel.GetActiveByID(ctx, info.UserID)
+					if err != nil {
+						if action != nil {
+							action.Clear = true
+						}
+						return Response{Status: 401}, runtime.ErrUnauthorized
 					}
-					return Response{Status: 401}, runtime.ErrUnauthorized
-				}
-			}
-
-			// Sliding window — refresh cookie
-			if elapsed > int64(o.refreshTTL.Seconds()) {
-				if _, skip := o.noRefreshOps[req.Operation]; !skip {
-					newToken, err := o.credProv.RefreshSession(info)
-					if err == nil && action != nil {
-						action.SetToken = newToken
+					currentVersion := user.GetTokenVersion()
+					if info.TokenVersion != currentVersion {
+						if action != nil {
+							action.Clear = true
+						}
+						return Response{Status: 401}, runtime.ErrUnauthorized
 					}
 				}
-			}
 
-			ident := o.resolveIdentity(ctx, info.UserID)
-			// S-4: carry the live session ID through the identity so handlers
-			// (logout) can address the current session.
-			if ident != nil {
-				if props, ok := ident.Properties.(map[string]any); ok {
-					props["token_id"] = info.SessionID
-					props["expires_at"] = info.ExpiresAt
+				// Sliding window — refresh cookie
+				if elapsed > int64(o.refreshTTL.Seconds()) {
+					if _, skip := o.noRefreshOps[req.Operation]; !skip {
+						newToken, err := o.credProv.RefreshSession(info)
+						if err == nil && action != nil {
+							action.SetToken = newToken
+						}
+					}
 				}
-			}
 
-			// Check for API key elevation — if present, overlay elevated
-			// identity on the session, setting on_behalf_of_id for audit.
-			// A failed elevation is NOT silently ignored — it flows through
-			// as anonymous so the authorization dispatcher logs the denial.
-			if apiKey := o.extractAPIKey(req); apiKey != "" {
-				elevated, err := o.identityProv.Authenticate("api_key", apiKey)
-				if err != nil || elevated == nil {
+				ident := o.resolveIdentity(ctx, info.UserID)
+				// S-4: carry the live session ID through the identity so handlers
+				// (logout) can address the current session.
+				if ident != nil {
+					if props, ok := ident.Properties.(map[string]any); ok {
+						props["token_id"] = info.SessionID
+						props["expires_at"] = info.ExpiresAt
+					}
+				}
+
+				// Check for API key elevation — if present, overlay elevated
+				// identity on the session, setting on_behalf_of_id for audit.
+				// A failed elevation is NOT silently ignored — it flows through
+				// as anonymous so the authorization dispatcher logs the denial.
+				if apiKey := o.extractAPIKey(req); apiKey != "" {
+					elevated, err := o.identityProv.Authenticate("api_key", apiKey)
+					if err != nil || elevated == nil {
+						ctx = context.WithValue(ctx, runtime.AuditOnBehalfOfIDKey, info.UserID)
+						return o.authenticated(ctx, nil, next, req)
+					}
 					ctx = context.WithValue(ctx, runtime.AuditOnBehalfOfIDKey, info.UserID)
-					return o.authenticated(ctx, nil, next, req)
+					props, _ := elevated.Properties.(map[string]any)
+					props["token_type"] = "elevated"
+					return o.authenticated(ctx, elevated, next, req)
 				}
-				ctx = context.WithValue(ctx, runtime.AuditOnBehalfOfIDKey, info.UserID)
-				props, _ := elevated.Properties.(map[string]any)
-				props["token_type"] = "elevated"
-				return o.authenticated(ctx, elevated, next, req)
-			}
 
-			return o.authenticated(ctx, ident, next, req)
+				return o.authenticated(ctx, ident, next, req)
+			}
 		}
 	}
 
@@ -169,6 +194,17 @@ func (o *Interface) authMiddleware(ctx context.Context, req Request, next handle
 func isRevokedSession(err error) bool {
 	var sysErr *common.SystemError
 	return errors.As(err, &sysErr) && sysErr.Code == "TOKEN_REVOKED"
+}
+
+// isAuthEntryOperation reports whether op is an unauthenticated
+// credential-entry operation (login, token elevation, password confirm) from
+// authLimitedOps, which is keyed by both message name and route pattern.
+func (o *Interface) isAuthEntryOperation(op string) bool {
+	if op == "" || o.authLimitedOps == nil {
+		return false
+	}
+	_, ok := o.authLimitedOps[op]
+	return ok
 }
 
 func (o *Interface) resolveIdentity(ctx context.Context, userID string) *iam.Identity {

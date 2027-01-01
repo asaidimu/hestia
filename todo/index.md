@@ -41,6 +41,7 @@ between folders.
 | done | [done/TODO.md](done/TODO.md) | Earlier completed TODO log. |
 | done | [done/cli-module-registry-and-default-core.md](done/cli-module-registry-and-default-core.md) | Single `modules.go` aggregator; `add module` defaults to core, features opt-in. |
 | done | [done/hestia-client-sync-integration.md](done/hestia-client-sync-integration.md) | Offline-first client sync backed by `@asaidimu/utils-database`. |
+| done | [done/login-dead-session-cookie.md](done/login-dead-session-cookie.md) | Ignore revoked session cookies on credential-entry operations so login is never blocked by a dead cookie. |
 
 ## Folders
 

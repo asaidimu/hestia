@@ -12,6 +12,8 @@ import (
 
 	"github.com/asaidimu/hestia/core/abstract"
 	"github.com/asaidimu/hestia/core/runtime"
+	runtimecontext "github.com/asaidimu/hestia/core/runtime/context"
+	"github.com/asaidimu/hestia/core/runtime/ratestore"
 )
 
 // fakeCredProvider issues sessions whose token string simply encodes the
@@ -339,4 +341,94 @@ func TestAuthMiddleware_RevokedSessionDoesNotClearCookie(t *testing.T) {
 // Genuinely unusable tokens still clear the cookie.
 func TestAuthMiddleware_InvalidTokenClearsCookie(t *testing.T) {
 	assertCookieClear(t, common.NewSystemError("INVALID_TOKEN_SIGNATURE", "invalid token signature"), true)
+}
+
+func authEntryTestInterface(err error) *Interface {
+	return &Interface{
+		credProv:        invalidCredProvider{err: err},
+		cookieCfg:       runtime.CookieConfig{SessionName: "session"},
+		idleTTL:         time.Hour,
+		refreshTTL:      30 * time.Minute,
+		noRefreshOps:    map[string]struct{}{},
+		authRateLimiter: ratestore.New(),
+		authLimitedOps: map[string]struct{}{
+			msgSessionCreate:                       {},
+			"POST /api/system/auth/session/create": {},
+		},
+	}
+}
+
+// A TOKEN_REVOKED cookie (abrupt restart/empty SessionStore, logout
+// elsewhere) must not prevent logging in again: the login entry point
+// continues as anonymous so the handler can mint a fresh session. The cookie
+// is left intact here for multi-tab rotation safety; a successful login
+// overwrites it.
+func TestAuthMiddleware_RevokedCookieIgnoredForAuthEntryOperations(t *testing.T) {
+	for _, op := range []string{msgSessionCreate, "POST /api/system/auth/session/create"} {
+		t.Run(op, func(t *testing.T) {
+			o := authEntryTestInterface(common.NewSystemError("TOKEN_REVOKED", "session is no longer active"))
+			action := &cookieAction{}
+			ctx := context.WithValue(context.Background(), cookieActionKey, action)
+			req := Request{
+				Operation: op,
+				Cookies:   map[string]string{"session": "dead-cookie"},
+			}
+			nextCalled := false
+			resp, err := o.authMiddleware(ctx, req, func(ctx context.Context, r Request) (Response, error) {
+				nextCalled = true
+				claims, _ := runtimecontext.ClaimsFromContext(ctx)
+				if claims == nil || claims.UserID != "" {
+					t.Fatalf("expected anonymous claims, got %+v", claims)
+				}
+				return Response{Status: 200}, nil
+			})
+			if err != nil {
+				t.Fatalf("revoked cookie on login must not reject request: %v", err)
+			}
+			if !nextCalled {
+				t.Fatal("handler must run for a revoked cookie on login")
+			}
+			if resp.Status != 200 {
+				t.Fatalf("expected status 200, got %d", resp.Status)
+			}
+			if action.Clear {
+				t.Fatal("revoked login cookie must not be cleared (multi-tab rotation safety)")
+			}
+		})
+	}
+}
+
+// A non-revoked failure (e.g. bad signature) on login is still a 401 with
+// cookie clearing, and TOKEN_REVOKED on any other operation still fails
+// closed.
+func TestAuthMiddleware_NonRevokedOrNonEntryStillRejected(t *testing.T) {
+	o := authEntryTestInterface(common.NewSystemError("INVALID_TOKEN_SIGNATURE", "invalid token signature"))
+	action := &cookieAction{}
+	ctx := context.WithValue(context.Background(), cookieActionKey, action)
+	_, err := o.authMiddleware(ctx, Request{
+		Operation: msgSessionCreate,
+		Cookies:   map[string]string{"session": "bad-signature"},
+	}, func(context.Context, Request) (Response, error) {
+		t.Fatal("handler must not run for a bad signature")
+		return Response{}, nil
+	})
+	if err == nil {
+		t.Fatal("bad signature must be rejected even on login")
+	}
+	if !action.Clear {
+		t.Fatal("bad signature must clear the cookie")
+	}
+
+	o = authEntryTestInterface(common.NewSystemError("TOKEN_REVOKED", "session is no longer active"))
+	ctx = context.WithValue(context.Background(), cookieActionKey, &cookieAction{})
+	_, err = o.authMiddleware(ctx, Request{
+		Operation: "POST /api/system/auth/session/get",
+		Cookies:   map[string]string{"session": "dead-cookie"},
+	}, func(context.Context, Request) (Response, error) {
+		t.Fatal("handler must not run for a revoked session on a protected operation")
+		return Response{}, nil
+	})
+	if err == nil {
+		t.Fatal("revoked cookie on non-entry operation must still be rejected")
+	}
 }

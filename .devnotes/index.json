@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-01T10:54:14.630012465Z",
+  "generatedAt": "2027-01-01T12:02:46.821508189Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -505,6 +505,27 @@
         "endCol": 3
       },
       "hash": "2e6adf4d4589f90b"
+    },
+    "auth-20270101-001": {
+      "id": "auth-20270101-001",
+      "category": "issue",
+      "status": "resolved",
+      "priority": "high",
+      "tags": [
+        "auth",
+        "sessions",
+        "cookies"
+      ],
+      "title": "Dead session cookie blocks re-login",
+      "body": "A session cookie whose ValidateSession fails with TOKEN_REVOKED (abrupt\nprocess death with an in-memory SessionStore, expired/revoked store record,\nlogout elsewhere) was deliberately left in place to protect multi-tab\nrotation. But authMiddleware returned 401 before the login handler ran, so\nthe browser could never mint a new session while still sending the old\ncookie — it was locked out until the cookie was cleared by hand.\nResolved: on unauthenticated credential-entry operations (authLimitedOps:\nsession:create, token:elevate, password:confirm) a TOKEN_REVOKED cookie is\nignored and the request proceeds as anonymous into the handler; a\nsuccessful login replaces the cookie via attachCookieToResponse. Other\noperations still fail closed and keep the cookie for rotation safety.",
+      "location": {
+        "file": "core/interface/http/middleware.go",
+        "startLine": 42,
+        "startCol": 3,
+        "endLine": 57,
+        "endCol": 72
+      },
+      "hash": "315a38864e659d23"
     },
     "b3muvk": {
       "id": "b3muvk",
@@ -1611,10 +1632,10 @@
       "title": "Duplicated claims to identity code.",
       "location": {
         "file": "core/interface/http/middleware.go",
-        "startLine": 197,
+        "startLine": 233,
         "startCol": 3,
-        "endLine": 198,
-        "endCol": 3
+        "endLine": 234,
+        "endCol": 16
       },
       "hash": "2ced91e0e87224f5"
     },
@@ -2354,15 +2375,15 @@
         "auth"
       ],
       "title": "No rate limiting on authentication attempts",
-      "body": "Resolved (S-3, security batch 1): authMiddleware throttles unauthenticated\nauthentication attempts per source IP through authRateLimiter (a shared\nratestore) via CheckAndConsume with authRateLimitBurst/authRateLimitPeriod\nbefore any credential validation runs; once the bucket is empty the\nrequest is rejected with 429. The gate covers the credential-carrying\nmessages listed in authRateLimitedMessages (login, elevate, confirm, ...).\nThe per-operation RateLimitPolicy on the dispatch path remains the second\nlayer (see the ratelimit dispatcher link).",
+      "body": "Resolved (S-3, security batch 1): authMiddleware throttles unauthenticated\nauthentication attempts per source IP through authRateLimiter (a shared\nratestore) via CheckAndConsume with authRateLimitBurst/authRateLimitPeriod\nbefore any credential validation runs; once the bucket is empty the\nrequest is rejected with 429. The gate covers the credential-carrying\nmessages listed in authRateLimitedMessages (login, elevate, confirm, ...).\nThe per-operation RateLimitPolicy on the dispatch path remains the second\nlayer (see the ratelimit dispatcher link).\n",
       "location": {
         "file": "core/interface/http/middleware.go",
         "startLine": 28,
         "startCol": 3,
-        "endLine": 40,
+        "endLine": 42,
         "endCol": 3
       },
-      "hash": "aef702cc1b869379"
+      "hash": "dfa461c223a58955"
     },
     "so98l5": {
       "id": "so98l5",
@@ -3528,8 +3549,9 @@
       "hash": "341c7c7b5270cf08"
     },
     "core/interface/http/middleware.go": {
-      "hash": "3a8549429dbd887a",
+      "hash": "1863c4c224b9fd64",
       "noteIds": [
+        "auth-20270101-001",
         "l2z9mr",
         "sec-20260821-003"
       ]
