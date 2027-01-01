@@ -1,3 +1,10 @@
+# [1.21.0](https://github.com/asaidimu/hestia/compare/v1.20.0...v1.21.0) (2027-01-01)
+
+
+### Features
+
+* add typed SDK generation and module-scoped tooling ([539637e](https://github.com/asaidimu/hestia/commit/539637e3e267a87fe5426e70887faef94d5d3834))
+
 # [1.20.0](https://github.com/asaidimu/hestia/compare/v1.19.1...v1.20.0) (2026-12-15)
 
 
