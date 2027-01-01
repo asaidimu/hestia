@@ -1,3 +1,10 @@
+# [1.22.0](https://github.com/asaidimu/hestia/compare/v1.21.0...v1.22.0) (2027-01-01)
+
+
+### Features
+
+* **cli:** embed and bundle agent skills with init and agents commands ([20b93c8](https://github.com/asaidimu/hestia/commit/20b93c811abe2eb802de0b3dbacd75b2c5967f42))
+
 # [1.21.0](https://github.com/asaidimu/hestia/compare/v1.20.0...v1.21.0) (2027-01-01)
 
 
