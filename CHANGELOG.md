@@ -1,3 +1,10 @@
+## [1.22.2](https://github.com/asaidimu/hestia/compare/v1.22.1...v1.22.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **auth:** allow login when session cookie is revoked ([92ce678](https://github.com/asaidimu/hestia/commit/92ce67878acbe3db492214f1da71c1afd2e10b9a))
+
 ## [1.22.1](https://github.com/asaidimu/hestia/compare/v1.22.0...v1.22.1) (2027-01-01)
 
 
