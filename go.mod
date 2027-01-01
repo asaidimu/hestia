@@ -6,7 +6,7 @@ require (
 	cel.dev/cel-go v0.32.0
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/asaidimu/blobs v1.3.6
-	github.com/asaidimu/go-anansi/v8 v8.13.0
+	github.com/asaidimu/go-anansi/v8 v8.13.1
 	github.com/asaidimu/go-events/v2 v2.0.1
 	github.com/asaidimu/go-iam/v2 v2.0.0
 	github.com/asaidimu/hermes v1.4.1

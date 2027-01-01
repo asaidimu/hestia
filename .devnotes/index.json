@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-28T01:26:17.428342951Z",
+  "generatedAt": "2027-01-01T10:54:14.630012465Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -65,7 +65,7 @@
         "startLine": 24,
         "startCol": 3,
         "endLine": 31,
-        "endCol": 3
+        "endCol": 184
       },
       "hash": "5f001ab188fc9a11"
     },
@@ -256,10 +256,10 @@
       ],
       "location": {
         "file": "core/system/auth/service.go",
-        "startLine": 477,
+        "startLine": 479,
         "startCol": 3,
-        "endLine": 500,
-        "endCol": 3
+        "endLine": 502,
+        "endCol": 52
       },
       "hash": "3cd729a8c5d2e4c7"
     },
@@ -285,7 +285,7 @@
         "startLine": 99,
         "startCol": 3,
         "endLine": 111,
-        "endCol": 3
+        "endCol": 64
       },
       "hash": "af553ddc20f362a0"
     },
@@ -388,9 +388,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 346,
+        "startLine": 350,
         "startCol": 5,
-        "endLine": 360,
+        "endLine": 364,
         "endCol": 60
       },
       "hash": "faa5d8adcecc705d"
@@ -411,9 +411,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 308,
+        "startLine": 312,
         "startCol": 5,
-        "endLine": 321,
+        "endLine": 325,
         "endCol": 70
       },
       "hash": "9dc72d37f7808a4f"
@@ -438,9 +438,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 382,
+        "startLine": 386,
         "startCol": 5,
-        "endLine": 401,
+        "endLine": 405,
         "endCol": 44
       },
       "hash": "e6c29477277d03e6"
@@ -465,9 +465,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 323,
+        "startLine": 327,
         "startCol": 5,
-        "endLine": 336,
+        "endLine": 340,
         "endCol": 51
       },
       "hash": "ddb86e9f4428dbad"
@@ -643,10 +643,10 @@
       ],
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 558,
+        "startLine": 572,
         "startCol": 3,
-        "endLine": 580,
-        "endCol": 3
+        "endLine": 594,
+        "endCol": 38
       },
       "hash": "bc98c04b2528ac02"
     },
@@ -931,10 +931,10 @@
       ],
       "location": {
         "file": "core/system/blobs/service.go",
-        "startLine": 337,
+        "startLine": 341,
         "startCol": 3,
-        "endLine": 344,
-        "endCol": 3
+        "endLine": 348,
+        "endCol": 335
       },
       "hash": "81af617a03b82eb0"
     },
@@ -1551,6 +1551,58 @@
       },
       "hash": "99345eb10871c5dc"
     },
+    "http-20270101-001": {
+      "id": "http-20270101-001",
+      "category": "issue",
+      "status": "open",
+      "priority": "high",
+      "tags": [
+        "http",
+        "input",
+        "validation"
+      ],
+      "title": "Required input sections always fail HTTP validation",
+      "body": "validateRequiredFields builds a strict ContainerValidator over the input\nschema, but section content written by applyEnvelope/BuildInputDocument\n(doc.Set(\"arguments.id\", ...) for path args, cjson.DecodeJSONField for the\npayload body) is not visible to it: doc.AsContainer() does not surface the\nlazily-written nested section fields, so every request against a\nregistration whose input section contains required=true fields fails with\n\"Required field 'arguments' is missing\" (REQUIRED_FIELD_MISSING) — even\nthough the sections were populated and the loose\ndispatch.ValidateInputDocument passes the same document.\n\nMinimal repro (in-process, v1.21.0): SchemaFromTypeWithTag[an input with a\nrequired payload/arguments field] -\u003e pool.New() -\u003e doc.Set(\"arguments.id\",\n\"x\") or DecodeJSONField of a conforming body -\u003e NewContainerValidator(...).\nValidate(doc.AsContainer()) reports REQUIRED_FIELD_MISSING on the section.\nLive repro: system:users:user:create (UserRegisterInput wraps\nschema-generated fields with required=true) rejects every conforming\nrequest on a stock v1.21.0 server with \"Required field 'payload' is\nmissing\"; system:apikeys:key:create likewise.\n\nConsequence: no registration can mark input-section fields required today.\nEvery core DTO that works over HTTP (e.g. auth's LoginInput) carries no\nansi required tags and defers requiredness to the handler. Downstream\nservices written against the docs/templates hit this as a confusing client\nerror. Fix direction: make the container view seen by the strict validator\ninclude dotted-set section content (or validate requireds through the same\nloose view dispatch.ValidateInputDocument uses).\n\nvalidateRequiredFields enforces the schema's required fields on a document\nbuilt from the request. The former JSON round-trip validated required fields\nwhile decoding; writing fields directly skips that, so this restores it.\n\nOnly required checking is wanted here. Unexpected fields are ignored (the\nJSON decoder has always skipped unknown fields, and the document always\ncarries system fields the input schema does not declare), and type/enum\nissues are reported by the normal loose validation path.",
+      "authors": [
+        "zai"
+      ],
+      "references": [
+        "#http-20270101-002"
+      ],
+      "location": {
+        "file": "core/interface/http/doc.go",
+        "startLine": 298,
+        "startCol": 3,
+        "endLine": 339,
+        "endCol": 59
+      },
+      "hash": "ca0b2749bb57bb15"
+    },
+    "http-20270101-002": {
+      "id": "http-20270101-002",
+      "category": "observation",
+      "status": "open",
+      "tags": [
+        "http",
+        "input"
+      ],
+      "title": "Two input validators disagree about required sections",
+      "body": "buildDoc runs the strict required-field check inside\nBuildInputDocument (see #http-20270101-001) before this loose\nValidateInputDocument call ever runs; the loose validator\nwould have passed the same document. When debugging \"input\nvalidation failed: Required field 'payload'/'arguments' is\nmissing\" against a well-formed client body, the cause is the\nstrict container check in doc.go, not the client and not\nthis validator.",
+      "authors": [
+        "zai"
+      ],
+      "references": [
+        "#http-20270101-001"
+      ],
+      "location": {
+        "file": "core/interface/http/register.go",
+        "startLine": 137,
+        "startCol": 19,
+        "endLine": 150,
+        "endCol": 34
+      },
+      "hash": "1bada5c39fea9722"
+    },
     "l2z9mr": {
       "id": "l2z9mr",
       "category": "issue",
@@ -1579,10 +1631,10 @@
       "body": "MarkRead authenticates the caller but updates by notification ID only\n(model.MarkRead takes only notificationID). Unlike List/CountUnread/MarkAllRead,\nthere is no user_id ownership constraint, so any authenticated user who\nknows/guesses another user's notification ID can mark it read and stamp\nexpires_at.\n\nFixed: MarkRead now scopes the update to (notification_id AND user_id) via\nmodel.MarkRead and returns ERR_NOTIFICATION_NOT_FOUND when the notification\ndoes not belong to the caller.",
       "location": {
         "file": "core/system/notifications/service.go",
-        "startLine": 223,
+        "startLine": 225,
         "startCol": 3,
-        "endLine": 236,
-        "endCol": 3
+        "endLine": 238,
+        "endCol": 33
       },
       "hash": "fa359ca66e01c6fa"
     },
@@ -1615,10 +1667,10 @@
       "body": "Resolved (S-10, security batch 1; S-19, security batch 2): streamChannel\nselects on the request context while draining the source channel and while\nforwarding to the response stream, so on client disconnect the producer\nreturns instead of blocking forever on a full buffer. S-19 additionally\nverified fasthttp's RequestCtx.Done() never fires on client disconnect\n(server-shutdown only) and moved SSE teardown to managedStream, whose\nwriter-owned done channel releases the producer on flush error or stream\nend — the transport, not the request context, owns stream shutdown.\n\nstreamChannel (line 171) creates a channel with buffer size 64. If the\nconsumer stops reading (e.g., client disconnects), the producer goroutine\nblocks indefinitely, causing a goroutine leak.\n\nFor IoT/HFT:\n- IoT devices may disconnect frequently\n- HFT systems need clean resource management\n- Goroutine leaks accumulate over time\n\nResolution:\n1. Use a select with context cancellation when sending\n2. Add a timeout or context to the producer goroutine\n3. Consider using a bounded buffer with overflow handling\n4. Monitor goroutine count for leak detection\nmanagedStream pairs the SSE body channel with a done channel that the\nfasthttp response writer owns. The producer cannot rely on the request\ncontext alone: fasthttp's RequestCtx.Done() returns the server-shutdown\nchannel (server.go: ctx.s.done) and never fires on client disconnect —\nwithout the writer-owned done channel, every aborted SSE request leaked\nthe producer goroutine and its upstream subscription until server\nshutdown (S-19).",
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 449,
+        "startLine": 463,
         "startCol": 3,
-        "endLine": 482,
-        "endCol": 3
+        "endLine": 496,
+        "endCol": 19
       },
       "hash": "8a3de110cd72163f"
     },
@@ -1636,10 +1688,10 @@
       "body": "Stream uses streamsink.New[*document.Document](64) and sink.TrySend(doc), which is non-blocking and drops when the buffer is full/closed. Drops are logged on close but not surfaced to the client. A slow SSE client can miss notifications.\n\nMitigations to consider: expose drop metric, document that clients must reconcile via notification:list on (re)connect, and/or use a resumable cursor/replay strategy. Note list is currently capped (50 newest, no pagination args), so recovery after drops/disconnects is incomplete for high-volume inboxes.\n\n\toutput=\"model.NotificationStreamOutput\",\n\n)",
       "location": {
         "file": "core/system/notifications/service.go",
-        "startLine": 324,
+        "startLine": 326,
         "startCol": 3,
-        "endLine": 334,
-        "endCol": 3
+        "endLine": 336,
+        "endCol": 4
       },
       "hash": "68a053a876a268f3"
     },
@@ -1651,9 +1703,9 @@
       "body": "once a client is created, it blocks the process from exiting, while this is\nfine in the browser, on node it means that applications will suspend\nindefinitely after completing it's main routine.\nWe should figure out where the hold up is to either eliminate it or provide\nmanual controls such as HestiaClient.release() or HestiaClient.close()\nKey areas to check are the notification streams, keep alive connections or\nheartbeats;\n\nResolved 2026-11-28: HestiaClient.close() now unsubscribes the identity\nwatcher, stops the heartbeat, closes the auth BroadcastChannel, calls\ntransport.close() (which aborts tracked SSE streams) and disposes the\nstore/persistence. Idempotent; MockHestia.destroy() uses it too.",
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 75,
+        "startLine": 78,
         "startCol": 3,
-        "endLine": 89,
+        "endLine": 92,
         "endCol": 67
       },
       "hash": "cacf524895c9c012"
@@ -1818,7 +1870,7 @@
         "startLine": 48,
         "startCol": 3,
         "endLine": 98,
-        "endCol": 3
+        "endCol": 60
       },
       "hash": "58b19ae130ffef96"
     },
@@ -1835,10 +1887,10 @@
       ],
       "location": {
         "file": "core/runtime/dispatch/input.go",
-        "startLine": 177,
+        "startLine": 198,
         "startCol": 3,
-        "endLine": 193,
-        "endCol": 3
+        "endLine": 214,
+        "endCol": 71
       },
       "hash": "f3fb037d6f0b4c16"
     },
@@ -1874,10 +1926,10 @@
       ],
       "location": {
         "file": "core/interface/http/register.go",
-        "startLine": 702,
+        "startLine": 716,
         "startCol": 3,
-        "endLine": 716,
-        "endCol": 3
+        "endLine": 730,
+        "endCol": 56
       },
       "hash": "f3fba472476a2829"
     },
@@ -2187,30 +2239,6 @@
       },
       "hash": "25caef5cb501ff2d"
     },
-    "review2-20260821-002": {
-      "id": "review2-20260821-002",
-      "category": "issue",
-      "status": "resolved",
-      "priority": "medium",
-      "tags": [
-        "security",
-        "auth",
-        "review"
-      ],
-      "title": "ValidateSession result used without checking ExpiresAt",
-      "body": "Resolved by fix to #review2-20260821-001: SessionService.Validate now rejects expired tokens, so all call sites are protected.\n\nTwo call sites in this file (around line 122, in the post-login flow, and here around line 245-251, in dispatch response handling) consume the ValidateSession result and set a.userID/a.claims without checking info.ExpiresAt. Contrast with the correctly-guarded call sites at lines 163-167, 179-182, and 382-395 in this same file, which all check info.ExpiresAt \u003e time.Now().Unix() before trusting the claims. The line-122 case is low risk in practice (it runs immediately after a fresh login, so the token cannot yet be expired), but the line-245 case handles an arbitrary dispatch response and has no such guarantee. This is a symptom of the root cause at #review2-20260821-001: SessionService.Validate does not enforce its own expiry, so every caller must remember to, and this file shows that as inconsistent in practice.",
-      "references": [
-        "#review2-20260821-001"
-      ],
-      "location": {
-        "file": "extra/wails/dispatch.go",
-        "startLine": 606,
-        "startCol": 4,
-        "endLine": 614,
-        "endCol": 828
-      },
-      "hash": "8a4bd8d7adfef603"
-    },
     "review2-20260821-004": {
       "id": "review2-20260821-004",
       "category": "issue",
@@ -2265,9 +2293,9 @@
       ],
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 92,
+        "startLine": 95,
         "startCol": 3,
-        "endLine": 138,
+        "endLine": 141,
         "endCol": 77
       },
       "hash": "7c6028d88964e0b1"
@@ -2291,6 +2319,30 @@
         "endCol": 3
       },
       "hash": "c2239243e23a84ef"
+    },
+    "sdk-20270101-001": {
+      "id": "sdk-20270101-001",
+      "category": "issue",
+      "status": "open",
+      "priority": "medium",
+      "tags": [
+        "codegen",
+        "schema",
+        "sdk"
+      ],
+      "title": "Schema reflection of generated enum types panics without values=",
+      "body": "SchemaFromType[T]/SchemaFromTypeWithTag[T] panic with \"first use of named\nenum type \u003cpkg\u003e.\u003cT\u003e must declare values=\" when T references a generated\nnamed enum type: the *.model.go codegen emits `anansi:\"...,type=enum\"`\ntags with no values=, and the anansi extractor requires the first use of a\nnamed enum type in a reflected struct to carry its literal values. Any\ndownstream service that reflects generated models in Input/Output schemas\n(typed SDK generation does exactly this via the Output: registration\nfield) hits the panic at registration time.\n\nWorkaround (used by downstream typed-SDK services): view-local types whose\nenum fields declare `values=a|b|c` explicitly, instead of referencing the\ngenerated model's enum types. Fix direction: the extractor inherits\nvalues from the named enum type's registered const block, or the Go\ncodegen emits values= on enum-tagged fields.",
+      "authors": [
+        "zai"
+      ],
+      "location": {
+        "file": "core/runtime/dispatch/input.go",
+        "startLine": 91,
+        "startCol": 3,
+        "endLine": 110,
+        "endCol": 47
+      },
+      "hash": "bff0f63e005d3cde"
     },
     "sec-20260821-003": {
       "id": "sec-20260821-003",
@@ -2341,10 +2393,10 @@
       "assignee": "opencode",
       "location": {
         "file": "core/system/blobs/service.go",
-        "startLine": 346,
+        "startLine": 350,
         "startCol": 3,
-        "endLine": 356,
-        "endCol": 3
+        "endLine": 360,
+        "endCol": 136
       },
       "hash": "38cd7bd290e1f527"
     },
@@ -2530,9 +2582,9 @@
       ],
       "location": {
         "file": "cmd/hestia/core/config.go",
-        "startLine": 132,
+        "startLine": 202,
         "startCol": 3,
-        "endLine": 141,
+        "endLine": 211,
         "endCol": 83
       },
       "hash": "3b135cfc0b0fe634"
@@ -2540,14 +2592,14 @@
     "tool-20261203-003": {
       "id": "tool-20261203-003",
       "category": "todo",
-      "status": "open",
+      "status": "resolved",
       "priority": "low",
       "tags": [
         "tooling",
         "agents"
       ],
       "title": "hestia agents installs only anansi's skill, not hestia's",
-      "body": "The mounted `agents` command installs anansi's bundled skill, so `hestia agents` does not install hestia's\nown skill (skills/SKILL.md). go:embed cannot reach ../../skills from cmd/hestia/core: the file would have to\nmove under cmd/hestia (leaving the repository-root copy as a link or generated), or be exposed through an\nexported embed in a package at the repository root. Until then hestia's skill is installed by hand.",
+      "body": "Resolved: hestia's skill is now exposed through an exported embed in the\nrepository-root skills package (skills/embed.go), and the mounted `agents`\ncommand is wrapped to install both skills (anansi's then hestia's, plus the\nproject AGENTS.md for local installs in hestia projects). `hestia init`\ninstalls the same set into new projects.\n\nThe mounted `agents` command installs anansi's bundled skill, so `hestia agents` does not install hestia's\nown skill (skills/SKILL.md). go:embed cannot reach ../../skills from cmd/hestia/core: the file would have to\nmove under cmd/hestia (leaving the repository-root copy as a link or generated), or be exposed through an\nexported embed in a package at the repository root. Until then hestia's skill is installed by hand.",
       "authors": [
         "claude"
       ],
@@ -2558,10 +2610,10 @@
         "file": "cmd/hestia/core/anansi.go",
         "startLine": 18,
         "startCol": 3,
-        "endLine": 27,
+        "endLine": 33,
         "endCol": 102
       },
-      "hash": "8becd5ae89f117d7"
+      "hash": "c44b42fcd0438776"
     },
     "tool-20261203-004": {
       "id": "tool-20261203-004",
@@ -2646,27 +2698,6 @@
       },
       "hash": "65cb28b25826f715"
     },
-    "wails-dispatch-domain-errors-20261208-001": {
-      "id": "wails-dispatch-domain-errors-20261208-001",
-      "category": "issue",
-      "status": "resolved",
-      "priority": "high",
-      "tags": [
-        "wails",
-        "transport",
-        "errors"
-      ],
-      "title": "Domain errors must resolve the Wails binding, not reject it",
-      "body": "Wails v3 rejects the JavaScript promise whenever a bound Go method returns a\nnon-nil error. Dispatch already encodes domain failures as\nResponse{Status, Data.error} (the same status/code/message shape the HTTP\ntransport uses), but it also returned the Go error. The rejection discarded\nthat structured response, so the JS WailsTransport synthesised a generic\nDISPATCH_ERROR from the error string. A 401 from\nsystem:auth:session:get then looked like a transport outage, and clients\nclassified an anonymous user as \"server unreachable\".\n\nDispatch now resolves with the structured Response and a nil error for every\ndispatcher outcome. The client contract (wails-transport.ts) is: status \u003e=\n400 -\u003e throw SystemError{code, message}; 401 with notifyAuthStateChange -\u003e\nonUnauthorized.",
-      "location": {
-        "file": "extra/wails/dispatch.go",
-        "startLine": 410,
-        "startCol": 3,
-        "endLine": 427,
-        "endCol": 18
-      },
-      "hash": "992d8c4aa64ae379"
-    },
     "worb9o": {
       "id": "worb9o",
       "category": "issue",
@@ -2676,9 +2707,9 @@
       "body": "Opening two tabs on the same browser client causes the user to be\ndeauthenticated\n\nResolved 2026-12-13: two things combined to sign every tab out. (1) The\nsession heartbeat refreshes after 15 minutes, rotating the session ID and\nrevoking the previous one; a request already in flight in the other tab (or\nanother concurrent request of the same tab) still carried the previous\ncookie, failed with TOKEN_REVOKED and its 401 cleared the shared browser\ncookie. The server now keeps a short grace window for rotated-out session IDs\n(credentialProvider.rotatedSuccessor) and no longer clears the cookie for a\nTOKEN_REVOKED failure. (2) This client treated any 401 as proof that the\npersisted identity was dead. handleUnauthorized now asks the server\n(auth.session()) before wiping identity, so a race in one request cannot\nerase the cross-tab auth state other tabs depend on.",
       "location": {
         "file": "client/packages/core/container.ts",
-        "startLine": 54,
+        "startLine": 57,
         "startCol": 3,
-        "endLine": 71,
+        "endLine": 74,
         "endCol": 55
       },
       "hash": "495466eb9b48fcf3"
@@ -2716,14 +2747,11 @@
     }
   },
   "files": {
-    "client/dist/index.cjs": {
-      "hash": "c31071ae2e0c699b"
-    },
     "client/packages/core/.sync-package.ts": {
       "hash": "46a0039f89e7b6e3"
     },
     "client/packages/core/container.ts": {
-      "hash": "f82e305275e246df",
+      "hash": "6ee0379607a6e39f",
       "noteIds": [
         "auth-20261029-006",
         "auth-20261029-007",
@@ -2777,7 +2805,7 @@
       "hash": "58c7b330556484e9"
     },
     "client/packages/core/core/routes.test.ts": {
-      "hash": "134e864983ee30d4"
+      "hash": "1425a7c76e38a066"
     },
     "client/packages/core/core/types.ts": {
       "hash": "9e6735873833ed1f",
@@ -2787,18 +2815,6 @@
     },
     "client/packages/core/core/wails-transport.ts": {
       "hash": "85aee7d9956ac3ea"
-    },
-    "client/packages/core/dist/index.cjs": {
-      "hash": "eb5d42ffa2b2518e"
-    },
-    "client/packages/core/dist/index.mjs": {
-      "hash": "dc15e9f8d8e1dfeb"
-    },
-    "client/packages/core/dist/wails.cjs": {
-      "hash": "6d312629b04d2bef"
-    },
-    "client/packages/core/dist/wails.mjs": {
-      "hash": "469861f45cf6f0d2"
     },
     "client/packages/core/index.ts": {
       "hash": "b2406a6e933aba42"
@@ -2813,7 +2829,7 @@
       "hash": "488a24404f709810"
     },
     "client/packages/core/sync/local-store.ts": {
-      "hash": "42c3cedcea0e725a"
+      "hash": "539b08f72e017764"
     },
     "client/packages/core/sync/sync.test.ts": {
       "hash": "437e18cce95ceb8b"
@@ -3043,12 +3059,6 @@
     "client/packages/mock/.sync-package.ts": {
       "hash": "46a0039f89e7b6e3"
     },
-    "client/packages/mock/dist/index.cjs": {
-      "hash": "2530e519ad942d5e"
-    },
-    "client/packages/mock/dist/index.mjs": {
-      "hash": "d5aa46100293b146"
-    },
     "client/packages/mock/src/bus.ts": {
       "hash": "5d830efdefddf8bf"
     },
@@ -3244,8 +3254,11 @@
     "cmd/gen-routes/main.go": {
       "hash": "03b44b321dd571af"
     },
+    "cmd/hestia/core/agents.go": {
+      "hash": "be8d7607e83d3505"
+    },
     "cmd/hestia/core/anansi.go": {
-      "hash": "92e8d72500581e66",
+      "hash": "b66bd619e4ed451b",
       "noteIds": [
         "tool-20261203-003"
       ]
@@ -3254,10 +3267,10 @@
       "hash": "9f951f17c6980f58"
     },
     "cmd/hestia/core/annotate/annotate.go": {
-      "hash": "888333b88314a89f"
+      "hash": "fc00e61f3ba46210"
     },
     "cmd/hestia/core/annotate/annotate_test.go": {
-      "hash": "b218e456bcab6f8a"
+      "hash": "eef8c377f28a1ae7"
     },
     "cmd/hestia/core/annotate/testdata/bad/service.go": {
       "hash": "e2e8bd390789435c"
@@ -3265,8 +3278,14 @@
     "cmd/hestia/core/annotate/testdata/bad_header_fields/service.go": {
       "hash": "b2bbe9741d903cc9"
     },
+    "cmd/hestia/core/annotate/testdata/bad_result/service.go": {
+      "hash": "2c70dc3695ff9d36"
+    },
     "cmd/hestia/core/annotate/testdata/feed/service.go": {
       "hash": "c1a8157938c78649"
+    },
+    "cmd/hestia/core/annotate/testdata/results/service.go": {
+      "hash": "9e7b96d8d4a80142"
     },
     "cmd/hestia/core/annotate/testdata/users/service.go": {
       "hash": "6625a7820d4c2ec5"
@@ -3275,7 +3294,7 @@
       "hash": "ef4e719ef56267f2"
     },
     "cmd/hestia/core/config.go": {
-      "hash": "1697241581de84f8",
+      "hash": "bfb117998e82b220",
       "noteIds": [
         "tool-20261029-006",
         "tool-20261203-002"
@@ -3285,10 +3304,10 @@
       "hash": "43c0b6866f5b0dcb"
     },
     "cmd/hestia/core/gen/gen_test.go": {
-      "hash": "bfd978214938ac35"
+      "hash": "d663253943afc460"
     },
     "cmd/hestia/core/gen/render.go": {
-      "hash": "2f5b91823e9d0aac"
+      "hash": "b8aa245af7cf7997"
     },
     "cmd/hestia/core/gen/testdata/users/service.go": {
       "hash": "8f456c43507df9bf"
@@ -3300,7 +3319,7 @@
       ]
     },
     "cmd/hestia/core/init.go": {
-      "hash": "913773c97bbda55b",
+      "hash": "94b75a2c303e600a",
       "noteIds": [
         "tool-20261029-004"
       ]
@@ -3326,17 +3345,26 @@
     "cmd/hestia/core/project.go": {
       "hash": "5d0f7923f4454c97"
     },
+    "cmd/hestia/core/registry_bootstrap.go": {
+      "hash": "03d85882909bbec1"
+    },
     "cmd/hestia/core/remove.go": {
       "hash": "b5cdcbe60198fa9a"
     },
     "cmd/hestia/core/routes.go": {
-      "hash": "f297e338c2269801"
+      "hash": "93fae6dbac97c366"
     },
     "cmd/hestia/core/routes_test.go": {
-      "hash": "d4c6c56ff40d37d5"
+      "hash": "a19a3a5fe636dd76"
     },
     "cmd/hestia/core/scaffold.go": {
       "hash": "d7e485056d5e6ef5"
+    },
+    "cmd/hestia/core/sdk.go": {
+      "hash": "f5f5534bdd61e2ac"
+    },
+    "cmd/hestia/core/sdk_test.go": {
+      "hash": "42e559465ac8f7ba"
     },
     "cmd/hestia/core/service.go": {
       "hash": "fe53503af0b976c1",
@@ -3409,7 +3437,7 @@
       "hash": "cee394a7aee36cf5"
     },
     "core/abstract/module.go": {
-      "hash": "ed3670138b6e16e7",
+      "hash": "3c590b67561d8722",
       "noteIds": [
         "org-20260821-001",
         "review-20260821-020"
@@ -3477,8 +3505,9 @@
       "hash": "c223742ae14470a9"
     },
     "core/interface/http/doc.go": {
-      "hash": "83f39fd9bbceb16a",
+      "hash": "6695d58b6020ff33",
       "noteIds": [
+        "http-20270101-001",
         "perf-20260821-004"
       ]
     },
@@ -3506,9 +3535,10 @@
       ]
     },
     "core/interface/http/register.go": {
-      "hash": "94b4d21c9b70be55",
+      "hash": "2eded7ae18c148f9",
       "noteIds": [
         "blob-20261029-003",
+        "http-20270101-002",
         "mem-20260821-003",
         "perf-20261129-003"
       ]
@@ -3754,9 +3784,10 @@
       "hash": "30a3a3bdae2070eb"
     },
     "core/runtime/dispatch/input.go": {
-      "hash": "1d31a12dd5303fa8",
+      "hash": "8b85a427aecc285b",
       "noteIds": [
-        "perf-20261129-001"
+        "perf-20261129-001",
+        "sdk-20270101-001"
       ]
     },
     "core/runtime/dispatch/input_validation_test.go": {
@@ -3915,7 +3946,7 @@
       "hash": "c72ba3508c49fb0c"
     },
     "core/runtime/route/table.go": {
-      "hash": "6e371ae805e6621f"
+      "hash": "6ac8ecb865986a53"
     },
     "core/runtime/route/table_test.go": {
       "hash": "d0ab74f442c14555"
@@ -3952,6 +3983,21 @@
     },
     "core/runtime/scheduler/scheduler_test.go": {
       "hash": "0bcf4dd55d7c332f"
+    },
+    "core/runtime/sdk/manifest.go": {
+      "hash": "3f9fb7737ad8b90a"
+    },
+    "core/runtime/sdk/manifest_test.go": {
+      "hash": "f928fb5944f0cc3d"
+    },
+    "core/runtime/sdk/schema.go": {
+      "hash": "e234b906218327e2"
+    },
+    "core/runtime/sdk/typescript.go": {
+      "hash": "38f304cb04e3eae4"
+    },
+    "core/runtime/sdk/typescript_test.go": {
+      "hash": "bb2ec39dc726e261"
     },
     "core/runtime/secret.go": {
       "hash": "e6b25cc6fa121a6a"
@@ -4008,7 +4054,7 @@
       "hash": "774e46739bb73e05"
     },
     "core/system/apikeys/registrations.go": {
-      "hash": "78054ef2a15ad0c4"
+      "hash": "e6212c2835339c8d"
     },
     "core/system/apikeys/sanitization.go": {
       "hash": "7940fc7b45930f79"
@@ -4035,7 +4081,7 @@
       "hash": "c15b88b671c62a73"
     },
     "core/system/audit/registrations.go": {
-      "hash": "a1ae3daa2aec2aa2"
+      "hash": "0b6428b5fc1ff042"
     },
     "core/system/audit/sanitization.go": {
       "hash": "bd893efca9759703"
@@ -4086,7 +4132,7 @@
       "hash": "773bc0e7f2a5d9fd"
     },
     "core/system/auth/registrations.go": {
-      "hash": "26f65a2ebb3aa62e"
+      "hash": "e8473b1ff7507864"
     },
     "core/system/auth/registrations_test.go": {
       "hash": "a4dbbb86b832162f"
@@ -4098,7 +4144,7 @@
       "hash": "c2d6bfae84e5fd00"
     },
     "core/system/auth/service.go": {
-      "hash": "0ae775c3f3f2e31f",
+      "hash": "a92a99fe421eb21c",
       "noteIds": [
         "8uuufn",
         "auth-20261029-001",
@@ -4171,13 +4217,13 @@
       "hash": "f75af0d5ace172a1"
     },
     "core/system/blobs/registrations.go": {
-      "hash": "e60601a9cfa63017"
+      "hash": "f246ea17725003dd"
     },
     "core/system/blobs/sanitization.go": {
       "hash": "569497ce08f2cd73"
     },
     "core/system/blobs/service.go": {
-      "hash": "70b694a6d28a5b20",
+      "hash": "d7dc8e05bd1f2637",
       "noteIds": [
         "blob-20261029-014",
         "storage-leak-blobs-never-compact-ad27adbb"
@@ -4274,13 +4320,13 @@
       "hash": "81c38a735a4c3e22"
     },
     "core/system/collections/registrations.go": {
-      "hash": "1507985a215de6a6"
+      "hash": "f206a9ab439f5a93"
     },
     "core/system/collections/sanitization.go": {
       "hash": "730b15676054121b"
     },
     "core/system/collections/service.go": {
-      "hash": "57f571eb64d0e6c4"
+      "hash": "d0740b864eeab481"
     },
     "core/system/collections/update_test.go": {
       "hash": "8560e77169a6f111"
@@ -4316,7 +4362,7 @@
       "hash": "a5fd5b780c1a4f88"
     },
     "core/system/logs/registrations.go": {
-      "hash": "76e6999a037a3875"
+      "hash": "f3dd6ad0c8f3475a"
     },
     "core/system/logs/ring_aliases.go": {
       "hash": "d59a04ecc14454f7"
@@ -4373,7 +4419,7 @@
       "hash": "a7bf6cfd01daa6b2"
     },
     "core/system/notifications/registrations.go": {
-      "hash": "ae000320b01140a5"
+      "hash": "e21a4a9bfcc4851a"
     },
     "core/system/notifications/sanitization.go": {
       "hash": "d5554fd2cfff0483"
@@ -4382,7 +4428,7 @@
       "hash": "dad6890c167e6e28"
     },
     "core/system/notifications/service.go": {
-      "hash": "6b729c57ca8e6e1b",
+      "hash": "5f07f084e6222787",
       "noteIds": [
         "markread-does-not-enforce-notifi-0ca4e474",
         "notification-stream-silently-dro-c1b50f10"
@@ -4416,7 +4462,7 @@
       "hash": "0364339d3cd2cf99"
     },
     "core/system/operations/registrations.go": {
-      "hash": "7383aa81c4bd9a18"
+      "hash": "ba0d1766311d84e0"
     },
     "core/system/operations/sanitization.go": {
       "hash": "a17b03c6e8e88013"
@@ -4470,7 +4516,7 @@
       "hash": "2e751ae186793eee"
     },
     "core/system/policies/registrations.go": {
-      "hash": "2db14af32f0a3f81"
+      "hash": "0c7867ab4789a127"
     },
     "core/system/policies/rulecompiler.go": {
       "hash": "6c28a7183d3379d6"
@@ -4534,7 +4580,7 @@
       "hash": "f032ee59ffe7942c"
     },
     "core/system/schedules/registrations.go": {
-      "hash": "a33a589cdfd051a2"
+      "hash": "6fce07d636fc21df"
     },
     "core/system/schedules/sanitization.go": {
       "hash": "22feecf309ffd10f"
@@ -4582,7 +4628,7 @@
       "hash": "af40d18894adac05"
     },
     "core/system/settings/registrations.go": {
-      "hash": "d2cc10a74f9479a6"
+      "hash": "6b3c3b43e75fbb4c"
     },
     "core/system/settings/sanitization.go": {
       "hash": "36a4b1d59e9d50d5"
@@ -4603,7 +4649,7 @@
       "hash": "876f3b406699853c"
     },
     "core/system/updates/registrations.go": {
-      "hash": "c43c952fa276325b"
+      "hash": "2402b480995ec0b0"
     },
     "core/system/updates/sanitization.go": {
       "hash": "cee91f43adff3771"
@@ -4650,7 +4696,7 @@
       "hash": "762dcb16f22954a9"
     },
     "core/system/users/registrations.go": {
-      "hash": "fee08502d373ea13"
+      "hash": "384b230dd33323d2"
     },
     "core/system/users/sanitization.go": {
       "hash": "61fe31311fe8653e"
@@ -4677,7 +4723,7 @@
       "hash": "3fa958c2787c3657"
     },
     "core/system/workflows/registrations.go": {
-      "hash": "c148ce71918485f8"
+      "hash": "4e74360dd6365a2d"
     },
     "core/system/workflows/sanitization.go": {
       "hash": "1b64ae329f61b360"
@@ -4723,9 +4769,6 @@
     },
     "examples/music-player/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventdata.d.ts": {
       "hash": "1d7b9f4209d8cb01"
-    },
-    "examples/music-player/frontend/dist/assets/index-DpoSBE1J.js": {
-      "hash": "67cde61f56f1b7e9"
     },
     "examples/music-player/frontend/src/App.tsx": {
       "hash": "54450966be22f4e2"
@@ -5030,9 +5073,6 @@
     "examples/wails-test/frontend/bindings/github.com/wailsapp/wails/v3/internal/eventdata.d.ts": {
       "hash": "1d7b9f4209d8cb01"
     },
-    "examples/wails-test/frontend/dist/assets/index-DyusTiOt.js": {
-      "hash": "45182a30ed394be3"
-    },
     "examples/wails-test/frontend/src/main.ts": {
       "hash": "08ee515940a3d672"
     },
@@ -5042,48 +5082,11 @@
     "examples/wails-test/main.go": {
       "hash": "32a95078c35c0d2c"
     },
-    "extra/sqlite/fts_test.go": {
-      "hash": "b0a07d4b22f9aded"
-    },
-    "extra/sqlite/sqlite.go": {
-      "hash": "db50e954136dc0ee"
-    },
-    "extra/sqlite/sqlite_test.go": {
-      "hash": "db42b96cf9f9093e"
-    },
-    "extra/wails/blobs.go": {
-      "hash": "4012c247287e2884"
-    },
-    "extra/wails/blobs_test.go": {
-      "hash": "3c9851695ee76087"
-    },
-    "extra/wails/dispatch.go": {
-      "hash": "25ed34df393880b2",
-      "noteIds": [
-        "review2-20260821-002",
-        "wails-dispatch-domain-errors-20261208-001"
-      ]
-    },
-    "extra/wails/dispatch_input_test.go": {
-      "hash": "0014965a7b3e0b56"
-    },
-    "extra/wails/dispatch_test.go": {
-      "hash": "fa775c9e631312b1"
-    },
-    "extra/wails/identity_test.go": {
-      "hash": "0377a28a29eed402"
-    },
-    "extra/wails/setup.go": {
-      "hash": "c403b205bbc6fb03"
-    },
-    "extra/wails/setup_test.go": {
-      "hash": "1ca85a3e76071473"
-    },
-    "extra/wails/v3.go": {
-      "hash": "5cc1b95d9789a659"
-    },
     "scripts/generate-docs.ts": {
       "hash": "a55ef94a02e587cf"
+    },
+    "skills/embed.go": {
+      "hash": "92c5daa9ee9f1649"
     },
     "tests/e2e/update/main_test.go": {
       "hash": "d54d7fd61494bb39"

@@ -16,8 +16,8 @@ github.com/antlr4-go/antlr/v4 v4.13.1 h1:SqQKkuVZ+zWkMMNkjy5FZe5mr5WURWnlpmOuzYW
 github.com/antlr4-go/antlr/v4 v4.13.1/go.mod h1:GKmUxMtwp6ZgGwZSva4eWPC5mS6vUAmOABFgjdkM7Nw=
 github.com/asaidimu/blobs v1.3.6 h1:TLh3hRU/qKiPsn4tY2cgHPmgrKQnti/J1Wlr9+T1ZFo=
 github.com/asaidimu/blobs v1.3.6/go.mod h1:kcfR2ujnIKT+E41n2M25z8Dg0rPa+ESUfZC6/VUieDA=
-github.com/asaidimu/go-anansi/v8 v8.13.0 h1:taKsmgBA07djplPE02XVqQ957s1PMBnHef35s70TJWQ=
-github.com/asaidimu/go-anansi/v8 v8.13.0/go.mod h1:m3vH/kpk1RYlHLOvECYHKcMbXsEmaR0Hg5X+Ahp9Oiw=
+github.com/asaidimu/go-anansi/v8 v8.13.1 h1:EaIQxPSHIhLb8kvAhM0S10VlnhX/TKKm9M6MKEpEnzU=
+github.com/asaidimu/go-anansi/v8 v8.13.1/go.mod h1:m3vH/kpk1RYlHLOvECYHKcMbXsEmaR0Hg5X+Ahp9Oiw=
 github.com/asaidimu/go-events v1.1.0 h1:uT2NT6EyMGMR34Pjfu2XzkDRm/0BowvAX2pdXCpflmI=
 github.com/asaidimu/go-events v1.1.0/go.mod h1:n370DkM3mqQeF3DedpTfpZBqWCpR1bQB/myN6f9FKV0=
 github.com/asaidimu/go-events/v2 v2.0.1 h1:K/03ApXDBD4b44toUmGA/dI0mnLTgI3xcUB99PgGsBE=
@@ -26,8 +26,8 @@ github.com/asaidimu/go-iam/v2 v2.0.0 h1:VshaB5K5RHekMY74anFV2rUCCAoscEbvPN0NJvb6
 github.com/asaidimu/go-iam/v2 v2.0.0/go.mod h1:jKN7uK2f+LuVCwei5Q6Jre1fftkAiSUs2swAcrSGSYM=
 github.com/asaidimu/go-store/v3 v3.3.0 h1:pwz1CaLnanr2md0pkuK9a2FFxIPWMPZ4B1iXDD6WlEE=
 github.com/asaidimu/go-store/v3 v3.3.0/go.mod h1:nw20hez9oDLNBALq/RqY/MSDkBCXjYfbUwyFb+U0hjA=
-github.com/asaidimu/hermes v1.4.0 h1:t6bCyuzwrd0SLu6KSb2t6FZRlV56YxaXfUJvWKN2XDk=
-github.com/asaidimu/hermes v1.4.0/go.mod h1:utnIqtjn+UumgBrsX7kK8huCEcE6vbakruROPRoNtaU=
+github.com/asaidimu/hermes v1.4.1 h1:5cWs3JAZUjnsyqLlNoYtRDKly6cZ0a1U3pybc0gvsQU=
+github.com/asaidimu/hermes v1.4.1/go.mod h1:utnIqtjn+UumgBrsX7kK8huCEcE6vbakruROPRoNtaU=
 github.com/asaidimu/updater v1.2.0 h1:vDCSn2MYs57SflLkfShWyj6EmH35hQISq3vV9411anM=
 github.com/asaidimu/updater v1.2.0/go.mod h1:UCVscE/pNYOh114zE2XmSFIh1fS5ixpwNsZNflrZtt0=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
