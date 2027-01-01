@@ -89,6 +89,27 @@ func SchemaFromType[T any]() *definition.Schema {
 	return MustFromJSON(b)
 }
 
+// @note #sdk-20270101-001 issue : Schema reflection of generated enum types panics without values=
+// @status open
+// @priority medium
+// @tags #codegen #schema #sdk
+// @author zai
+//
+// SchemaFromType[T]/SchemaFromTypeWithTag[T] panic with "first use of named
+// enum type <pkg>.<T> must declare values=" when T references a generated
+// named enum type: the *.model.go codegen emits `anansi:"...,type=enum"`
+// tags with no values=, and the anansi extractor requires the first use of a
+// named enum type in a reflected struct to carry its literal values. Any
+// downstream service that reflects generated models in Input/Output schemas
+// (typed SDK generation does exactly this via the Output: registration
+// field) hits the panic at registration time.
+//
+// Workaround (used by downstream typed-SDK services): view-local types whose
+// enum fields declare `values=a|b|c` explicitly, instead of referencing the
+// generated model's enum types. Fix direction: the extractor inherits
+// values from the named enum type's registered const block, or the Go
+// codegen emits values= on enum-tagged fields.
+
 // SchemaFromTypeWithTag generates a meta-schema from any Go struct type using
 // anansi struct tags for field metadata and the given tag for field name/path
 // resolution, then parses it into a *definition.Schema. Panics on error.

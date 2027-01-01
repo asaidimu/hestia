@@ -135,6 +135,20 @@ func (o *Interface) installRegistration(reg abstract.MessageRegistration) error 
                 if reg.Input.Streaming {
                         return o.handleStreamingInput(ctx, req, reg, pool, httpPath)
                 }
+                // @note #http-20270101-002 observation : Two input validators disagree about required sections
+                // @status open
+                // @tags #http #input
+                // @author zai
+                // @see #http-20270101-001
+                //
+                // buildDoc runs the strict required-field check inside
+                // BuildInputDocument (see #http-20270101-001) before this loose
+                // ValidateInputDocument call ever runs; the loose validator
+                // would have passed the same document. When debugging "input
+                // validation failed: Required field 'payload'/'arguments' is
+                // missing" against a well-formed client body, the cause is the
+                // strict container check in doc.go, not the client and not
+                // this validator.
                 doc, err := buildDoc(ctx, req, reg.Input, pool)
                 if err != nil {
                         return Response{}, common.NewSystemError("VALIDATION_ERROR", "input validation failed").WithIssues([]common.Issue{{

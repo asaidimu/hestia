@@ -296,6 +296,40 @@ func applyEnvelope(doc *document.Document, input runtime.Input, req Request) err
 // cache, so the compile/link cost is paid once per schema.
 var inputRequiredValidatorCache sync.Map // map[*definition.Schema]*definition.ContainerValidator
 
+// @note #http-20270101-001 issue : Required input sections always fail HTTP validation
+// @status open
+// @priority high
+// @tags #http #input #validation
+// @author zai
+// @see #http-20270101-002
+//
+// validateRequiredFields builds a strict ContainerValidator over the input
+// schema, but section content written by applyEnvelope/BuildInputDocument
+// (doc.Set("arguments.id", ...) for path args, cjson.DecodeJSONField for the
+// payload body) is not visible to it: doc.AsContainer() does not surface the
+// lazily-written nested section fields, so every request against a
+// registration whose input section contains required=true fields fails with
+// "Required field 'arguments' is missing" (REQUIRED_FIELD_MISSING) — even
+// though the sections were populated and the loose
+// dispatch.ValidateInputDocument passes the same document.
+//
+// Minimal repro (in-process, v1.21.0): SchemaFromTypeWithTag[an input with a
+// required payload/arguments field] -> pool.New() -> doc.Set("arguments.id",
+// "x") or DecodeJSONField of a conforming body -> NewContainerValidator(...).
+// Validate(doc.AsContainer()) reports REQUIRED_FIELD_MISSING on the section.
+// Live repro: system:users:user:create (UserRegisterInput wraps
+// schema-generated fields with required=true) rejects every conforming
+// request on a stock v1.21.0 server with "Required field 'payload' is
+// missing"; system:apikeys:key:create likewise.
+//
+// Consequence: no registration can mark input-section fields required today.
+// Every core DTO that works over HTTP (e.g. auth's LoginInput) carries no
+// ansi required tags and defers requiredness to the handler. Downstream
+// services written against the docs/templates hit this as a confusing client
+// error. Fix direction: make the container view seen by the strict validator
+// include dotted-set section content (or validate requireds through the same
+// loose view dispatch.ValidateInputDocument uses).
+//
 // validateRequiredFields enforces the schema's required fields on a document
 // built from the request. The former JSON round-trip validated required fields
 // while decoding; writing fields directly skips that, so this restores it.

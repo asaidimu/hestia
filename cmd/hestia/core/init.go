@@ -27,7 +27,8 @@ var InitCmd = &cobra.Command{
 	Short: "Initialise a new hestia project",
 	Long: `Creates a new hestia project: go.mod (if missing), hestia.json,
 core/ and modules/ directories, a command entry point, the generated
-module registry, and runs go mod tidy.
+module registry, AGENTS.md with the agent skills (hestia's and anansi's,
+under .agents/skills/), and runs go mod tidy.
 
 Examples:
   hestia init github.com/user/myapp
@@ -190,6 +191,13 @@ COOKIE_SAMESITE=lax
 			fmt.Printf("Updated %s\n", gitignorePath)
 		} else {
 			fmt.Printf("Skipped %s (already has .env entry)\n", gitignorePath)
+		}
+
+		// Install agent assets: AGENTS.md + both skills (hestia's and
+		// anansi's) under .agents/skills/. Agents working in this project
+		// load the staged workflow and the persistence skill automatically.
+		if err := installAgentFiles(dir, modPath, false); err != nil {
+			return err
 		}
 
 		// Run go mod tidy

@@ -21,6 +21,12 @@ const anansiConfigFile = "anansi.json"
 // @tags #tooling #agents
 // @author claude
 // @see #tool-20261029-001
+// @status resolved
+// Resolved: hestia's skill is now exposed through an exported embed in the
+// repository-root skills package (skills/embed.go), and the mounted `agents`
+// command is wrapped to install both skills (anansi's then hestia's, plus the
+// project AGENTS.md for local installs in hestia projects). `hestia init`
+// installs the same set into new projects.
 //
 // The mounted `agents` command installs anansi's bundled skill, so `hestia agents` does not install hestia's
 // own skill (skills/SKILL.md). go:embed cannot reach ../../skills from cmd/hestia/core: the file would have to
@@ -49,6 +55,11 @@ func AnansiCmds() []*cobra.Command {
 			continue
 		case "codegen":
 			wrapCodegenGolangModelNames(c)
+			cmds = append(cmds, c)
+		case "agents":
+			// Extend anansi's installer with hestia's own skill and the
+			// project AGENTS.md (see wrapAgentsCmd).
+			wrapAgentsCmd(c)
 			cmds = append(cmds, c)
 		default:
 			cmds = append(cmds, c)
