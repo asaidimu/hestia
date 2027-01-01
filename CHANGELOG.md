@@ -1,3 +1,11 @@
+## [1.22.1](https://github.com/asaidimu/hestia/compare/v1.22.0...v1.22.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** update github.com/asaidimu/hermes to v1.4.1 ([f81716f](https://github.com/asaidimu/hestia/commit/f81716fe6556260a8556f0c497be5b5612e5b85f))
+* **deps:** update go dependencies and embed skills package ([a77372d](https://github.com/asaidimu/hestia/commit/a77372d813528aba3b93908d62d50d14cb5d25d0))
+
 # [1.22.0](https://github.com/asaidimu/hestia/compare/v1.21.0...v1.22.0) (2027-01-01)
 
 
