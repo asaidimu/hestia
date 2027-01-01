@@ -28,14 +28,14 @@ framework does the rest.
 > most recently written built-in features (`users`, `apikeys`).
 
 **Read the bundled references before starting** — they are distilled from the
-source and are the primary input. Open repo files only to *verify* a specific
+source and are the primary input. Open repo files only to _verify_ a specific
 API that changed, not to discover patterns:
 
-| When you are... | Read first |
-|---|---|
-| Adding/rewriting a feature | `references/feature-template.md` (copyable skeleton) |
-| Writing a module / wiring an app | `references/module-template.md` |
-| Deciding whether hestia fits | `references/platform-guide.md` (verified Q&A) |
+| When you are...                     | Read first                                                     |
+| ----------------------------------- | -------------------------------------------------------------- |
+| Adding/rewriting a feature          | `references/feature-template.md` (copyable skeleton)           |
+| Writing a module / wiring an app    | `references/module-template.md`                                |
+| Deciding whether hestia fits        | `references/platform-guide.md` (verified Q&A)                  |
 | Doing schema/migration/codegen work | the `anansi` skill + the `core/system/users` reference service |
 
 ---
@@ -108,20 +108,20 @@ equivalent env vars) so the system is usable immediately.
 `Setup` with no extra wiring gives you a fully-working API server with every
 built-in feature hydrated and authenticated:
 
-| Feature | Message scope | What it gives you |
-|---|---|---|
-| auth | `system:auth:*` | Sessions (cookie), JWT tokens, password auth, bootstrap |
-| users | `system:users:*` | User CRUD + registration |
-| apikeys | `system:apikeys:*` | API key management with rotation |
-| policies | `system:policies:*` | CEL-based operation policies, rate limits, throttling |
-| blobs | `system:blobs:*` | Namespaced file storage (incl. resumable uploads) |
-| collections | `system:collections:*` | Schema-less document CRUD (built-in dynamic routes) |
-| operations | `system:operations:*` | Operation metadata & policy bindings |
-| audit | `system:audit:*` | Access + audit logging |
-| notifications | `system:notifications:*` | Mailer-backed notifications |
-| schedules | `system:schedules:*` | Cron-based scheduling |
-| settings | `system:settings:*` | Runtime settings |
-| tenants | `system:tenants:*` | Multi-tenant isolation |
+| Feature       | Message scope            | What it gives you                                       |
+| ------------- | ------------------------ | ------------------------------------------------------- |
+| auth          | `system:auth:*`          | Sessions (cookie), JWT tokens, password auth, bootstrap |
+| users         | `system:users:*`         | User CRUD + registration                                |
+| apikeys       | `system:apikeys:*`       | API key management with rotation                        |
+| policies      | `system:policies:*`      | CEL-based operation policies, rate limits, throttling   |
+| blobs         | `system:blobs:*`         | Namespaced file storage (incl. resumable uploads)       |
+| collections   | `system:collections:*`   | Schema-less document CRUD (built-in dynamic routes)     |
+| operations    | `system:operations:*`    | Operation metadata & policy bindings                    |
+| audit         | `system:audit:*`         | Access + audit logging                                  |
+| notifications | `system:notifications:*` | Mailer-backed notifications                             |
+| schedules     | `system:schedules:*`     | Cron-based scheduling                                   |
+| settings      | `system:settings:*`      | Runtime settings                                        |
+| tenants       | `system:tenants:*`       | Multi-tenant isolation                                  |
 
 So a base app already has identity, authorization, persistence, storage,
 notifications, and scheduling before you write any of your own code.
@@ -131,6 +131,7 @@ notifications, and scheduling before you write any of your own code.
 `--help`, `--bootstrap`) automatically. Override with `BuildInterfaces`.
 
 **How requests authenticate** (HTTP auth middleware, in order):
+
 1. **Session cookie** (`session` by default) — validated, idle/absolute TTL
    checked, sliding-window refreshed. An `X-Api-Key` header alongside elevates
    the session (recorded for audit as on-behalf-of).
@@ -146,16 +147,16 @@ notifications, and scheduling before you write any of your own code.
 `Setup` reads env vars (including `.env`/`.env.dev` via godotenv), then
 `SetupConfig` fields override them. Key knobs:
 
-| Concern | SetupConfig field | Env var |
-|---|---|---|
-| Signing key (required) | `SessionSecret` | `SESSION_SECRET` |
-| Port / API prefix | `Port`, `APIPrefix` | `PORT`, `API_PREFIX` |
-| State | `DataDir`, `DBPath`, `BlobsDir` | `APP_DATA_DIR`, `DB_PATH`, `BLOBS_DIR` |
-| Seed admin | `AdminEmail`, `AdminPassword` | `ADMIN_EMAIL`, `ADMIN_PASSWORD` |
-| Sessions | `SessionTTL`, `IdleTTL`, `RefreshTTL` | `SESSION_TTL`, ... |
-| Skip bootstrap | `ForceBootstrapped` | `FORCE_BOOTSTRAPPED` |
-| Mailer | `Mailer` (SMTP config) | `SMTP_*` |
-| Extensions | `Modules`, `DispatcherChainFunc`, `BuildInterfaces` | — |
+| Concern                | SetupConfig field                                   | Env var                                |
+| ---------------------- | --------------------------------------------------- | -------------------------------------- |
+| Signing key (required) | `SessionSecret`                                     | `SESSION_SECRET`                       |
+| Port / API prefix      | `Port`, `APIPrefix`                                 | `PORT`, `API_PREFIX`                   |
+| State                  | `DataDir`, `DBPath`, `BlobsDir`                     | `APP_DATA_DIR`, `DB_PATH`, `BLOBS_DIR` |
+| Seed admin             | `AdminEmail`, `AdminPassword`                       | `ADMIN_EMAIL`, `ADMIN_PASSWORD`        |
+| Sessions               | `SessionTTL`, `IdleTTL`, `RefreshTTL`               | `SESSION_TTL`, ...                     |
+| Skip bootstrap         | `ForceBootstrapped`                                 | `FORCE_BOOTSTRAPPED`                   |
+| Mailer                 | `Mailer` (SMTP config)                              | `SMTP_*`                               |
+| Extensions             | `Modules`, `DispatcherChainFunc`, `BuildInterfaces` | —                                      |
 
 The full surface is `SetupConfig` in `core/hestia.go`. For a dev server with
 auth bypassed, see `cmd/test-server/`.
@@ -165,16 +166,16 @@ auth bypassed, see `cmd/test-server/`.
 These are the levers for adding or replacing behavior. Each is a field on
 `SetupConfig` unless noted:
 
-| Extension point | What it does |
-|---|---|
-| `Modules` | Add your own features (see §6) — the primary way to extend |
-| `Migrate` | Custom post-boot migration hook against `base.Persistence` (module-scoped modules normally implement `Module.Migrate` instead) |
-| `PersistenceFactory` | Swap the storage backend entirely (e.g. Postgres) — return a `base.Persistence` |
-| `DispatcherChainFunc` | Insert custom links into the dispatcher chain |
-| `BuildInterfaces` | Replace the default HTTP+CLI interfaces; `Interfaces` appends extra ones |
-| `OnBootstrapped` / `OnReset` | Callbacks fired when the system bootstraps or resets |
-| `Mailer`, `AppURL` | Wire SMTP and public URLs for notifications/emails |
-| `RegisterModules` (on `*Application`) | Add modules after `Setup`, before `Start` |
+| Extension point                       | What it does                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `Modules`                             | Add your own features (see §6) — the primary way to extend                                                                     |
+| `Migrate`                             | Custom post-boot migration hook against `base.Persistence` (module-scoped modules normally implement `Module.Migrate` instead) |
+| `PersistenceFactory`                  | Swap the storage backend entirely (e.g. Postgres) — return a `base.Persistence`                                                |
+| `DispatcherChainFunc`                 | Insert custom links into the dispatcher chain                                                                                  |
+| `BuildInterfaces`                     | Replace the default HTTP+CLI interfaces; `Interfaces` appends extra ones                                                       |
+| `OnBootstrapped` / `OnReset`          | Callbacks fired when the system bootstraps or resets                                                                           |
+| `Mailer`, `AppURL`                    | Wire SMTP and public URLs for notifications/emails                                                                             |
+| `RegisterModules` (on `*Application`) | Add modules after `Setup`, before `Start`                                                                                      |
 
 Example — custom migration escape hatch + a post-setup module (module-scoped
 modules instead implement `Module.Migrate` in their generated `module.go`):
@@ -217,14 +218,15 @@ A message name is a colon-delimited quadruple:
 module:feature:scope:action
 ```
 
-| Message | HTTP |
-|---|---|
-| `system:auth:session:create` | `POST /api/auth/session` |
-| `system:users:user:get` | `GET /api/users/user/{user_id}` |
-| `system:apikeys:key:update` | `PATCH /api/apikeys/key/{key_id}` |
+| Message                             | HTTP                                             |
+| ----------------------------------- | ------------------------------------------------ |
+| `system:auth:session:create`        | `POST /api/auth/session`                         |
+| `system:users:user:get`             | `GET /api/users/user/{user_id}`                  |
+| `system:apikeys:key:update`         | `PATCH /api/apikeys/key/{key_id}`                |
 | `collection:articles:document:read` | `GET /api/collection/articles/document/{doc_id}` |
 
 Derivation rules (from `core/interface/http/derive.go`):
+
 - **Path** = `/<module>/<feature>/<scope>/<action>` with each declared `Argument`
   appended as `/{arg}`.
 - **HTTP method** comes from the `Intent` verb: `Create`→POST, `Read`→GET,
@@ -245,6 +247,7 @@ You register messages with `abstract.MessageRegistration`:
 ```
 
 Flags on a registration:
+
 - `BootstrapSafe: true` — route stays available before bootstrap completes.
 - `Internal: true` — never exposed over HTTP; dispatch-only.
 - `Enabled: true` — must be set for the message to be served.
@@ -322,7 +325,7 @@ as a substitute for the template).
    secret-free Output).
 2. **Run `hestia sync`** (`hestia sync --dry-run` first to preview). It runs
    `hestia migrate` for every module → `hestia codegen golang` → `hestia service generate
-   --all` → `hestia generate modules` in dependency order. Create a schema with
+--all` → `hestia generate modules` in dependency order. Create a schema with
    `hestia model new <name> --module=<module> [--service=<service>]`, or edit
    `<service>/model/<name>.schema.json`. Migrations live in the module's
    `migrations/` directory with its own `schemas.lock.json` and `registry.go`.
@@ -347,7 +350,7 @@ as a substitute for the template).
    DSL.
 5. **Handler** (`handler.go`) — message handlers as methods on the service
    struct. Each handler is annotated with `@hestia.register(name, intent, rule,
-   description, resource_id)`; `hestia service generate` binds it to a
+description, resource_id)`; `hestia service generate` binds it to a
    `dispatch.Handle*` adapter:
    ```go
    // @hestia.register(
@@ -372,8 +375,29 @@ as a substitute for the template).
 8. **Migrate/rewrite tests** — delete scratch tests; port the feature's old
    tests to the generated model (`DangerouslyReset<Model>()` +
    `Init<Model>(testutil.NewPersistence(t), ...)`).
-9. **Verify** — `go build ./... && go test ./core/system/<feature>/...`, and
-   re-check `git diff --stat` for unrelated regeneration.
+
+9. After `hestia sync`, run `hestia generate sdk`. (a) Read stderr — every
+   `warning:` line is a contract defect. (b) `grep -nE
+"Promise<unknown>|unknown\[\]|Record<string, unknown>" sdk.gen.ts` must
+   return nothing (or only lines you can justify in review). (c) `--format
+json` gives the transport-neutral manifest for diffing.
+
+   **A deviation→consequence table for the reference** (this is what an
+   agent needs to _predict_ the SDK instead of reading generator source):
+
+  | Go-side deviation                                 | Generated TS
+  | | -------------------------------------------------
+  | --------------------------------------------------- | | No `Output:`
+  on a document op                     | `Promise<unknown>`
+  | | `map[string]any` payload field                    | `Record<string,
+  unknown>`                           | | Argument field without
+  `anansi:"…,required=true"` | optional (`id?`) param
+  | | 5-segment message name
+  | `sdk.operations["…"]` fallback, not the nested tree
+  | | `blob`/`stream`/`raw` result kind                 | no wrapper;
+  `api.dispatch` only                     | | Output is internal
+  `document.Document` reflection | dropped → `unknown`
+  |
 
 ### Policies (`policies.go`)
 
@@ -478,6 +502,7 @@ You can insert your own links via `SetupConfig.DispatcherChainFunc` (operates on
 `abstract.ChainEditor`), or replace interfaces via `BuildInterfaces`.
 
 `SecureDispatcher` enforces authorization on every message:
+
 1. `PermissionManager.Resolve(msg)` maps message name → rule key.
 2. `AccessController.Can(ctx, ruleKey, resource)` evaluates the rule (CEL,
    via go-iam).
@@ -494,6 +519,7 @@ layer.
 Two levels:
 
 **Against a live server** (`cmd/test-server`, port 8070, auto-reloads):
+
 1. Establish a session: `POST /api/system/session` with
    `{"email": "admin@test.local", "password": "password123"}`.
 2. Discover every registered command + docs:
@@ -502,6 +528,7 @@ Two levels:
 **Unit tests** — use the test harness patterns in `references/feature-template.md`
 §7 (they're distilled from `core/system/apikeys/handler_test.go` and
 `core/system/users/model/system_user_test.go`):
+
 - The generated model singleton pins the first persistence, so tests must call
   `DangerouslyResetXxxModel()` first, or construct fresh.
 - Build message inputs with `data.MustNewDocument(map[string]any{...})` or
@@ -518,13 +545,13 @@ Two levels:
 over HTTP with reactive stores and auto-refresh JWT handling:
 
 ```ts
-import { HestiaClient } from "@asaidimu/hestia"
+import { HestiaClient } from "@asaidimu/hestia";
 
-const api = new HestiaClient({ baseUrl: "http://localhost:8090" })
-await api.auth.login("admin@test.local", "password123")
-const { data: users } = await api.users.find()
-const docs = api.collection<MyType>("articles")
-await docs.create({ title: "Hello" })
+const api = new HestiaClient({ baseUrl: "http://localhost:8090" });
+await api.auth.login("admin@test.local", "password123");
+const { data: users } = await api.users.find();
+const docs = api.collection<MyType>("articles");
+await docs.create({ title: "Hello" });
 ```
 
 For routes registered by downstream modules, run `hestia generate routes`
@@ -535,8 +562,8 @@ fifth `HttpTransport` constructor argument. Set the default output location in
 `"routes": "web/src/routes.gen.ts"`); `--out` overrides it.
 
 ```ts
-import { HestiaClient, HttpTransport, type RouteName } from "@asaidimu/hestia"
-import { APP_ROUTES, type AppRouteName } from "./routes.gen"
+import { HestiaClient, HttpTransport, type RouteName } from "@asaidimu/hestia";
+import { APP_ROUTES, type AppRouteName } from "./routes.gen";
 
 const transport = new HttpTransport<RouteName | AppRouteName>(
   "http://localhost:8090",
@@ -544,16 +571,16 @@ const transport = new HttpTransport<RouteName | AppRouteName>(
   undefined,
   undefined,
   APP_ROUTES,
-)
+);
 const api = new HestiaClient<RouteName | AppRouteName>({
   baseUrl: "http://localhost:8090",
   transport,
-})
+});
 
 // Dispatch directly on the client with typed route names and results
 const result = await api.dispatch<Order>("shop:orders:order:get", {
   arguments: { order_id: "42" },
-})
+});
 ```
 
 For typed service wrappers, run `hestia generate sdk` (defaults to `--out`
@@ -565,8 +592,8 @@ self-contained TypeScript module with schema-derived types, `APP_ROUTES`,
 `--out` overrides it.
 
 ```ts
-import { HestiaClient, HttpTransport, type RouteName } from "@asaidimu/hestia"
-import { APP_ROUTES, createAppSdk, type AppRouteName } from "./sdk.gen"
+import { HestiaClient, HttpTransport, type RouteName } from "@asaidimu/hestia";
+import { APP_ROUTES, createAppSdk, type AppRouteName } from "./sdk.gen";
 
 const transport = new HttpTransport<RouteName | AppRouteName>(
   "http://localhost:8090",
@@ -574,13 +601,13 @@ const transport = new HttpTransport<RouteName | AppRouteName>(
   undefined,
   undefined,
   APP_ROUTES,
-)
+);
 const api = new HestiaClient<RouteName | AppRouteName>({
   baseUrl: "http://localhost:8090",
   transport,
-})
-const sdk = createAppSdk(api)
-const order = await sdk.shop.orders.order.get({ order_id: "42" })
+});
+const sdk = createAppSdk(api);
+const order = await sdk.shop.orders.order.get({ order_id: "42" });
 ```
 
 Wrappers unwrap `document` (`Promise<T>`), `documents` (`Promise<T[]>`), `page`
@@ -595,6 +622,7 @@ artifact. Extra routes that collide with a built-in `ROUTE_TABLE` key fail
 fast.
 
 **CLI tool** (`cmd/hestia`):
+
 ```bash
 hestia init                        # scaffold a new project
 hestia generate modules            # regenerate the module registry
@@ -614,10 +642,11 @@ answers the 101 due-diligence questions from `todo/dev-questions.md` against
 the actual code. The short version:
 
 **The blocking verdicts:**
+
 - **One app per process.** `boot.ProjectName` and generated model singletons
   are package-global — no two hestia apps in the same binary.
 - **Authorization is a single chain link.** `SecureDispatcher` is the only
-  gate. Inserting a custom link *before* `secure` (legal via
+  gate. Inserting a custom link _before_ `secure` (legal via
   `DispatcherChainFunc`) bypasses authz entirely. Don't.
 - **`Internal: true` is a routing flag, not security.** It hides a message from
   HTTP but it stays dispatchable in-process.
@@ -632,6 +661,7 @@ the actual code. The short version:
 - **No upgrade contract.** Alpha, forward-only migrations, no rollback.
 
 **The good news:**
+
 - Unbound messages default to `root` (secure-by-default).
 - Policy changes apply instantly (`CacheTTL: 0`, LiveRepository).
 - Custom decorators = chain links; custom interfaces = `runtime.Interface`;
@@ -668,17 +698,38 @@ a security hole, or a migration catastrophe.
 8. **Never build your own route table.** Routes are derived from message
    names. Hand-registered HTTP paths drift out of sync with the SDK and policy
    engine.
-9. **Don't stack two apps in one process.** `boot.ProjectName` and the model
-   singletons are global. One hestia app per binary, per process.
+9. **Don't stack two apps in one process.** `boot.ProjectName` and the
+   model singletons are global. One hestia app per binary, per process.
 10. **Don't trust a caller-supplied `user_id` over claims.** In handlers,
     `runtimecontext.ClaimsFromContext` wins; a bound `user_id` argument is only
     a fallback for admin/system callers.
+11. **Every message declares its wire output.** A handler either returns
+    a typed value (`(*model.XView, error)`) so `hestia service generate`
+    emits `HandleDocument[TIn, TOut]` + `Output:`, or — only when it must
+    build `*abstract.Result` itself — declares `output="Type"` in its
+    `@hestia.register` block. A registration with
+    a document/documents/page result kind and no `Output:` schema yields
+    `unknown` in the generated SDK. Zero-tolerance: treat the generator's
+    `has no output schema; using unknown` warnings as build failures.
+12. **Payloads are typed projections; `map[string]any` payload is an
+    explicit exception** reserved for QDSL passthrough (copy the
+    `UserQueryInput` comment contract). A `map[string]any` create/update
+    input becomes `Record<string, unknown>` in the SDK and disables
+    server-side projection validation.
+13. **Argument-only input structs tag required fields**: `ID string
+\`anansi:"id,required=true" input:"arguments.id"\``. Untagged
+arguments render optional (`id?: string`) and a missing path argument
+    is only caught at runtime as a malformed URL.
+14. **Message names are exactly four segments.** A 5-segment name is
+    excluded from the SDK's nested service tree and only reachable via
+    `sdk.operations["<full-name>"]`.
 
 ---
 
 ## Reference map
 
 Bundled references (read these first):
+
 - `references/feature-template.md` — copyable feature skeleton: schema, DTOs,
   domain methods, handler, registrations, policies, tests.
 - `references/module-template.md` — copyable module skeleton + app wiring.
@@ -686,6 +737,7 @@ Bundled references (read these first):
   due-diligence questions.
 
 Repo pointers (verification only, not discovery):
+
 - `core/hestia.go` — public API: `Setup`, `SetupConfig`, `Application`.
 - `core/abstract/` — interfaces & envelope types (message, module, result,
   registration). Zero implementation — the source of truth for shapes.
