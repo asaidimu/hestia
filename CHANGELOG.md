@@ -1,3 +1,10 @@
+# [1.23.0](https://github.com/asaidimu/hestia/compare/v1.22.4...v1.23.0) (2027-01-02)
+
+
+### Features
+
+* **cli:** add --library flag to hestia init for reusable modules and refactor CLI grammar to verb-first commands ([9358e73](https://github.com/asaidimu/hestia/commit/9358e732f580ce7304566969783d2bf806bdb081))
+
 ## [1.22.4](https://github.com/asaidimu/hestia/compare/v1.22.3...v1.22.4) (2027-01-02)
 
 
