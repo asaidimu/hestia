@@ -1,3 +1,10 @@
+## [1.22.3](https://github.com/asaidimu/hestia/compare/v1.22.2...v1.22.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **http:** fix required-field validation rejecting flat request bodies ([7940394](https://github.com/asaidimu/hestia/commit/7940394b6e109366f8cbaa2c313ed61c475f3543))
+
 ## [1.22.2](https://github.com/asaidimu/hestia/compare/v1.22.1...v1.22.2) (2027-01-01)
 
 
