@@ -8,10 +8,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// AddCmd creates new project components. It owns every creation verb: cmd,
+// module, service and model. The old 'scaffold' alias is retired (anansi's
+// scaffold command is deliberately not mounted, and the alias collided with
+// it).
 var AddCmd = &cobra.Command{
-	Use:     "add",
-	Aliases: []string{"scaffold"},
-	Short:   "Add new project components (scaffold)",
+	Use:   "add",
+	Short: "Add new project components",
 }
 
 func init() {

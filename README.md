@@ -336,24 +336,31 @@ app.Close()
 
 ```bash
 hestia init                          # scaffold a new project
+hestia init <module-path> --library  # scaffold a reusable-module library (pkg/ layout, no app)
+hestia add cmd <name>                # new server binary (command entry point)
 hestia add module <name>             # scaffold a core module (loaded by every command)
-hestia add module --feature <name> --cmd <cmd>  # scaffold an opt-in feature module
-hestia use <cmd> <module...>         # add a feature module to a command
-hestia unuse <cmd> <module...>       # remove a feature module from a command
-hestia add cmd <name>                # new server binary
+hestia add module <name> --cmd <cmd> # scaffold an opt-in module attached to one command
+hestia add service <module> <service> [--entity E] [--no-model]   # scaffold a service (starter ping handler + model)
+hestia add model <module> <service> <name> [--entity E]           # create a schema + its generated Go model
+hestia add model <module> <name>     # ...or let the service be inferred (single-service module)
+hestia use <cmd> <module...>         # add an opt-in module to a command
+hestia unuse <cmd> <module...>       # remove an opt-in module from a command
+hestia remove module <name>          # remove a module
+hestia remove service <module> <service>       # remove a service
+hestia remove model <module> <service> <name>  # remove a model
 hestia generate modules              # generate internal/autogen/modules.go
+hestia generate service <module> <service>     # regenerate registrations.go/policies.go for one service
+hestia generate services             # regenerate every service
 hestia generate routes [--out FILE] [--const NAME] [--format ts|json] [--command CMD] [--only-custom] [--exclude-prefix P]
 hestia generate sdk [--out FILE] [--format ts|json] [--command CMD] [--only-custom] [--exclude-prefix P]
-hestia generate features             # regenerate feature wiring
-hestia remove module <name>          # remove a module
-hestia service new <module> <name>   # scaffold a service (model on by default)
-hestia service generate <module> <name>  # regenerate service code
-hestia service generate --all        # regenerate all services
-hestia model new <name> --module=<module> [--service=<service>] [--entity=<entity>]
 hestia migrate [module] [--check|--dry-run]  # normalize + generate per-module migrations
 hestia migrate squash <collection> --module=<module>
 hestia sync                          # migrate all modules, codegen, wire services, module registry
 ```
+
+The old noun-first spellings (`hestia service new`, `hestia service generate`, `hestia model new <name> --module=X`) still work through the transition — they print a deprecation warning and forward to the verb-first forms above.
+
+**Module libraries:** `hestia init <module-path> --library` scaffolds a repository of reusable modules instead of an application — a `pkg/` layout (one directory per module, each with a generated README and package doc), per-module migrations, and a Makefile with `test`/`sync`/`check`, but no entry point or commands. Consumers import the module packages and wire them via `SetupConfig.Modules` (each module's migrations apply at the consumer's boot through `Module.Migrate`); the library keeps its own generated code and migrations current with the same `hestia sync` loop.
 
 ---
 
@@ -436,7 +443,7 @@ The default backend is **SQLite** (via `mattn/go-sqlite3`, WAL mode), embedded i
 
 #### Schema Workflow
 
-1. Create a schema with `hestia model new <name> --module=<module> [--service=<service>]` or edit `<service>/model/*.schema.json` (never rename existing IDs)
+1. Create a schema with `hestia add model <module> <service> <name>` or edit `<service>/model/*.schema.json` (never rename existing IDs)
 2. `hestia sync --dry-run` to validate
 3. `hestia sync` to migrate every module, regenerate the model structs & DTOs, and re-wire services and the module registry; `hestia migrate <module>` migrates one module
 4. In CI, `hestia sync --check` fails when any module's migrations are out of date
@@ -445,12 +452,12 @@ Each module owns its migrations under `<module>/migrations/` with its own
 `schemas.lock.json` and generated `registry.go`. A module-scoped project gets a
 generated `module.go` whose `Migrate` calls its module migrations package, so
 `hestia.Setup` applies only the modules a command actually loads — an unused
-feature module is never imported by that command's registry and creates no
+opt-in module is never imported by that command's registry and creates no
 collections.
 
 anansi's codegen and agent tooling is built in, so there is no second tool to
 install: `hestia codegen golang` and `hestia agents` are anansi's commands,
-while `hestia model new` and `hestia migrate` replace anansi's `schema` and
+while `hestia add model` and `hestia migrate` replace anansi's `schema` and
 `migrate` with module-aware versions. Run them from the project root. Settings
 come from `hestia.json` (including the client route-table output via
 `routes.out`); an optional `anansi.json` can set generator options

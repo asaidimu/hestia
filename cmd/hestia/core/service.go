@@ -13,91 +13,104 @@ import (
 	"github.com/asaidimu/hestia/cmd/hestia/core/gen"
 )
 
-// ServiceCmd scaffolds and manages services inside modules.
-var ServiceCmd = &cobra.Command{
-	Use:   "service",
-	Short: "Scaffold and manage services inside a module",
-}
+var (
+	// 'hestia add service'
+	addServiceEntity  string
+	addServiceNoModel bool
 
-var serviceNewEntity string
-var serviceNewModel bool
-var serviceGenerateAll bool
+	// Deprecated 'hestia service new/generate' spellings.
+	serviceNewEntity   string
+	serviceNewModel    bool
+	serviceGenerateAll bool
+)
 
 func init() {
+	addServiceCmd.Flags().StringVar(&addServiceEntity, "entity", "", "Singular entity name override (default: derived from <service>)")
+	addServiceCmd.Flags().BoolVar(&addServiceNoModel, "no-model", false, "Skip the persisted model package (schema + codegen) for a model-less service")
+	AddCmd.AddCommand(addServiceCmd)
+
+	GenerateCmd.AddCommand(generateServiceCmd)
+	GenerateCmd.AddCommand(generateServicesCmd)
+
+	// Deprecated spellings, kept through the transition (see
+	// todo/active/cli-nomenclature.md): hidden groups whose subcommands
+	// forward to their canonical replacements with a warning.
 	serviceNewCmd.Flags().StringVar(&serviceNewEntity, "entity", "", "Singular entity name override (default: derived from <name>)")
 	serviceNewCmd.Flags().BoolVar(&serviceNewModel, "model", true, "Generate a persisted model package (schema + codegen); disable for model-less services")
-	serviceGenerateCmd.Flags().BoolVar(&serviceGenerateAll, "all", false, "Regenerate every module's services and their collectors")
 	ServiceCmd.AddCommand(serviceNewCmd)
+
+	serviceGenerateCmd.Flags().BoolVar(&serviceGenerateAll, "all", false, "Regenerate every module's services and their collectors")
 	ServiceCmd.AddCommand(serviceGenerateCmd)
 }
 
-var serviceNewCmd = &cobra.Command{
-	Use:   "new <module> <name>",
-	Short: "Scaffold a new service inside a module",
-	Args:  cobra.ExactArgs(2),
+// AddServiceCmd scaffolds a new service inside a module.
+var addServiceCmd = &cobra.Command{
+	Use:   "service <module> <service>",
+	Short: "Add a new service inside a module",
+	Long: `Scaffolds a service: a starter annotated ping handler (handler.go), the
+service struct and constructor (service.go), and — unless --no-model — a
+persisted model (schema + codegen) under model/. registrations.go and
+policies.go are generated from the ping annotation so the service is wired
+and buildable immediately.`,
+	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		p, err := newProject(".", false)
-		if err != nil {
-			return err
-		}
-		module, name := args[0], args[1]
-
-		moduleDir, err := p.serviceModuleDir(module)
-		if err != nil {
-			return err
-		}
-
-		serviceDir := filepath.Join(moduleDir, name)
-		if _, err := os.Stat(serviceDir); err == nil {
-			return fmt.Errorf("service %q already exists at %s", name, serviceDir)
-		}
-
-		entity := serviceNewEntity
-		if entity == "" {
-			entity = singularize(name)
-		}
-
-		if err := os.MkdirAll(serviceDir, 0755); err != nil {
-			return fmt.Errorf("create %s: %w", serviceDir, err)
-		}
-
-		modelImport := p.moduleImport(serviceDir) + "/model"
-		if serviceNewModel {
-			modelDir := filepath.Join(serviceDir, "model")
-			if _, err := p.createServiceModel(modelDir, name, entity); err != nil {
-				return err
-			}
-		}
-
-		servicePath := filepath.Join(serviceDir, "service.go")
-		if err := writeService(servicePath, name, entity, serviceNewModel, modelImport); err != nil {
-			return err
-		}
-
-		if err := gen.Generate(serviceDir); err != nil {
-			return fmt.Errorf("generate initial registrations for %s: %w", name, err)
-		}
-		fmt.Printf("Generated registrations.go and policies.go for %q\n", name)
-		if seeded, err := gen.SeedSanitization(serviceDir); err != nil {
-			return fmt.Errorf("seed sanitization.go for %s: %w", name, err)
-		} else if seeded {
-			fmt.Printf("Generated sanitization.go (seed) for %q\n", name)
-		}
-
-		fmt.Printf("Scaffolded service %q in module %q at %s\n", name, module, serviceDir)
-		if err := p.refreshCollector(moduleDir); err != nil {
-			return err
-		}
-		if serviceNewModel {
-			fmt.Println("Next: run `hestia sync` to generate its migration and keep the project in step.")
-		}
-		return nil
+		return runAddService(args[0], args[1], addServiceEntity, !addServiceNoModel)
 	},
 }
 
+// GenerateServiceCmd regenerates one service's derived wiring.
+var generateServiceCmd = &cobra.Command{
+	Use:   "service <module> <service>",
+	Short: "Regenerate registrations.go and policies.go for a service",
+	Args:  cobra.ExactArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return runGenerateService(args[0], args[1])
+	},
+}
+
+// GenerateServicesCmd regenerates every service's derived wiring.
+var generateServicesCmd = &cobra.Command{
+	Use:   "services",
+	Short: "Regenerate every module's services and their collectors",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return runGenerateServices()
+	},
+}
+
+// @note #tool-20270102-002 todo status=open priority=medium tags=#tooling,#naming : drop the deprecated noun-first shims after the transition ages out
+// @author z.ai
+// @see #tool-20270102-001
+//
+// ServiceCmd and ModelCmd (service new / service generate / model new) forward to the
+// canonical verb-first commands via warnDeprecated and are Hidden from help. Drop both
+// groups once the old spellings have aged out of downstream docs and muscle memory; the
+// removal is tracked as the follow-up in todo/active/cli-nomenclature.md.
+
+// ServiceCmd holds the deprecated noun-first spellings. It is hidden so the
+// canonical verb-first tree is what --help shows; its subcommands forward to
+// their canonical replacements with a deprecation warning.
+var ServiceCmd = &cobra.Command{
+	Use:    "service",
+	Short:  "Deprecated spellings for service scaffolding and generation",
+	Hidden: true,
+}
+
+// serviceNewCmd is the deprecated 'hestia service new <module> <name>'.
+var serviceNewCmd = &cobra.Command{
+	Use:   "new <module> <name>",
+	Short: "Add a new service inside a module (deprecated: use 'hestia add service')",
+	Args:  cobra.ExactArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		warnDeprecated("hestia service new", "hestia add service <module> <service>")
+		return runAddService(args[0], args[1], serviceNewEntity, serviceNewModel)
+	},
+}
+
+// serviceGenerateCmd is the deprecated 'hestia service generate'.
 var serviceGenerateCmd = &cobra.Command{
 	Use:   "generate <module> <name>",
-	Short: "Regenerate registrations.go and policies.go for a service",
+	Short: "Regenerate service code (deprecated: use 'hestia generate service')",
 	Args: func(cmd *cobra.Command, args []string) error {
 		if serviceGenerateAll && len(args) != 0 {
 			return fmt.Errorf("'generate --all' takes no arguments")
@@ -108,36 +121,124 @@ var serviceGenerateCmd = &cobra.Command{
 		return nil
 	},
 	RunE: func(cmd *cobra.Command, args []string) error {
-		p, err := newProject(".", false)
-		if err != nil {
-			return err
-		}
-
 		if serviceGenerateAll {
-			return p.regenerateAllServices()
+			warnDeprecated("hestia service generate --all", "hestia generate services")
+			return runGenerateServices()
 		}
+		warnDeprecated("hestia service generate", "hestia generate service <module> <service>")
+		return runGenerateService(args[0], args[1])
+	},
+}
 
-		module, name := args[0], args[1]
-		moduleDir, err := p.serviceModuleDir(module)
-		if err != nil {
+// runAddService scaffolds a service inside a module: handler.go with a
+// starter annotated ping, service.go with the struct and constructor, and
+// (withModel) the persisted model. It is the single service-creation path for
+// 'hestia add service' and the deprecated 'hestia service new'.
+func runAddService(module, service, entity string, withModel bool) error {
+	p, err := newProject(".", false)
+	if err != nil {
+		return err
+	}
+	moduleDir, err := p.serviceModuleDir(module)
+	if err != nil {
+		return err
+	}
+
+	serviceDir := filepath.Join(moduleDir, service)
+	if _, err := os.Stat(serviceDir); err == nil {
+		return fmt.Errorf("service %q already exists at %s", service, serviceDir)
+	}
+
+	if entity == "" {
+		entity = singularize(service)
+	}
+
+	if err := os.MkdirAll(serviceDir, 0755); err != nil {
+		return fmt.Errorf("create %s: %w", serviceDir, err)
+	}
+
+	modelImport := p.moduleImport(serviceDir) + "/model"
+	if withModel {
+		modelDir := filepath.Join(serviceDir, "model")
+		if _, err := p.createServiceModel(modelDir, service, entity); err != nil {
 			return err
 		}
-		dir := filepath.Join(moduleDir, name)
-		if _, err := os.Stat(dir); err != nil {
-			return fmt.Errorf("service %q not found at %s", name, dir)
-		}
-		if err := gen.Generate(dir); err != nil {
-			return fmt.Errorf("generate %s: %w", name, err)
-		}
-		fmt.Printf("Generated registrations.go and policies.go for %q\n", name)
-		if seeded, err := gen.SeedSanitization(dir); err != nil {
-			return fmt.Errorf("seed sanitization.go for %s: %w", name, err)
-		} else if seeded {
-			fmt.Printf("Generated sanitization.go (seed) for %q\n", name)
-		}
+	}
 
-		return p.refreshCollector(moduleDir)
-	},
+	servicePath := filepath.Join(serviceDir, "service.go")
+	if err := writeService(servicePath, service, entity, withModel, modelImport); err != nil {
+		return err
+	}
+	if err := writeFile(filepath.Join(serviceDir, "handler.go"), scaffoldHandler(module, service)); err != nil {
+		return err
+	}
+
+	if err := gen.Generate(serviceDir); err != nil {
+		return fmt.Errorf("generate initial registrations for %s: %w", service, err)
+	}
+	fmt.Printf("Generated registrations.go and policies.go for %q\n", service)
+	if seeded, err := gen.SeedSanitization(serviceDir); err != nil {
+		return fmt.Errorf("seed sanitization.go for %s: %w", service, err)
+	} else if seeded {
+		fmt.Printf("Generated sanitization.go (seed) for %q\n", service)
+	}
+
+	fmt.Printf("Scaffolded service %q in module %q at %s\n", service, module, serviceDir)
+	if err := p.refreshCollector(moduleDir); err != nil {
+		return err
+	}
+	if withModel {
+		fmt.Println("Next: run `hestia sync` to generate its migration and keep the project in step.")
+	}
+	return nil
+}
+
+// runGenerateService regenerates one service's registrations.go,
+// policies.go and sanitization seed, then the module's collectors. It is the
+// single path for 'hestia generate service' and the deprecated
+// 'hestia service generate'.
+func runGenerateService(module, service string) error {
+	p, err := newProject(".", false)
+	if err != nil {
+		return err
+	}
+	moduleDir, err := p.serviceModuleDir(module)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(moduleDir, service)
+	if _, err := os.Stat(dir); err != nil {
+		return fmt.Errorf("service %q not found at %s", service, dir)
+	}
+	if err := gen.Generate(dir); err != nil {
+		return fmt.Errorf("generate %s: %w", service, err)
+	}
+	fmt.Printf("Generated registrations.go and policies.go for %q\n", service)
+	if seeded, err := gen.SeedSanitization(dir); err != nil {
+		return fmt.Errorf("seed sanitization.go for %s: %w", service, err)
+	} else if seeded {
+		fmt.Printf("Generated sanitization.go (seed) for %q\n", service)
+	}
+
+	return p.refreshCollector(moduleDir)
+}
+
+// runGenerateServices regenerates every service in every module. It is
+// 'hestia generate services' (and the deprecated 'service generate --all'),
+// shared with 'hestia sync'.
+func runGenerateServices() error {
+	p, err := newProject(".", false)
+	if err != nil {
+		return err
+	}
+	if err := p.regenerateAllServices(); err != nil {
+		if errors.Is(err, errNoModules) {
+			fmt.Println("no modules found, nothing to generate")
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 // errNoModules is returned when a project has no modules to regenerate.
@@ -145,7 +246,7 @@ var errNoModules = errors.New("no modules found")
 
 // regenerateAllServices regenerates registrations.go, policies.go and the
 // sanitization seed for every service in every module, then each module's
-// collectors. It is `service generate --all`, shared with `hestia sync`.
+// collectors. It is `generate services`, shared with `hestia sync`.
 func (p *Project) regenerateAllServices() error {
 	modules := p.allModuleDirs()
 	if len(modules) == 0 {
@@ -267,6 +368,51 @@ func generateModel(p *Project, schemaPath string) error {
 	}
 	fmt.Printf("Renamed %s -> %s\n", filepath.ToSlash(oldPath), filepath.ToSlash(newPath))
 	return nil
+}
+
+// scaffoldHandler renders the starter handler.go for a service: an annotated
+// ping whose @hestia.register block is the onboarding example for the wire
+// grammar, plus its input/result types.
+func scaffoldHandler(module, service string) string {
+	t := gen.Title(service)
+	return fmt.Sprintf(`package %s
+
+import (
+	"context"
+
+	"github.com/asaidimu/go-anansi/v8/core/document"
+	"github.com/asaidimu/hestia/core/abstract"
+)
+
+// Ping answers a liveness check.
+//
+// @hestia.register(
+//   name="%s:%s:ping:check",
+//   intent="read",
+//   rule="authenticated",
+//   description="Ping",
+// )
+func (s *%sService) Ping(ctx context.Context, msg abstract.Message, input *%sPingInput) (*%sPingResult, error) {
+	return &%sPingResult{Pong: true}, nil
+}
+
+// %sPingInput binds the ping request.
+type %sPingInput struct {
+	Message string `+"`input:\"payload.message\"`"+`
+}
+
+// %sPingResult is the ping response. It embeds document.DocumentModel so it
+// can be returned from a dispatch.HandleDocument handler.
+type %sPingResult struct {
+	document.DocumentModel
+	Pong bool
+}
+`,
+		service,
+		module, service,
+		t, t, t, t,
+		t, t, t, t,
+	)
 }
 
 func writeService(path, name, entity string, withModel bool, modelImport string) error {

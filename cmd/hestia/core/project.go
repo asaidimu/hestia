@@ -47,6 +47,12 @@ func newProject(root string, force bool) (*Project, error) {
 func (p *Project) coreDir() string    { return p.Cfg.CoreDirResolved() }
 func (p *Project) modulesDir() string { return p.Cfg.ModulesDirResolved() }
 func (p *Project) isHestia() bool     { return isHestiaModule(p.Root) }
+
+// isLibrary reports whether the project is a module library: no commands
+// configured, so its modules are consumed directly via SetupConfig.Modules
+// rather than loaded by local entry points. Library projects give every
+// module a README and package doc.
+func (p *Project) isLibrary() bool { return len(p.Cfg.Commands) == 0 }
 func (p *Project) moduleImport(dir string) string {
 	rel, err := filepath.Rel(p.Root, dir)
 	if err != nil {
@@ -298,7 +304,7 @@ func (p *Project) serviceModuleDir(module string) (string, error) {
 		return root, nil
 	}
 	if module == "" {
-		return "", fmt.Errorf("missing module name: use 'hestia service new <module> <name>'")
+		return "", fmt.Errorf("missing module name: use 'hestia add service <module> <service>'")
 	}
 	for _, src := range p.modDirs {
 		dir := filepath.Join(p.Root, src, module)

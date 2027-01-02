@@ -39,7 +39,7 @@ var SyncCmd = &cobra.Command{
 
   1. migrations           hestia migrate (all modules)
   2. models               hestia codegen golang
-  3. service wiring       hestia service generate --all
+  3. service wiring       hestia generate services
   4. module registry      hestia generate modules
 
 Models come before service wiring because the generated registrations

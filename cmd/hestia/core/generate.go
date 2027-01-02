@@ -39,12 +39,15 @@ var forceMode bool
 var GenerateCmd = &cobra.Command{
 	Use:     "generate",
 	Aliases: []string{"gen"},
-	Short:   "Generate feature wiring and module registry code",
+	Short:   "Regenerate derived code: module registry, service wiring, routes, SDK",
 }
 
+// GenerateFeaturesCmd regenerates hestia-the-repository's internal feature
+// wiring. It is library-dev-only, so it is hidden from the help surface.
 var GenerateFeaturesCmd = &cobra.Command{
-	Use:   "features",
-	Short: "[LIBRARY DEV ONLY] Regenerate internal feature wiring inside hestia's own repo",
+	Use:    "features",
+	Short:  "[LIBRARY DEV ONLY] Regenerate internal feature wiring inside hestia's own repo",
+	Hidden: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		p, err := newProject(".", forceMode)
 		if err != nil {

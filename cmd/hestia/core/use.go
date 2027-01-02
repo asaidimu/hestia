@@ -10,8 +10,8 @@ import (
 
 var UseCmd = &cobra.Command{
 	Use:   "use <command> <module...>",
-	Short: "Add feature modules to a command's uses list",
-	Long: `Declares that a command loads the given feature modules.
+	Short: "Add opt-in modules to a command's uses list",
+	Long: `Declares that a command loads the given opt-in modules.
 Updates hestia.json and regenerates internal/autogen/modules.go.`,
 	Args: cobra.MinimumNArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -66,7 +66,7 @@ Updates hestia.json and regenerates internal/autogen/modules.go.`,
 
 var UnuseCmd = &cobra.Command{
 	Use:   "unuse <command> <module...>",
-	Short: "Remove feature modules from a command's uses list",
+	Short: "Remove opt-in modules from a command's uses list",
 	Args:  cobra.MinimumNArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		p, err := newProject(".", false)

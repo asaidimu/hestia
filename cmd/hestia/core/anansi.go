@@ -39,8 +39,8 @@ const anansiConfigFile = "anansi.json"
 // install.
 //
 // anansi's scaffold command is left out: `hestia init` and `hestia add` own
-// project and module creation, and `add` already carries a "scaffold" alias.
-// anansi's schema and migrate commands are replaced by hestia's own `model new`
+// project and module creation.
+// anansi's schema and migrate commands are replaced by hestia's own `add model`
 // and `migrate`, which understand module-scoped model and migration directories.
 func AnansiCmds() []*cobra.Command {
 	var cmds []*cobra.Command
@@ -50,7 +50,7 @@ func AnansiCmds() []*cobra.Command {
 			// hestia init and add own project/module creation.
 			continue
 		case "schema", "migrate":
-			// Replaced by hestia's own `model new` and `migrate` commands,
+			// Replaced by hestia's own `add model` and `migrate` commands,
 			// which understand module-scoped model and migration directories.
 			continue
 		case "codegen":

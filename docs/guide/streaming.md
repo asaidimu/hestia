@@ -34,7 +34,7 @@ func (s *EventsService) StreamPersistence(
 }
 ```
 
-`hestia service generate <module> <service>` turns that annotation into a
+`hestia generate service <module> <service>` turns that annotation into a
 `MessageRegistration` with `Intent: abstract.Stream` and
 `Handler: dispatch.Handle[TIn](s.StreamPersistence)`. The input type comes
 from the `*TIn` parameter. Declare `output=` as well: when the method returns
@@ -276,7 +276,7 @@ type PersistenceStreamOutput struct {
 }
 ```
 
-`hestia service generate system events` reads the struct through
+`hestia generate service system events` reads the struct through
 `dispatch.SchemaFromTypeWithTag[model.PersistenceStreamInput]("input")` and
 registers the route. `Events` defaults to create/update/delete when empty.
 
@@ -537,5 +537,5 @@ Streamed input and streamed output are orthogonal: a handler can consume
 - [ ] Backpressure policy is explicit (`TrySend` vs `Send`).
 - [ ] The document is a `*document.Document`; no manual JSON.
 - [ ] A sanitization rule exists for any sensitive event payload.
-- [ ] The route is generated (`hestia service generate <module> <service>`).
+- [ ] The route is generated (`hestia generate service <module> <service>`).
 - [ ] A service test, a transport test, and a client end-to-end test exist.
