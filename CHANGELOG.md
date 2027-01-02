@@ -1,3 +1,10 @@
+## [1.22.4](https://github.com/asaidimu/hestia/compare/v1.22.3...v1.22.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* **cli:** restructure CLI grammar to verb-first standard and add deprecation shims ([cf85a01](https://github.com/asaidimu/hestia/commit/cf85a01e2e36584b0d93bf4bc3d911034cf00c85))
+
 ## [1.22.3](https://github.com/asaidimu/hestia/compare/v1.22.2...v1.22.3) (2027-01-02)
 
 
