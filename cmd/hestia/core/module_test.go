@@ -9,13 +9,9 @@ import (
 
 func resetModuleFlags(t *testing.T) {
 	t.Helper()
-	scaffoldModuleFeature = false
-	scaffoldModuleTargetCmd = ""
-	scaffoldModuleCore = false
+	addModuleTargetCmd = ""
 	t.Cleanup(func() {
-		scaffoldModuleFeature = false
-		scaffoldModuleTargetCmd = ""
-		scaffoldModuleCore = false
+		addModuleTargetCmd = ""
 	})
 }
 
@@ -59,14 +55,14 @@ func TestAddModule_DefaultCoreAndSingleRegistry(t *testing.T) {
 	// A hand-written file must not be removed by cleanup.
 	writeTestFile(t, "internal/autogen/custom_modules.go", "// hand-written\npackage autogen\n")
 
-	if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"widget"}); err != nil {
+	if err := addModuleCmd.RunE(addModuleCmd, []string{"widget"}); err != nil {
 		t.Fatalf("add module: %v", err)
 	}
 	if !exists("core/widget/module.go") {
 		t.Error("add module should default to a core module under core/")
 	}
 	if exists("modules/widget") {
-		t.Error("add module without --feature should not create a feature module")
+		t.Error("add module without --cmd should not create an opt-in module")
 	}
 	if exists("internal/autogen/app_modules.go") {
 		t.Error("stale per-command registry file was not removed")
@@ -97,20 +93,20 @@ func TestAddModule_DefaultCoreAndSingleRegistry(t *testing.T) {
 	}
 }
 
-func TestAddModule_FeatureEnrollment(t *testing.T) {
-	t.Run("single command is attached automatically", func(t *testing.T) {
+func TestAddModule_OptInEnrollment(t *testing.T) {
+	t.Run("--cmd attaches the module to that command", func(t *testing.T) {
 		newCLIProject(t, `{
   "module": "example.com/app",
   "core_dir": "core",
   "modules_dir": "modules",
   "commands": {"app": {"entry": "cmd/app/main.go"}}
 }`)
-		scaffoldModuleFeature = true
-		if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"reports"}); err != nil {
-			t.Fatalf("add feature module: %v", err)
+		addModuleTargetCmd = "app"
+		if err := addModuleCmd.RunE(addModuleCmd, []string{"reports"}); err != nil {
+			t.Fatalf("add module --cmd: %v", err)
 		}
 		if !exists("modules/reports/module.go") {
-			t.Error("feature module was not created under modules/")
+			t.Error("the opt-in module was not created under modules/")
 		}
 		cfg, err := readConfigStrict(".")
 		if err != nil {
@@ -125,7 +121,7 @@ func TestAddModule_FeatureEnrollment(t *testing.T) {
 		}
 	})
 
-	t.Run("multiple commands require --cmd", func(t *testing.T) {
+	t.Run("multiple commands: --cmd picks the command", func(t *testing.T) {
 		newCLIProject(t, `{
   "module": "example.com/app",
   "core_dir": "core",
@@ -135,18 +131,12 @@ func TestAddModule_FeatureEnrollment(t *testing.T) {
     "worker": {"entry": "cmd/worker/main.go"}
   }
 }`)
+		// core/shared is a hand-written core module; add module --cmd adds the
+		// opt-in one next to it.
 		writeTestFile(t, filepath.Join("core", "shared", "module.go"), "package shared\n")
-		scaffoldModuleFeature = true
-		if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"reports"}); err == nil || !strings.Contains(err.Error(), "--cmd") {
-			t.Fatalf("err = %v, want an error asking for --cmd", err)
-		}
-		if exists("modules/reports") {
-			t.Error("module was created despite the missing --cmd")
-		}
-
-		scaffoldModuleTargetCmd = "api"
-		if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"reports"}); err != nil {
-			t.Fatalf("add feature module: %v", err)
+		addModuleTargetCmd = "api"
+		if err := addModuleCmd.RunE(addModuleCmd, []string{"reports"}); err != nil {
+			t.Fatalf("add module --cmd api: %v", err)
 		}
 		cfg, err := readConfigStrict(".")
 		if err != nil {
@@ -175,34 +165,33 @@ func TestAddModule_FeatureEnrollment(t *testing.T) {
 		}
 	})
 
+	t.Run("without --cmd the module is core even when commands exist", func(t *testing.T) {
+		newCLIProject(t, `{
+  "module": "example.com/app",
+  "commands": {"app": {"entry": "cmd/app/main.go"}}
+}`)
+		if err := addModuleCmd.RunE(addModuleCmd, []string{"widget"}); err != nil {
+			t.Fatalf("add module: %v", err)
+		}
+		if !exists("core/widget/module.go") {
+			t.Error("module should default to core_dir when --cmd is absent")
+		}
+		if exists("modules/widget") {
+			t.Error("module without --cmd should not be created under modules/")
+		}
+	})
+
 	t.Run("unknown --cmd is rejected", func(t *testing.T) {
 		newCLIProject(t, `{
   "module": "example.com/app",
   "commands": {"app": {"entry": "cmd/app/main.go"}}
 }`)
-		scaffoldModuleFeature = true
-		scaffoldModuleTargetCmd = "nope"
-		if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"reports"}); err == nil || !strings.Contains(err.Error(), "unknown command") {
+		addModuleTargetCmd = "nope"
+		if err := addModuleCmd.RunE(addModuleCmd, []string{"reports"}); err == nil || !strings.Contains(err.Error(), "unknown command") {
 			t.Fatalf("err = %v, want unknown command", err)
 		}
-	})
-
-	t.Run("no commands is rejected for features", func(t *testing.T) {
-		newCLIProject(t, `{"module":"example.com/app","core_dir":"core","modules_dir":"modules"}`)
-		scaffoldModuleFeature = true
-		if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"reports"}); err == nil || !strings.Contains(err.Error(), "no commands") {
-			t.Fatalf("err = %v, want no commands error", err)
-		}
-	})
-
-	t.Run("--cmd with a core module is rejected", func(t *testing.T) {
-		newCLIProject(t, `{
-  "module": "example.com/app",
-  "commands": {"app": {"entry": "cmd/app/main.go"}}
-}`)
-		scaffoldModuleTargetCmd = "app"
-		if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"widget"}); err == nil || !strings.Contains(err.Error(), "--cmd only applies to --feature") {
-			t.Fatalf("err = %v, want --cmd rejection", err)
+		if exists("modules/reports") {
+			t.Error("module was created despite the unknown --cmd")
 		}
 	})
 }
@@ -268,39 +257,41 @@ func testFuncBody(t *testing.T, src, funcName string) string {
 	return rest
 }
 
-func TestUnusedFeatureModuleExcludedFromCommandRegistry(t *testing.T) {
+func TestUnusedOptInModuleExcludedFromCommandRegistry(t *testing.T) {
 	newCLIProject(t, `{
   "module": "example.com/app",
   "core_dir": "core",
   "modules_dir": "modules",
   "commands": {"app": {"entry": "cmd/app/main.go"}}
 }`)
-	resetModelFlags(t)
-	if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"shared"}); err != nil {
+	if err := addModuleCmd.RunE(addModuleCmd, []string{"shared"}); err != nil {
 		t.Fatalf("add core module: %v", err)
 	}
-	scaffoldModuleFeature = true
-	if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"reports"}); err != nil {
-		t.Fatalf("add feature module: %v", err)
+	addModuleTargetCmd = "app"
+	if err := addModuleCmd.RunE(addModuleCmd, []string{"reports"}); err != nil {
+		t.Fatalf("add opt-in module: %v", err)
 	}
 	if err := UnuseCmd.RunE(UnuseCmd, []string{"app", "reports"}); err != nil {
 		t.Fatalf("unuse: %v", err)
 	}
-	modelNewModule, modelNewService = "reports", "reports"
-	if err := modelNewCmd.RunE(modelNewCmd, []string{"things"}); err != nil {
-		t.Fatalf("model new: %v", err)
+	// Give the detached module a service and a model so it has migrations to
+	// generate even though no command loads it.
+	if err := addServiceCmd.RunE(addServiceCmd, []string{"reports", "reports"}); err != nil {
+		t.Fatalf("add service: %v", err)
 	}
-	resetModelFlags(t)
+	if err := addModelCmd.RunE(addModelCmd, []string{"reports", "reports", "things"}); err != nil {
+		t.Fatalf("add model: %v", err)
+	}
 
 	if err := runSync(t, false, false); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	if !exists("modules/reports/migrations/registry.go") {
-		t.Fatal("unused feature module's migrations were not generated")
+		t.Fatal("unused opt-in module's migrations were not generated")
 	}
 	src := mustRead(t, "internal/autogen/modules.go")
 	if strings.Contains(src, "modules/reports") || strings.Contains(src, "reports.Module{}") {
-		t.Errorf("unused feature module leaked into the command registry:\n%s", src)
+		t.Errorf("unused opt-in module leaked into the command registry:\n%s", src)
 	}
 	body := testFuncBody(t, src, "AppModules")
 	if !strings.Contains(body, "shared.Module{}") {

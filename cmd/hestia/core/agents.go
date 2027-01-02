@@ -55,7 +55,7 @@ Refresh both after upgrading hestia: ` + "`hestia agents`" + `.
 2. ` + "`hestia sync`" + ` (migrations → codegen → service wiring → registry).
 3. Service: typed handlers with ` + "`@hestia.register`" + ` — typed views,
    exactly-4-segment message names.
-4. Regenerate: ` + "`hestia service generate --all && hestia generate modules`" + `.
+4. Regenerate: ` + "`hestia generate services && hestia generate modules`" + `.
 5. SDK (when a TS client is in play): ` + "`hestia generate sdk`" + ` — zero
    warnings, no ` + "`unknown`" + ` returns.
 6. Test: unit via dispatch, plus one live HTTP check per operation.

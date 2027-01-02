@@ -298,7 +298,7 @@ func (p *Project) serviceModuleDir(module string) (string, error) {
 		return root, nil
 	}
 	if module == "" {
-		return "", fmt.Errorf("missing module name: use 'hestia service new <module> <name>'")
+		return "", fmt.Errorf("missing module name: use 'hestia add service <module> <service>'")
 	}
 	for _, src := range p.modDirs {
 		dir := filepath.Join(p.Root, src, module)

@@ -93,3 +93,9 @@ func isHestiaModule(root string) bool {
 }
 
 const hestiaLibraryModule = "github.com/asaidimu/hestia"
+
+// warnDeprecated prints the one-line warning the deprecated command
+// spellings emit before forwarding to their canonical replacement.
+func warnDeprecated(old, replacement string) {
+	fmt.Fprintf(os.Stderr, "Warning: %s is deprecated; use %q instead.\n", old, replacement)
+}

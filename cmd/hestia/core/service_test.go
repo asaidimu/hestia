@@ -120,6 +120,7 @@ replace github.com/asaidimu/hestia => `+repoRoot+`
 	}
 	modelImport := p.moduleImport(serviceDir) + "/model"
 	writeService(filepath.Join(serviceDir, "service.go"), "users", entity, true, modelImport)
+	writeFile(filepath.Join(serviceDir, "handler.go"), scaffoldHandler("billing", "users"))
 	if err := gen.Generate(serviceDir); err != nil {
 		t.Fatalf("gen.Generate: %v", err)
 	}
@@ -131,6 +132,7 @@ replace github.com/asaidimu/hestia => `+repoRoot+`
 
 	for _, path := range []string{
 		"module/billing/users/service.go",
+		"module/billing/users/handler.go",
 		"module/billing/users/sanitization.go",
 		"module/billing/users/model/users.schema.json",
 		"module/billing/users/model/users.schema.model.go",
@@ -152,6 +154,14 @@ replace github.com/asaidimu/hestia => `+repoRoot+`
 	}
 	if !strings.Contains(string(svc), `"github.com/example/bench/module/billing/users/model"`) {
 		t.Errorf("service.go missing module-scoped model import:\n%s", svc)
+	}
+
+	regSrc, err := os.ReadFile(filepath.Join(serviceDir, "registrations.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(regSrc), `Name:        "billing:users:ping:check"`) {
+		t.Errorf("registrations.go missing the ping registration:\n%s", regSrc)
 	}
 
 	modelSrc, err := os.ReadFile(filepath.Join(serviceDir, "model", "users.schema.model.go"))
@@ -211,27 +221,20 @@ replace github.com/asaidimu/hestia => `+repoRoot+`
 		t.Fatal(err)
 	}
 
-	modName, featureName := "billing", "billing"
+	// A freshly scaffolded module has no services yet: the collectors are
+	// generated empty and repopulated by every 'hestia add service'.
+	modName := "billing"
 	modDir := filepath.Join(dir, "module", modName)
-	featureDir := filepath.Join(modDir, featureName)
-	if err := os.MkdirAll(featureDir, 0755); err != nil {
+	if err := os.MkdirAll(modDir, 0755); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(filepath.Join(modDir, "module.go"), scaffoldModule(modName))
-	writeFile(filepath.Join(featureDir, "handler.go"), scaffoldHandler(modName, featureName))
-	writeFile(filepath.Join(featureDir, "model.go"), scaffoldModel(featureName))
-	if err := gen.Generate(featureDir); err != nil {
-		t.Fatalf("gen.Generate: %v", err)
-	}
 	p.refreshCollector(modDir)
 
 	for _, path := range []string{
 		"module/billing/module.go",
 		"module/billing/services.go",
-		"module/billing/billing/handler.go",
-		"module/billing/billing/model.go",
-		"module/billing/billing/registrations.go",
-		"module/billing/billing/policies.go",
+		"module/billing/gen_sanitization.go",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, path)); err != nil {
 			t.Errorf("missing scaffolded file %s: %v", path, err)
@@ -252,13 +255,6 @@ replace github.com/asaidimu/hestia => `+repoRoot+`
 		if !strings.Contains(string(modSrc), want) {
 			t.Errorf("module.go missing %q:\n%s", want, modSrc)
 		}
-	}
-	regSrc, err := os.ReadFile(filepath.Join(featureDir, "registrations.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(regSrc), `Name:        "billing:billing:ping:check"`) {
-		t.Errorf("registrations.go missing 4-segment message name:\n%s", regSrc)
 	}
 
 	tidy := exec.Command("go", "mod", "tidy")

@@ -10,8 +10,10 @@ import (
 
 func resetModelFlags(t *testing.T) {
 	t.Helper()
+	addModelEntity = ""
 	modelNewModule, modelNewService, modelNewEntity = "", "", ""
 	t.Cleanup(func() {
+		addModelEntity = ""
 		modelNewModule, modelNewService, modelNewEntity = "", "", ""
 	})
 }
@@ -26,21 +28,24 @@ func resetMigrateFlags(t *testing.T) {
 	})
 }
 
-func TestModelNew_InfersSingleService(t *testing.T) {
+func TestAddModel_InfersSingleService(t *testing.T) {
 	newCLIProject(t, `{"module":"example.com/app","core_dir":"core","modules_dir":"modules"}`)
 	resetModelFlags(t)
-	if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"shop"}); err != nil {
+	if err := addModuleCmd.RunE(addModuleCmd, []string{"shop"}); err != nil {
 		t.Fatalf("add module: %v", err)
 	}
+	if err := addServiceCmd.RunE(addServiceCmd, []string{"shop", "shop"}); err != nil {
+		t.Fatalf("add service: %v", err)
+	}
 
-	modelNewModule = "shop"
-	if err := modelNewCmd.RunE(modelNewCmd, []string{"customers"}); err != nil {
-		t.Fatalf("model new: %v", err)
+	// The 2-arg form: the module's only service is inferred.
+	if err := addModelCmd.RunE(addModelCmd, []string{"shop", "customers"}); err != nil {
+		t.Fatalf("add model: %v", err)
 	}
 	schemaPath := "core/shop/shop/model/customers.schema.json"
 	modelPath := "core/shop/shop/model/customers.model.go"
 	if !exists(schemaPath) || !exists(modelPath) {
-		t.Fatalf("model new did not create %s and %s", schemaPath, modelPath)
+		t.Fatalf("add model did not create %s and %s", schemaPath, modelPath)
 	}
 	if !strings.Contains(mustRead(t, schemaPath), `"_customer_"`) {
 		t.Errorf("schema did not name collection _customer_:\n%s", mustRead(t, schemaPath))
@@ -49,38 +54,35 @@ func TestModelNew_InfersSingleService(t *testing.T) {
 		t.Errorf("generated model missing SystemCustomer:\n%s", mustRead(t, modelPath))
 	}
 	if exists("core/shop/shop/model/customers.schema.model.go") {
-		t.Error("model new kept anansi's .schema.model.go filename")
+		t.Error("add model kept anansi's .schema.model.go filename")
 	}
 }
 
-func TestModelNew_ServiceResolutionErrors(t *testing.T) {
+func TestAddModel_ServiceResolutionErrors(t *testing.T) {
 	resetModelFlags(t)
 
-	t.Run("missing --module", func(t *testing.T) {
+	t.Run("wrong argument count", func(t *testing.T) {
 		resetModelFlags(t)
 		newSyncProject(t)
-		if err := modelNewCmd.RunE(modelNewCmd, []string{"customers"}); err == nil || !strings.Contains(err.Error(), "--module") {
-			t.Fatalf("err = %v, want missing --module error", err)
+		if err := addModelCmd.RunE(addModelCmd, []string{"customers"}); err == nil || !strings.Contains(err.Error(), "requires <module> <service> <name>") {
+			t.Fatalf("err = %v, want the usage error", err)
 		}
 	})
 
-	t.Run("multiple services require --service", func(t *testing.T) {
+	t.Run("the 2-arg form requires a single-service module", func(t *testing.T) {
 		resetModelFlags(t)
 		newSyncProject(t)
-		serviceNewEntity = ""
-		if err := serviceNewCmd.RunE(serviceNewCmd, []string{"shop", "events"}); err != nil {
+		if err := addServiceCmd.RunE(addServiceCmd, []string{"shop", "events"}); err != nil {
 			t.Fatalf("add second service: %v", err)
 		}
-		modelNewModule = "shop"
-		if err := modelNewCmd.RunE(modelNewCmd, []string{"customers"}); err == nil || !strings.Contains(err.Error(), "multiple services") {
+		if err := addModelCmd.RunE(addModelCmd, []string{"shop", "customers"}); err == nil || !strings.Contains(err.Error(), "multiple services") {
 			t.Fatalf("err = %v, want multiple services error", err)
 		}
-		modelNewService = "events"
-		if err := modelNewCmd.RunE(modelNewCmd, []string{"customers"}); err != nil {
-			t.Fatalf("model new with --service: %v", err)
+		if err := addModelCmd.RunE(addModelCmd, []string{"shop", "events", "customers"}); err != nil {
+			t.Fatalf("add model with the explicit service: %v", err)
 		}
 		if !exists("core/shop/events/model/customers.model.go") {
-			t.Error("model new did not use the explicitly selected service")
+			t.Error("add model did not use the explicitly selected service")
 		}
 	})
 
@@ -88,18 +90,23 @@ func TestModelNew_ServiceResolutionErrors(t *testing.T) {
 		resetModelFlags(t)
 		newCLIProject(t, `{"module":"example.com/app","core_dir":"core","modules_dir":"modules"}`)
 		writeTestFile(t, "core/empty/module.go", "package empty\n")
-		modelNewModule = "empty"
-		if err := modelNewCmd.RunE(modelNewCmd, []string{"customers"}); err == nil || !strings.Contains(err.Error(), "has no services") {
+		if err := addModelCmd.RunE(addModelCmd, []string{"empty", "customers"}); err == nil || !strings.Contains(err.Error(), "has no services") {
 			t.Fatalf("err = %v, want no services error", err)
+		}
+	})
+
+	t.Run("unknown service", func(t *testing.T) {
+		resetModelFlags(t)
+		newSyncProject(t)
+		if err := addModelCmd.RunE(addModelCmd, []string{"shop", "nope", "customers"}); err == nil || !strings.Contains(err.Error(), "not found") {
+			t.Fatalf("err = %v, want service not found error", err)
 		}
 	})
 
 	t.Run("already exists", func(t *testing.T) {
 		resetModelFlags(t)
 		newSyncProject(t)
-		modelNewModule = "shop"
-		modelNewService = "orders"
-		if err := modelNewCmd.RunE(modelNewCmd, []string{"orders"}); err == nil || !strings.Contains(err.Error(), "already exists") {
+		if err := addModelCmd.RunE(addModelCmd, []string{"shop", "orders", "orders"}); err == nil || !strings.Contains(err.Error(), "already exists") {
 			t.Fatalf("err = %v, want already exists error", err)
 		}
 	})
@@ -148,11 +155,10 @@ func TestMigrate_ModuleScoped(t *testing.T) {
 	t.Run("check reports every stale module", func(t *testing.T) {
 		resetMigrateFlags(t)
 		newSyncProject(t)
-		if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"reports"}); err != nil {
+		if err := addModuleCmd.RunE(addModuleCmd, []string{"reports"}); err != nil {
 			t.Fatalf("add second module: %v", err)
 		}
-		serviceNewEntity = ""
-		if err := serviceNewCmd.RunE(serviceNewCmd, []string{"reports", "invoices"}); err != nil {
+		if err := addServiceCmd.RunE(addServiceCmd, []string{"reports", "invoices"}); err != nil {
 			t.Fatalf("add second service: %v", err)
 		}
 		migrateCheck = true

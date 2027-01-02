@@ -25,11 +25,11 @@ func newSyncProject(t *testing.T) {
 	}
 	t.Chdir(dir)
 
-	if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"shop"}); err != nil {
+	if err := addModuleCmd.RunE(addModuleCmd, []string{"shop"}); err != nil {
 		t.Fatalf("add module: %v", err)
 	}
-	if err := serviceNewCmd.RunE(serviceNewCmd, []string{"shop", "orders"}); err != nil {
-		t.Fatalf("service new: %v", err)
+	if err := addServiceCmd.RunE(addServiceCmd, []string{"shop", "orders"}); err != nil {
+		t.Fatalf("add service: %v", err)
 	}
 }
 
@@ -86,7 +86,7 @@ func exists(path string) bool {
 const ordersSchema = "core/shop/orders/model/orders.schema.json"
 const ordersModel = "core/shop/orders/model/orders.model.go"
 
-func TestServiceNew_ModelIsGeneratedAndRecognisedAsGenerated(t *testing.T) {
+func TestAddService_ModelIsGeneratedAndRecognisedAsGenerated(t *testing.T) {
 	newSyncProject(t)
 
 	file, err := parser.ParseFile(token.NewFileSet(), ordersModel, nil, parser.ParseComments)
@@ -106,7 +106,7 @@ func TestServiceNew_ModelIsGeneratedAndRecognisedAsGenerated(t *testing.T) {
 	}
 }
 
-func TestServiceNew_NoPerServiceMigrationsDirectory(t *testing.T) {
+func TestAddService_NoPerServiceMigrationsDirectory(t *testing.T) {
 	newSyncProject(t)
 
 	// Migrations belong to the module, never to a service's model directory.
@@ -127,7 +127,7 @@ func TestServiceNew_NoPerServiceMigrationsDirectory(t *testing.T) {
 	}
 }
 
-func TestServiceNew_HonoursAnansiJSON(t *testing.T) {
+func TestAddService_HonoursAnansiJSON(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "go.mod"), "module example.com/proj\n\ngo 1.27\n")
 	writeTestFile(t, filepath.Join(dir, "hestia.json"), `{"module":"example.com/proj","core_dir":"core","modules_dir":"modules"}`)
@@ -138,10 +138,10 @@ func TestServiceNew_HonoursAnansiJSON(t *testing.T) {
 		}
 	}
 	t.Chdir(dir)
-	if err := scaffoldModuleCmd.RunE(scaffoldModuleCmd, []string{"shop"}); err != nil {
+	if err := addModuleCmd.RunE(addModuleCmd, []string{"shop"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := serviceNewCmd.RunE(serviceNewCmd, []string{"shop", "orders"}); err != nil {
+	if err := addServiceCmd.RunE(addServiceCmd, []string{"shop", "orders"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -149,9 +149,9 @@ func TestServiceNew_HonoursAnansiJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Proof that `service new` and `hestia codegen golang` read the same settings.
+	// Proof that `add service` and `hestia codegen golang` read the same settings.
 	if !strings.Contains(string(src), "type AcmeOrder struct") {
-		t.Error("the project's name_rules were ignored by service new")
+		t.Error("the project's name_rules were ignored by add service")
 	}
 }
 

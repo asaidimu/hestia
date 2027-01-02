@@ -185,7 +185,7 @@ present the claims win.
 
 Services are registered into the shared runtime container and resolved in
 `Registrations`. Message handlers are methods on the service struct (see §4b);
-the generated `registrations.go` (from `hestia service generate`) binds them via
+the generated `registrations.go` (from `hestia generate service`) binds them via
 `dispatch.Handle*` adapters. The hand-written contract is:
 
 ```go
@@ -223,7 +223,7 @@ func Registrations(rt abstract.Container) ([]abstract.MessageRegistration, error
 ```
 
 Handlers annotate their service method with `@hestia.register(...)` and `hestia
-service generate` emits `registrations.go`/`policies.go` — the manual table
+generate service` emits `registrations.go`/`policies.go` — the manual table
 above is only the shape when writing by hand. Message names are exactly
 `module:feature:scope:action`. `Intent` drives the HTTP verb;
 `ResourceIDField` shapes the path (`/module/feature/scope/action/{widget_id}`).

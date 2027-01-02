@@ -24,21 +24,34 @@ import (
 // Status: go-anansi v8.12.0 released the public package github.com/asaidimu/go-anansi/v8/cli (Commands, NewRootCommand, Options{Version, Release, Config}, ResolveConfig, DefaultConfig, GenerateMigrations, GenerateGo, GenerateTypeScript). The commands are mounted here (hestia schema|migrate|codegen|agents, plus hestia sync) with their settings derived from hestia.json. Remaining: this code also needs cli.LoadConfigOver, cli.ErrNoSchemas and two fixes (the generated-code header was written after the package clause, and migrate generate --check/--dry-run wrote to the project) that are in a later go-anansi release; bump go.mod from v8.10.3 to it, until which this code does not build.
 // Caveats from that work (go-anansi notes cli-20261203-001 to -003): config-relative paths resolve against the working directory, not the config file's directory (hestia commands already run from the project root); the Run* functions print straight to stdout and stderr; scaffold falls back to v8.4.7 when the release is unknown.
 
+// @note #tool-20270102-001 todo : CLI grammar is verb-first with deprecated noun-first shims
+// @priority medium
+// @tags #tooling #cli #naming
+// @author z.ai
+// @see #tool-20261029-002
+//
+// The CLI had three grammars at once (add module / service new / model new --module=X), creation split across add and new, regeneration split between generate modules and service generate, and "feature" naming both a service (the wire segment module:feature:scope:action) and an opt-in module kind. Canonical grammar now: add cmd|module|service|model with positional <module> <service> [<name>] addressing, remove module|service|model, generate modules|service(s)|routes|sdk, and a module's opt-in-ness expressed by --cmd attachment instead of --feature. add module no longer bundles a starter service (add service scaffolds it, ping handler included) and generate features is hidden as library-dev-only.
+// The old spellings (service new, service generate, model new, the add 'scaffold' alias) forward with a deprecation warning and are Hidden from help; drop them once docs and agent skills have moved. Rules and follow-ups: todo/active/cli-nomenclature.md.
+
 func main() {
 	root := &cobra.Command{
 		Use:   "hestia",
 		Short: "Hestia Platform CLI — code generation and scaffolding",
 	}
 	root.AddCommand(cmd.InitCmd)
-	root.AddCommand(cmd.GenerateCmd)
 	root.AddCommand(cmd.AddCmd)
+	root.AddCommand(cmd.GenerateCmd)
 	root.AddCommand(cmd.RemoveCmd)
-	root.AddCommand(cmd.ServiceCmd)
-	root.AddCommand(cmd.ModelCmd)
 	root.AddCommand(cmd.UseCmd)
 	root.AddCommand(cmd.UnuseCmd)
 	root.AddCommand(cmd.MigrateCmd)
 	root.AddCommand(cmd.SyncCmd)
+
+	// Deprecated spellings ('hestia service new', 'hestia model new'): hidden
+	// so the canonical verb-first tree is what --help shows, kept working so
+	// muscle memory and existing tooling do not break mid-transition.
+	root.AddCommand(cmd.ServiceCmd)
+	root.AddCommand(cmd.ModelCmd)
 
 	// anansi's schema, migrate, codegen and agents commands, built in so the
 	// documented workflow needs no second tool.

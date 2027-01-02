@@ -66,7 +66,7 @@ project config the CLI codegen needs.
 2. Confirm `hestia.json` exists at the project root with `module`, `core_dir`
    (default `core`), `modules_dir` (default `modules`), `autogen`
    (default `internal/autogen`). **Without it, every `hestia generate` /
-   `hestia sync` / `hestia service generate` command fails or mis-locates
+   `hestia sync` / `hestia generate service` command fails or mis-locates
    code.** Add `"sdk": { "out": "sdk.gen.ts" }` if a TS client is in play.
 3. Set dev credentials in `SetupConfig` (`AdminEmail`/`AdminPassword`/
    `ForceBootstrapped: true`) so the app is usable on first boot.
@@ -94,7 +94,7 @@ feature on an existing module.
 **Goal:** a module skeleton wired into boot.
 
 **Checklist**
-1. `hestia module <name>` or copy `references/module-template.md`.
+1. `hestia add module <name>` or copy `references/module-template.md`.
 2. Implement `Name()`, `Migrate(ctx, p)`, `Setup(ctx, rt)`, `Capabilities(rt)`
    (embed `module.BaseModule` for the no-ops).
 3. Wire it into `SetupConfig.Modules` (via the autogen registry —
@@ -127,8 +127,8 @@ imports point at real packages); hand-editing `autogen/modules.go`.
 methods, DTOs.
 
 **Checklist**
-1. Create/edit `model/<name>.schema.json` (`hestia model new <name>
-   --module=<module>` to scaffold). Field key = the field name; codegen
+1. Create/edit `model/<name>.schema.json` (`hestia add model <module>
+   <service> <name>` to scaffold). Field key = the field name; codegen
    normalizes UUIDs. Never re-key existing field IDs.
 2. Declare `metadata.projections` — Input (with `input:` tags) and
    secret-free Output.
@@ -176,7 +176,7 @@ codegen reads the signature; whatever it cannot infer, the SDK renders as
    ```
 2. `service.go` defines `New<Feature>Service(rt)` resolving persistence and
    models from the container. `feature.go`/`services.go` wiring is generated
-   by `hestia service generate` — never hand-write `registrations.go`.
+   by `hestia generate service` — never hand-write `registrations.go`.
 3. Bind inputs with typed projections (`msg.Input()` arrives pre-bound via
    the `Handle*` adapters — never re-bind by hand).
 
@@ -231,7 +231,7 @@ codegen reads the signature; whatever it cannot infer, the SDK renders as
 
 **Done when:**
 - Every handler compiles with a typed signature or an `output=` annotation.
-- `hestia service generate --all` runs clean and emits
+- `hestia generate services` runs clean and emits
   `HandleDocument/HandleDocuments/Handle` + `Output:` lines matching the
   annotations.
 
@@ -258,7 +258,7 @@ hestia generate sdk              # typed TS SDK (needs the module registry)
 
 **Done when** (all mechanical — treat any miss as a failure, not a warning):
 - `go build ./... && go vet ./...` exit 0.
-- `hestia service generate --all` re-run produces no diff.
+- `hestia generate services` re-run produces no diff.
 - `hestia generate sdk` prints **zero `warning:` lines** (stderr is part of
   the contract — read it).
 - `grep -nE "Promise<unknown>|unknown\[\]" sdk.gen.ts` → empty.
