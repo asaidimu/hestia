@@ -40,6 +40,9 @@ attached to that command's uses list.`,
 
 		attachCmd := ""
 		if addModuleTargetCmd != "" {
+			if p.isLibrary() {
+				return fmt.Errorf("this project has no commands (library layout); modules are consumed directly via SetupConfig.Modules")
+			}
 			if _, ok := p.Cfg.Commands[addModuleTargetCmd]; !ok {
 				return fmt.Errorf("unknown command %q (create it first with 'hestia add cmd %s')", addModuleTargetCmd, addModuleTargetCmd)
 			}
@@ -76,6 +79,16 @@ attached to that command's uses list.`,
 			return err
 		}
 
+		// Library projects: every module is a published unit, so it ships
+		// with a README (consumer wire-up, layout, ownership) and a package
+		// doc. App-internal modules get none — they are not consumed
+		// outside the project.
+		if p.isLibrary() {
+			if err := writeModuleDocs(modDir, modName, p.modPath); err != nil {
+				return err
+			}
+		}
+
 		if attachCmd != "" {
 			cc := p.Cfg.Commands[attachCmd]
 			already := false
@@ -96,7 +109,9 @@ attached to that command's uses list.`,
 		}
 
 		kind := "core"
-		if attachCmd != "" {
+		if p.isLibrary() {
+			kind = "library"
+		} else if attachCmd != "" {
 			kind = "opt-in"
 		}
 		fmt.Printf("Scaffolded %s module %q at %s\n", kind, modName, modDir)
@@ -110,6 +125,73 @@ attached to that command's uses list.`,
 
 func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content+"\n"), 0644)
+}
+
+// writeModuleDocs writes a module's README.md and doc.go. importPath is the
+// module package's full Go import path, relDir its path relative to the
+// project root (for the test invocation).
+func writeModuleDocs(modDir, modName, modulePath string) error {
+	importPath := modulePath + "/" + filepath.ToSlash(filepath.Join(filepath.Base(filepath.Dir(modDir)), filepath.Base(modDir)))
+	relDir := filepath.ToSlash(filepath.Join(filepath.Base(filepath.Dir(modDir)), filepath.Base(modDir)))
+
+	readme := fmt.Sprintf(`# %s
+
+A reusable hestia module, consumed by applications via hestia.SetupConfig.Modules.
+
+## What it provides
+
+<!-- Describe the domain this module covers: entities, operations, policies. -->
+
+## Layout
+
+| Path | Meaning | Owner |
+|---|---|---|
+| module.go | module lifecycle: Name, Migrate, Setup, Capabilities | you |
+| migrations/ | migration registry and lockfile (hestia sync) | generated |
+| <service>/handler.go | annotated @hestia.register message handlers | you |
+| <service>/service.go | service struct and constructor | you |
+| <service>/registrations.go, policies.go | message and policy wiring | generated |
+| <service>/sanitization.go | sensitive-field mask policies | you (seeded once) |
+| <service>/model/*.schema.json | collection schemas | you |
+| <service>/model/*.model.go | generated Go types | generated |
+
+## Wire-up
+
+Applications import this module and pass it to the kernel:
+
+    import %[1]s %[2]q
+
+    app, err := hestia.Setup(hestia.SetupConfig{
+        // ...
+        Modules: []hestia.Module{%[1]s.New()},
+    })
+
+Its migrations run automatically at the consumer's boot via Module.Migrate.
+Messages follow %[3]s:<service>:<scope>:<action> — exactly four segments.
+
+## Developing
+
+    hestia add service %[3]s <service>
+    hestia add model %[3]s <service> <name>
+    hestia sync
+    go test ./%[4]s/...
+`, modName, importPath, modName, relDir)
+	readmePath := filepath.Join(modDir, "README.md")
+	if err := os.WriteFile(readmePath, []byte(readme), 0644); err != nil {
+		return fmt.Errorf("write %s: %w", readmePath, err)
+	}
+	fmt.Printf("Wrote %s\n", readmePath)
+
+	doc := fmt.Sprintf(`// Package %[1]s is a reusable hestia module (see README.md in this
+// directory). Consuming applications wire it via hestia.SetupConfig.Modules.
+package %[1]s
+`, modName)
+	docPath := filepath.Join(modDir, "doc.go")
+	if err := os.WriteFile(docPath, []byte(doc), 0644); err != nil {
+		return fmt.Errorf("write %s: %w", docPath, err)
+	}
+	fmt.Printf("Wrote %s\n", docPath)
+	return nil
 }
 
 // scaffoldModule renders a module.go. When migrationsImport is provided (the

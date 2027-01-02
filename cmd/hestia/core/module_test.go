@@ -194,6 +194,14 @@ func TestAddModule_OptInEnrollment(t *testing.T) {
 			t.Error("module was created despite the unknown --cmd")
 		}
 	})
+
+	t.Run("--cmd in a library project is rejected with a library-specific message", func(t *testing.T) {
+		newCLIProject(t, `{"module":"example.com/app","core_dir":"pkg","modules_dir":"modules"}`)
+		addModuleTargetCmd = "anything"
+		if err := addModuleCmd.RunE(addModuleCmd, []string{"reports"}); err == nil || !strings.Contains(err.Error(), "library") {
+			t.Fatalf("err = %v, want the library-layout message", err)
+		}
+	})
 }
 
 func TestAddCmd_RegeneratesSingleRegistry(t *testing.T) {
@@ -241,6 +249,41 @@ func TestUse_RegeneratesSingleRegistry(t *testing.T) {
 	if exists("internal/autogen/app_modules.go") {
 		t.Error("use generated a per-command registry file")
 	}
+}
+
+// Library projects (no commands) get per-module docs; app projects do not:
+// their modules are internal to the application.
+func TestAddModule_DocsOnlyInLibraryProjects(t *testing.T) {
+	t.Run("library project gets README and doc.go", func(t *testing.T) {
+		newCLIProject(t, `{"module":"example.com/mykit","core_dir":"pkg","modules_dir":"modules"}`)
+		if err := addModuleCmd.RunE(addModuleCmd, []string{"billing"}); err != nil {
+			t.Fatalf("add module: %v", err)
+		}
+		for _, path := range []string{"pkg/billing/README.md", "pkg/billing/doc.go"} {
+			if !exists(path) {
+				t.Errorf("missing %s", path)
+			}
+		}
+		readme := mustRead(t, "pkg/billing/README.md")
+		if !strings.Contains(readme, `"example.com/mykit/pkg/billing"`) || !strings.Contains(readme, "billing.New()") {
+			t.Errorf("README missing the consumer wire-up:\n%s", readme)
+		}
+	})
+
+	t.Run("app project gets no module docs", func(t *testing.T) {
+		newCLIProject(t, `{
+  "module": "example.com/app",
+  "core_dir": "core",
+  "modules_dir": "modules",
+  "commands": {"app": {"entry": "cmd/app/main.go"}}
+}`)
+		if err := addModuleCmd.RunE(addModuleCmd, []string{"widget"}); err != nil {
+			t.Fatalf("add module: %v", err)
+		}
+		if exists("core/widget/README.md") || exists("core/widget/doc.go") {
+			t.Error("app modules must not get published-unit docs")
+		}
+	})
 }
 
 func testFuncBody(t *testing.T, src, funcName string) string {

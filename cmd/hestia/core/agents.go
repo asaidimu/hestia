@@ -73,6 +73,75 @@ Refresh both after upgrading hestia: ` + "`hestia agents`" + `.
   (stable codes), not ` + "`fmt.Errorf`" + `.
 `
 
+// agentsMDLibrary is the AGENTS.md written into hestia module libraries: a
+// repository of reusable modules consumed by applications via
+// hestia.SetupConfig.Modules. %s receives the Go module path.
+const agentsMDLibrary = `# AGENTS.md
+
+## What this project is
+
+A hestia module library (module ` + "`%s`" + `): reusable modules —
+schema-driven persistence, message handlers, policies — that applications
+embed via hestia.SetupConfig.Modules. It is not an application: no entry
+point, no server, no .env. Consuming projects decide what to load.
+Everything is derived from named messages (` + "`module:service:scope:action`" + `).
+
+## Skills (read before working)
+
+Two project-scoped agent skills are installed under ` + "`.agents/skills/`" + `:
+
+- **hestia** — the staged workflow (init → module → model → service →
+  autogen → test → fix), the message wire contract, and the codegen gates.
+  Start here for every task; it routes work to a stage.
+- **anansi** — the persistence layer (schema.json, migrations, codegen,
+  ModelCollection, QDSL). Reach for it in the Model stage.
+
+Refresh both after upgrading hestia: ` + "`hestia agents`" + `.
+
+## Layout
+
+| Path | Meaning |
+|---|---|
+| ` + "`hestia.json`" + ` | project config — module, core_dir (pkg), autogen |
+| ` + "`pkg/<module>/`" + ` | one directory per reusable module |
+| ` + "`pkg/<module>/module.go`" + ` | module lifecycle — Name/Migrate/Setup/Capabilities (hand-written) |
+| ` + "`pkg/<module>/README.md`" + ` | the module's docs and consumer wire-up snippet |
+| ` + "`pkg/<module>/migrations/`" + ` | generated migration registry + lockfile |
+| ` + "`internal/autogen/modules.go`" + ` | generated module registry — never hand-edit |
+
+## The loop
+
+1. Module: ` + "`hestia add module <name>`" + ` → pkg/<name> + README + doc.go.
+2. Model: ` + "`hestia add model <module> <service> <name>`" + ` (schema first).
+3. ` + "`hestia sync`" + ` (migrations → codegen → service wiring → registry).
+4. Service: typed handlers with ` + "`@hestia.register`" + ` — exactly-4-segment
+   message names.
+5. Test: ` + "`go test ./...`" + `.
+
+## Hard rules
+
+- Never hand-edit generated files: ` + "`*.model.go`" + `, ` + "`registrations.go`" + `,
+  ` + "`policies.go`" + `, module ` + "`migrations/`" + `, ` + "`internal/autogen/modules.go`" + `.
+- Handlers return typed views (` + "`(*model.XView, error)`" + `) or declare
+  ` + "`output=\"Type\"`" + ` on raw results.
+- Handler/service/model errors use go-anansi ` + "`common.SystemError`" + `
+  (stable codes), not ` + "`fmt.Errorf`" + `.
+
+## Consumption
+
+Applications import this library's modules and wire them by hand; the
+registry only scans local directories:
+
+    import billing "MODULE/pkg/billing"
+
+    app, err := hestia.Setup(hestia.SetupConfig{
+        // ...
+        Modules: []hestia.Module{billing.New()},
+    })
+
+Module migrations apply at the consumer's boot via ` + "`Module.Migrate`" + `.
+`
+
 // installSkillFS copies every file of an embedded skill into target,
 // overwriting existing files so installs double as refreshes (the same
 // semantics as anansi's installer).
@@ -117,8 +186,9 @@ func installSkillFS(fsys fs.FS, target string, dryRun bool) error {
 }
 
 // installAgentsMD writes AGENTS.md into root unless one already exists (it
-// is user-editable project documentation — never clobber it).
-func installAgentsMD(root, modPath string, dryRun bool) error {
+// is user-editable project documentation — never clobber it). Library
+// projects get the module-library orientation template.
+func installAgentsMD(root, modPath string, dryRun, library bool) error {
 	dest := filepath.Join(root, "AGENTS.md")
 	if _, err := os.Stat(dest); err == nil {
 		fmt.Printf("Skipped %s (already exists)\n", dest)
@@ -128,7 +198,11 @@ func installAgentsMD(root, modPath string, dryRun bool) error {
 		fmt.Printf("would install: %s\n", dest)
 		return nil
 	}
-	if err := os.WriteFile(dest, []byte(fmt.Sprintf(agentsMD, modPath)), 0644); err != nil {
+	template := agentsMD
+	if library {
+		template = agentsMDLibrary
+	}
+	if err := os.WriteFile(dest, []byte(fmt.Sprintf(template, modPath)), 0644); err != nil {
 		return fmt.Errorf("write %s: %w", dest, err)
 	}
 	fmt.Printf("Wrote %s\n", dest)
@@ -136,15 +210,16 @@ func installAgentsMD(root, modPath string, dryRun bool) error {
 }
 
 // installAgentFiles installs both agent skills (hestia's and anansi's) and the
-// AGENTS.md orientation file into a hestia project root.
-func installAgentFiles(root, modPath string, dryRun bool) error {
+// AGENTS.md orientation file into a hestia project root. Library projects
+// get the module-library AGENTS.md.
+func installAgentFiles(root, modPath string, dryRun, library bool) error {
 	if err := installSkillFS(hestiaskills.FS, filepath.Join(root, ".agents", "skills", "hestia"), dryRun); err != nil {
 		return err
 	}
 	if err := installSkillFS(ananskill.FS, filepath.Join(root, ".agents", "skills", "anansi"), dryRun); err != nil {
 		return err
 	}
-	return installAgentsMD(root, modPath, dryRun)
+	return installAgentsMD(root, modPath, dryRun, library)
 }
 
 // wrapAgentsCmd extends anansi's mounted `agents` command so a single run
@@ -187,7 +262,9 @@ in hestia projects the AGENTS.md orientation file is written when absent.
 		if cfg, err := readConfigStrict(root); err == nil {
 			modPath = cfg.Module
 		}
-		return installAgentsMD(root, modPath, dryRun)
+		// The mounted `agents` command writes the app orientation template;
+		// library AGENTS.md comes from `hestia init --library`.
+		return installAgentsMD(root, modPath, dryRun, false)
 	}
 }
 

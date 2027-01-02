@@ -336,6 +336,7 @@ app.Close()
 
 ```bash
 hestia init                          # scaffold a new project
+hestia init <module-path> --library  # scaffold a reusable-module library (pkg/ layout, no app)
 hestia add cmd <name>                # new server binary (command entry point)
 hestia add module <name>             # scaffold a core module (loaded by every command)
 hestia add module <name> --cmd <cmd> # scaffold an opt-in module attached to one command
@@ -358,6 +359,8 @@ hestia sync                          # migrate all modules, codegen, wire servic
 ```
 
 The old noun-first spellings (`hestia service new`, `hestia service generate`, `hestia model new <name> --module=X`) still work through the transition — they print a deprecation warning and forward to the verb-first forms above.
+
+**Module libraries:** `hestia init <module-path> --library` scaffolds a repository of reusable modules instead of an application — a `pkg/` layout (one directory per module, each with a generated README and package doc), per-module migrations, and a Makefile with `test`/`sync`/`check`, but no entry point or commands. Consumers import the module packages and wire them via `SetupConfig.Modules` (each module's migrations apply at the consumer's boot through `Module.Migrate`); the library keeps its own generated code and migrations current with the same `hestia sync` loop.
 
 ---
 

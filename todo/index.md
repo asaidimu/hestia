@@ -12,6 +12,7 @@ between folders.
 | Status | Document | Summary |
 |---|---|---|
 | active | [active/cli-nomenclature.md](active/cli-nomenclature.md) | CLI nomenclature: verb-first add/generate grammar with deprecation shims. |
+| active | [active/library-init.md](active/library-init.md) | `hestia init --library`: pkg-layout reusable-module repositories. |
 | active | [active/async_dispatcher_refactor.md](active/async_dispatcher_refactor.md) | Async dispatcher refactor follow-ups. |
 | active | [active/HandlerGenerics.md](active/HandlerGenerics.md) | Handler generics work. |
 | active | [active/scheduler-system-schedules.md](active/scheduler-system-schedules.md) | Scheduler/system schedules work. |

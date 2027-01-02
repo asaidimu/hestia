@@ -62,7 +62,10 @@ project config the CLI codegen needs.
 
 **Checklist**
 1. `hestia init <module-path>` (or hand-write `main.go` calling `hestia.Setup`
-   — see `examples/basic/`).
+   — see `examples/basic/`). For a reusable-module library (no application):
+   `hestia init <module-path> --library` — `pkg/` layout, no commands, every
+   module a published unit with README + doc.go; consumers wire modules via
+   `SetupConfig.Modules`.
 2. Confirm `hestia.json` exists at the project root with `module`, `core_dir`
    (default `core`), `modules_dir` (default `modules`), `autogen`
    (default `internal/autogen`). **Without it, every `hestia generate` /
