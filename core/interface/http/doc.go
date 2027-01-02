@@ -294,54 +294,42 @@ func applyEnvelope(doc *document.Document, input runtime.Input, req Request) err
 // inputRequiredValidatorCache caches the strict container validator per input
 // schema. Validators are process-lifetime, matching the dispatch validator
 // cache, so the compile/link cost is paid once per schema.
-var inputRequiredValidatorCache sync.Map // map[*definition.Schema]*definition.ContainerValidator
+var inputRequiredValidatorCache sync.Map // map[*definition.Schema]*definition.DocumentValidator
 
 // @note #http-20270101-001 issue : Required input sections always fail HTTP validation
-// @status open
+// @status resolved
 // @priority high
 // @tags #http #input #validation
 // @author zai
 // @see #http-20270101-002
 //
-// validateRequiredFields builds a strict ContainerValidator over the input
-// schema, but section content written by applyEnvelope/BuildInputDocument
-// (doc.Set("arguments.id", ...) for path args, cjson.DecodeJSONField for the
-// payload body) is not visible to it: doc.AsContainer() does not surface the
-// lazily-written nested section fields, so every request against a
-// registration whose input section contains required=true fields fails with
-// "Required field 'arguments' is missing" (REQUIRED_FIELD_MISSING) — even
-// though the sections were populated and the loose
-// dispatch.ValidateInputDocument passes the same document.
+// validateRequiredFields builds a strict validator over the input schema's
+// materialized map view, where the request envelope sections populated by
+// applyEnvelope/BuildInputDocument (arguments from path params, payload from
+// the HTTP body) appear as ordinary objects. The previous strict container
+// check did not see the flattened section content, so every request against a
+// registration whose input section contains required=true fields failed with
+// "Required field 'arguments' is missing" / "Required field 'payload' is
+// missing" (REQUIRED_FIELD_MISSING), even though the sections were populated
+// and the loose dispatch.ValidateInputDocument passed the same document.
 //
-// Minimal repro (in-process, v1.21.0): SchemaFromTypeWithTag[an input with a
-// required payload/arguments field] -> pool.New() -> doc.Set("arguments.id",
-// "x") or DecodeJSONField of a conforming body -> NewContainerValidator(...).
-// Validate(doc.AsContainer()) reports REQUIRED_FIELD_MISSING on the section.
-// Live repro: system:users:user:create (UserRegisterInput wraps
-// schema-generated fields with required=true) rejects every conforming
-// request on a stock v1.21.0 server with "Required field 'payload' is
-// missing"; system:apikeys:key:create likewise.
-//
-// Consequence: no registration can mark input-section fields required today.
-// Every core DTO that works over HTTP (e.g. auth's LoginInput) carries no
-// ansi required tags and defers requiredness to the handler. Downstream
-// services written against the docs/templates hit this as a confusing client
-// error. Fix direction: make the container view seen by the strict validator
-// include dotted-set section content (or validate requireds through the same
-// loose view dispatch.ValidateInputDocument uses).
+// Live repro: system:users:user:create and system:apikeys:key:create rejected
+// every conforming flat JSON request body. The HTTP layer translates the body
+// into the input schema's payload section; clients never nest the body under
+// "payload".
 //
 // validateRequiredFields enforces the schema's required fields on a document
 // built from the request. The former JSON round-trip validated required fields
 // while decoding; writing fields directly skips that, so this restores it.
 //
-// Only required checking is wanted here. Unexpected fields are ignored (the
-// JSON decoder has always skipped unknown fields, and the document always
-// carries system fields the input schema does not declare), and type/enum
-// issues are reported by the normal loose validation path.
+// Only required checking is wanted here. Unexpected fields and type/enum
+// issues are ignored in this pass (the JSON decoder has always skipped unknown
+// fields, and the document carries system fields the input schema does not
+// declare); type/enum issues are reported by the normal loose validation path.
 func validateRequiredFields(s *definition.Schema, doc *document.Document) error {
 	v, ok := inputRequiredValidatorCache.Load(s)
 	if !ok {
-		built, err := definition.NewContainerValidator(s, definition.PredicateMap{})
+		built, err := definition.NewDocumentValidator(s, definition.PredicateMap{})
 		if err != nil {
 			return err
 		}
@@ -349,7 +337,7 @@ func validateRequiredFields(s *definition.Schema, doc *document.Document) error 
 		v = actual
 	}
 
-	issues, valid := v.(*definition.ContainerValidator).Validate(doc.AsContainer())
+	issues, valid := v.(*definition.DocumentValidator).Validate(doc.Data())
 	if valid {
 		return nil
 	}

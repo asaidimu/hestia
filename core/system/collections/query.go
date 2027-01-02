@@ -235,6 +235,19 @@ func NewUsersQueryHandler(persist persistence.Persistence, logger *zap.Logger) a
 	}
 }
 
+// @note #collections-20270102-003 issue : QDSL joins bypass collection authorization boundaries
+// @priority high
+// @tags #security #auth #qdsl
+//
+// Query authorization only checks the outer message and target collection.
+// A payload's joins can target arbitrary collections, including system
+// collections and collections the caller is not authorized to query directly,
+// and the joined fields are returned without a per-target policy check. Joins
+// can also be used to filter/sort on data from those unauthorized targets.
+// This is currently mitigated only while collection queries remain root-only;
+// opening queries to scoped callers or reusing QDSL execution in module
+// handlers requires authorizing every join target, rejecting system
+// collections, and applying row/field scoping per target.
 func NewCollectionQueryHandler(persist persistence.Persistence) abstract.MessageHandler {
 	return func(ctx context.Context, msg abstract.Message) (*abstract.Result, error) {
 		doc := msg.Input()
@@ -270,6 +283,16 @@ func runCollectionQuery(ctx context.Context, msg abstract.Message, name string, 
 		return nil, fmt.Errorf("query collection %q: %w", name, err)
 	}
 
+	// @note #collections-20270102-002 issue : Join query rows are returned flat and unnormalized
+	// @priority medium
+	// @tags #qdsl #joins #response-shape
+	//
+	// A QDSL join returns flat, table-prefixed fields (for example
+	// "AcademicApplicant.firstName" and "AcademicIntake.code") instead of the
+	// normal document shape with top-level fields, _id_, and _metadata_.
+	// Clients must denormalize every row before feeding it to HestiaCollection
+	// proxied documents or DataTable rows, so join responses are not drop-in
+	// compatible with the rest of the collection read surface.
 	docs := make([]*document.Document, 0, len(result.Data))
 	for _, d := range result.Data {
 		doc, ok := d.(*document.Document)

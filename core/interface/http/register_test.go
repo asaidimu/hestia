@@ -228,6 +228,35 @@ func TestBuildDoc_Modifiers(t *testing.T) {
 	}
 }
 
+func TestBuildDoc_RequiredPayloadFields(t *testing.T) {
+	type createInput struct {
+		Name string `input:"payload.name" anansi:"required=true"`
+	}
+	input := runtime.Input{
+		Schema: dispatch.SchemaFromTypeWithTag[createInput]("input", true),
+	}
+
+	// The flat HTTP body is translated into the payload section and satisfies
+	// the schema's required payload/name fields.
+	doc, err := buildDoc(context.Background(), Request{Body: []byte(`{"name":"key"}`)}, input, mustPool(t, input.Schema))
+	if err != nil {
+		t.Fatalf("buildDoc: %v", err)
+	}
+	if got, _ := doc.GetString("payload.name"); got != "key" {
+		t.Fatalf("payload.name = %q, want key", got)
+	}
+
+	// A missing required leaf under payload must still be rejected.
+	if _, err := buildDoc(context.Background(), Request{Body: []byte(`{}`)}, input, mustPool(t, input.Schema)); err == nil {
+		t.Fatal("expected missing required payload field error")
+	}
+
+	// An absent body must be rejected rather than reported as a missing envelope.
+	if _, err := buildDoc(context.Background(), Request{}, input, mustPool(t, input.Schema)); err == nil {
+		t.Fatal("expected missing payload error for empty request")
+	}
+}
+
 func TestBuildDoc_DecodeError(t *testing.T) {
 	type loginInput struct {
 		Payload map[string]any `input:"payload"`

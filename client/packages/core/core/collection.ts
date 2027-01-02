@@ -151,6 +151,17 @@ export class HestiaCollection<T extends Record<string, any>> implements Document
     throw new Error("Stream not supported for collections");
   }
 
+  // @note #collections-20270102-001 issue : Collection pagers cannot be created with a custom base filter
+  // @priority medium
+  // @tags #pager #collections #filtering
+  //
+  // HestiaCollection.page() ignores its _options argument and the internal
+  // pager is constructed with empty pagerOptions, so callers cannot create a
+  // pager permanently scoped to a base filter (for example a status queue).
+  // Even createPagedController's PageOptions.filter is replaced by later
+  // filter()/refresh({ filter }) calls instead of being composed with the base
+  // filter, forcing callers to rebuild their own pager when a stable base
+  // filter is required.
   page(_options?: Record<string, unknown>): PagedData<T> {
     return this.pager;
   }

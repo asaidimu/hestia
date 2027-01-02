@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2027-01-01T12:02:46.821508189Z",
+  "generatedAt": "2027-01-02T04:45:47.222711127Z",
   "root": ".",
   "notes": {
     "41htq3": {
@@ -1324,6 +1324,69 @@
       },
       "hash": "fc1e6363f78fa229"
     },
+    "collections-20270102-001": {
+      "id": "collections-20270102-001",
+      "category": "issue",
+      "status": "open",
+      "priority": "medium",
+      "tags": [
+        "pager",
+        "collections",
+        "filtering"
+      ],
+      "title": "Collection pagers cannot be created with a custom base filter",
+      "body": "HestiaCollection.page() ignores its _options argument and the internal\npager is constructed with empty pagerOptions, so callers cannot create a\npager permanently scoped to a base filter (for example a status queue).\nEven createPagedController's PageOptions.filter is replaced by later\nfilter()/refresh({ filter }) calls instead of being composed with the base\nfilter, forcing callers to rebuild their own pager when a stable base\nfilter is required.",
+      "location": {
+        "file": "client/packages/core/core/collection.ts",
+        "startLine": 153,
+        "startCol": 5,
+        "endLine": 163,
+        "endCol": 24
+      },
+      "hash": "66b6977819f59848"
+    },
+    "collections-20270102-002": {
+      "id": "collections-20270102-002",
+      "category": "issue",
+      "status": "open",
+      "priority": "medium",
+      "tags": [
+        "qdsl",
+        "joins",
+        "response-shape"
+      ],
+      "title": "Join query rows are returned flat and unnormalized",
+      "body": "A QDSL join returns flat, table-prefixed fields (for example\n\"AcademicApplicant.firstName\" and \"AcademicIntake.code\") instead of the\nnormal document shape with top-level fields, _id_, and _metadata_.\nClients must denormalize every row before feeding it to HestiaCollection\nproxied documents or DataTable rows, so join responses are not drop-in\ncompatible with the rest of the collection read surface.",
+      "location": {
+        "file": "core/system/collections/query.go",
+        "startLine": 285,
+        "startCol": 4,
+        "endLine": 294,
+        "endCol": 60
+      },
+      "hash": "998f61d9b4ad32c8"
+    },
+    "collections-20270102-003": {
+      "id": "collections-20270102-003",
+      "category": "issue",
+      "status": "open",
+      "priority": "high",
+      "tags": [
+        "security",
+        "auth",
+        "qdsl"
+      ],
+      "title": "QDSL joins bypass collection authorization boundaries",
+      "body": "Query authorization only checks the outer message and target collection.\nA payload's joins can target arbitrary collections, including system\ncollections and collections the caller is not authorized to query directly,\nand the joined fields are returned without a per-target policy check. Joins\ncan also be used to filter/sort on data from those unauthorized targets.\nThis is currently mitigated only while collection queries remain root-only;\nopening queries to scoped callers or reusing QDSL execution in module\nhandlers requires authorizing every join target, rejecting system\ncollections, and applying row/field scoping per target.",
+      "location": {
+        "file": "core/system/collections/query.go",
+        "startLine": 237,
+        "startCol": 3,
+        "endLine": 249,
+        "endCol": 58
+      },
+      "hash": "988c6772bc79e479"
+    },
     "cruft-20260821-013": {
       "id": "cruft-20260821-013",
       "category": "observation",
@@ -1575,7 +1638,7 @@
     "http-20270101-001": {
       "id": "http-20270101-001",
       "category": "issue",
-      "status": "open",
+      "status": "resolved",
       "priority": "high",
       "tags": [
         "http",
@@ -1583,7 +1646,7 @@
         "validation"
       ],
       "title": "Required input sections always fail HTTP validation",
-      "body": "validateRequiredFields builds a strict ContainerValidator over the input\nschema, but section content written by applyEnvelope/BuildInputDocument\n(doc.Set(\"arguments.id\", ...) for path args, cjson.DecodeJSONField for the\npayload body) is not visible to it: doc.AsContainer() does not surface the\nlazily-written nested section fields, so every request against a\nregistration whose input section contains required=true fields fails with\n\"Required field 'arguments' is missing\" (REQUIRED_FIELD_MISSING) — even\nthough the sections were populated and the loose\ndispatch.ValidateInputDocument passes the same document.\n\nMinimal repro (in-process, v1.21.0): SchemaFromTypeWithTag[an input with a\nrequired payload/arguments field] -\u003e pool.New() -\u003e doc.Set(\"arguments.id\",\n\"x\") or DecodeJSONField of a conforming body -\u003e NewContainerValidator(...).\nValidate(doc.AsContainer()) reports REQUIRED_FIELD_MISSING on the section.\nLive repro: system:users:user:create (UserRegisterInput wraps\nschema-generated fields with required=true) rejects every conforming\nrequest on a stock v1.21.0 server with \"Required field 'payload' is\nmissing\"; system:apikeys:key:create likewise.\n\nConsequence: no registration can mark input-section fields required today.\nEvery core DTO that works over HTTP (e.g. auth's LoginInput) carries no\nansi required tags and defers requiredness to the handler. Downstream\nservices written against the docs/templates hit this as a confusing client\nerror. Fix direction: make the container view seen by the strict validator\ninclude dotted-set section content (or validate requireds through the same\nloose view dispatch.ValidateInputDocument uses).\n\nvalidateRequiredFields enforces the schema's required fields on a document\nbuilt from the request. The former JSON round-trip validated required fields\nwhile decoding; writing fields directly skips that, so this restores it.\n\nOnly required checking is wanted here. Unexpected fields are ignored (the\nJSON decoder has always skipped unknown fields, and the document always\ncarries system fields the input schema does not declare), and type/enum\nissues are reported by the normal loose validation path.",
+      "body": "validateRequiredFields builds a strict validator over the input schema's\nmaterialized map view, where the request envelope sections populated by\napplyEnvelope/BuildInputDocument (arguments from path params, payload from\nthe HTTP body) appear as ordinary objects. The previous strict container\ncheck did not see the flattened section content, so every request against a\nregistration whose input section contains required=true fields failed with\n\"Required field 'arguments' is missing\" / \"Required field 'payload' is\nmissing\" (REQUIRED_FIELD_MISSING), even though the sections were populated\nand the loose dispatch.ValidateInputDocument passed the same document.\n\nLive repro: system:users:user:create and system:apikeys:key:create rejected\nevery conforming flat JSON request body. The HTTP layer translates the body\ninto the input schema's payload section; clients never nest the body under\n\"payload\".\n\nvalidateRequiredFields enforces the schema's required fields on a document\nbuilt from the request. The former JSON round-trip validated required fields\nwhile decoding; writing fields directly skips that, so this restores it.\n\nOnly required checking is wanted here. Unexpected fields and type/enum\nissues are ignored in this pass (the JSON decoder has always skipped unknown\nfields, and the document carries system fields the input schema does not\ndeclare); type/enum issues are reported by the normal loose validation path.",
       "authors": [
         "zai"
       ],
@@ -1594,15 +1657,15 @@
         "file": "core/interface/http/doc.go",
         "startLine": 298,
         "startCol": 3,
-        "endLine": 339,
-        "endCol": 59
+        "endLine": 327,
+        "endCol": 79
       },
-      "hash": "ca0b2749bb57bb15"
+      "hash": "5ef51f9aecae2bd6"
     },
     "http-20270101-002": {
       "id": "http-20270101-002",
       "category": "observation",
-      "status": "open",
+      "status": "resolved",
       "tags": [
         "http",
         "input"
@@ -1622,7 +1685,7 @@
         "endLine": 150,
         "endCol": 34
       },
-      "hash": "1bada5c39fea9722"
+      "hash": "d1d3615632036f78"
     },
     "l2z9mr": {
       "id": "l2z9mr",
@@ -2072,9 +2135,9 @@
       "location": {
         "file": "client/packages/core/core/collection.ts",
         "startLine": 25,
-        "startCol": 3,
+        "startCol": 5,
         "endLine": 28,
-        "endCol": 3
+        "endCol": 64
       },
       "hash": "ab65b85c9e6fd9a4"
     },
@@ -2796,8 +2859,9 @@
       "hash": "7bba16ad71244ae7"
     },
     "client/packages/core/core/collection.ts": {
-      "hash": "dbba08bc774bd0d9",
+      "hash": "3279b1e10c6a1c8b",
       "noteIds": [
+        "collections-20270102-001",
         "qhx9r0"
       ]
     },
@@ -3526,7 +3590,7 @@
       "hash": "c223742ae14470a9"
     },
     "core/interface/http/doc.go": {
-      "hash": "6695d58b6020ff33",
+      "hash": "86d52164b7413f3d",
       "noteIds": [
         "http-20270101-001",
         "perf-20260821-004"
@@ -3546,7 +3610,7 @@
       "hash": "4be7c38a020ba77f"
     },
     "core/interface/http/internal_hardening_test.go": {
-      "hash": "341c7c7b5270cf08"
+      "hash": "f48fcd1a9a22bb8a"
     },
     "core/interface/http/middleware.go": {
       "hash": "1863c4c224b9fd64",
@@ -3557,7 +3621,7 @@
       ]
     },
     "core/interface/http/register.go": {
-      "hash": "2eded7ae18c148f9",
+      "hash": "c8555a68193c6617",
       "noteIds": [
         "blob-20261029-003",
         "http-20270101-002",
@@ -3566,7 +3630,7 @@
       ]
     },
     "core/interface/http/register_test.go": {
-      "hash": "1e9d9ea90e36c669"
+      "hash": "6c231c051c2719f4"
     },
     "core/interface/http/router.go": {
       "hash": "aea1b1bf2c096042",
@@ -4339,7 +4403,11 @@
       "hash": "e045160b0bcee599"
     },
     "core/system/collections/query.go": {
-      "hash": "81c38a735a4c3e22"
+      "hash": "29cb778bb62a16f9",
+      "noteIds": [
+        "collections-20270102-002",
+        "collections-20270102-003"
+      ]
     },
     "core/system/collections/registrations.go": {
       "hash": "f206a9ab439f5a93"

@@ -136,7 +136,7 @@ func (o *Interface) installRegistration(reg abstract.MessageRegistration) error 
                         return o.handleStreamingInput(ctx, req, reg, pool, httpPath)
                 }
                 // @note #http-20270101-002 observation : Two input validators disagree about required sections
-                // @status open
+                // @status resolved
                 // @tags #http #input
                 // @author zai
                 // @see #http-20270101-001
